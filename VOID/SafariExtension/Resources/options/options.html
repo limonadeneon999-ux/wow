@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VOID Settings</title>
+  <link rel="stylesheet" href="../styles/void.css">
+</head>
+<body>
+  <main class="options">
+    <header class="void-header">
+      <div class="void-mark" aria-hidden="true"></div>
+      <div>
+        <h1>VOID</h1>
+        <p class="lede">A cleaner web. Without compromise.</p>
+      </div>
+    </header>
+
+    <section class="section">
+      <h2>Overview</h2>
+      <div class="grid-3" style="margin-bottom: 16px">
+        <div><div class="value" id="total">0</div><div class="label">Blocked total</div></div>
+        <div><div class="value" id="network-total">0</div><div class="label">Network</div></div>
+        <div><div class="value" id="element-total">0</div><div class="label">Elements</div></div>
+      </div>
+      <canvas class="chart" id="chart" width="800" height="120" aria-label="Blocks over the last 14 days"></canvas>
+      <div class="row">
+        <div>
+          <div class="row-label">Measurement source</div>
+          <div class="row-detail" id="measurement">checking…</div>
+        </div>
+        <span class="badge"><span class="dot" id="measurement-dot"></span><span id="measurement-badge">—</span></span>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Protection</h2>
+      <div class="row">
+        <div><div class="row-label">Enable VOID</div><div class="row-detail">Turns off both engines immediately.</div></div>
+        <label class="switch"><input type="checkbox" id="protection"><span></span></label>
+      </div>
+      <div class="row">
+        <div><div class="row-label">Element filtering</div><div class="row-detail">Hides known ad containers using CSS selectors.</div></div>
+        <label class="switch"><input type="checkbox" id="cosmetic"><span></span></label>
+      </div>
+      <div class="row">
+        <div><div class="row-label">Heuristic detection</div><div class="row-detail">Finds unknown ads by structure, not by domain.</div></div>
+        <label class="switch"><input type="checkbox" id="heuristic"><span></span></label>
+      </div>
+      <div class="row">
+        <div><div class="row-label">Collapse empty containers</div><div class="row-detail">Removes leftover gaps once an ad is hidden.</div></div>
+        <label class="switch"><input type="checkbox" id="cleanup"><span></span></label>
+      </div>
+      <div class="row">
+        <div><div class="row-label">Show count on the toolbar icon</div><div class="row-detail">Today's blocked count.</div></div>
+        <label class="switch"><input type="checkbox" id="badge"><span></span></label>
+      </div>
+      <div class="row">
+        <div><div class="row-label">Mode</div><div class="row-detail">How confident the heuristic engine must be.</div></div>
+        <select id="aggressiveness" style="width: 190px">
+          <option value="conservative">Conservative</option>
+          <option value="balanced">Balanced</option>
+          <option value="strict">Strict</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Custom rules</h2>
+      <p class="row-detail" style="margin: 0 0 10px">
+        One rule per line: <code>||ads.example.com^</code>, <code>@@||cdn.example.com^</code>,
+        <code>example.com##.ad-slot</code>. Unsupported syntax is rejected, never guessed.
+      </p>
+      <textarea id="custom-rules" spellcheck="false" placeholder="||ads.example.com^&#10;example.com##.ad-slot"></textarea>
+      <div class="row">
+        <div class="row-detail" id="custom-status">—</div>
+        <button class="primary" id="save-rules">Save rules</button>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Paused sites</h2>
+      <table>
+        <thead><tr><th>Site</th><th></th></tr></thead>
+        <tbody id="exceptions"><tr><td colspan="2" class="empty">No paused sites.</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="section">
+      <h2>Top sites</h2>
+      <table>
+        <thead><tr><th>Site</th><th style="text-align:right">Blocked</th><th style="text-align:right">Last seen</th></tr></thead>
+        <tbody id="sites"><tr><td colspan="3" class="empty">No data yet.</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="section">
+      <h2>Privacy</h2>
+      <p class="row-detail" style="margin: 0">
+        VOID stores page hosts, blocked hosts, counts and timestamps in this browser only.
+        It never records URLs, page content, form data or a user identifier, and it has no
+        server to send anything to. <a href="../documentation/privacy.html">Read the data model</a>.
+      </p>
+      <div class="row">
+        <div><div class="row-label">Delete all local statistics</div></div>
+        <button class="ghost" id="clear">Clear</button>
+      </div>
+    </section>
+
+    <p class="footer">VOID <span id="version"></span> · MIT licence · Built for Safari</p>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

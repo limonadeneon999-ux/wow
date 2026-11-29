@@ -1,0 +1,10 @@
+{
+  "extension_name": {
+    "message": "VOID",
+    "description": "Product name."
+  },
+  "extension_description": {
+    "message": "A cleaner web. Without compromise. VOID blocks advertising, trackers and intrusive containers in Safari, on your Mac, without an account or a server.",
+    "description": "Extension description shown in Safari settings."
+  }
+}

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Dynamic fixture</title></head>
+<body>
+  <main>
+    <article class="content">
+      <h2>Market report</h2>
+      <p>Markets closed higher on Friday after a week of steady gains.</p>
+      <div id="slot"></div>
+    </article>
+  </main>
+  <script>
+    // A page that injects advertising after load, the way real sites do.
+    setTimeout(function () {
+      var wrapper = document.createElement('div');
+      wrapper.className = 'sponsored-unit';
+      wrapper.setAttribute('data-ad-client', 'ca-pub-1234');
+      wrapper.innerHTML = '<a href="https://shop.example/offer"><img src="https://cdn.example/ad.png"></a>';
+      document.getElementById('slot').appendChild(wrapper);
+    }, 120);
+  </script>
+</body>
+</html>

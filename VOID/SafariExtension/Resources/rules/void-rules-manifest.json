@@ -1,0 +1,37 @@
+{
+  "generatedAt": "2026-11-29T23:30:03.287Z",
+  "ruleCounts": {
+    "contentBlocker": 597,
+    "dnr": 401
+  },
+  "hashes": {
+    "contentBlocker": "e38b85fe06cb54f8dcb99d1462cd7155b8a4a8c0f043c3503980e609dadbb888",
+    "dnr": "69d8f79901d699c09eed4f41c0c58311257f3c786aca0122d401dbc513e49a25"
+  },
+  "sources": [
+    {
+      "id": "void-base",
+      "name": "VOID Base",
+      "license": "MIT (VOID project)",
+      "category": "ads"
+    },
+    {
+      "id": "void-cosmetic",
+      "name": "VOID Cosmetic",
+      "license": "MIT (VOID project)",
+      "category": "annoyances"
+    },
+    {
+      "id": "void-privacy",
+      "name": "VOID Privacy",
+      "license": "MIT (VOID project)",
+      "category": "privacy"
+    },
+    {
+      "id": "void-annoyances",
+      "name": "VOID Annoyances",
+      "license": "MIT (VOID project)",
+      "category": "annoyances"
+    }
+  ]
+}

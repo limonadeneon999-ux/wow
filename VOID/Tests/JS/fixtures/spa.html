@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Single page app fixture</title></head>
+<body>
+  <nav><a href="/" data-route="/">Home</a> <a href="/feed" data-route="/feed">Feed</a></nav>
+  <main id="app"><div class="content"><p>Loading feed…</p></div></main>
+  <script>
+    // Simulates a client-side route change that injects an ad unit, then
+    // another route change that injects nothing.
+    setTimeout(function () {
+      document.getElementById('app').innerHTML =
+        '<article class="content"><h2>Feed</h2><p>Ten posts from people you follow.</p>' +
+        '<div class="div-gpt-ad" data-google-query-id="abc"><iframe src="https://ads.example/slot"></iframe></div>' +
+        '</article>';
+    }, 80);
+
+    setTimeout(function () {
+      document.getElementById('app').innerHTML =
+        '<article class="content"><h2>Profile</h2><p>This route has no advertising at all.</p></article>';
+    }, 260);
+  </script>
+</body>
+</html>

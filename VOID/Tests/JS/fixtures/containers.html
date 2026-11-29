@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Containers fixture</title></head>
+<body>
+  <main>
+    <div class="page-shell">
+      <article class="content">
+        <h2>Two ads in separate wrappers</h2>
+        <p>The first wrapper is empty apart from an ad and should collapse entirely.</p>
+        <div class="wrapper-one">
+          <div class="ad-container" data-ad="top"><a href="https://ads.example/click"><img src="https://cdn.example/a.png"></a></div>
+        </div>
+        <p>The second wrapper also holds a legitimate paragraph, so only the ad inside it may disappear.</p>
+        <div class="wrapper-two">
+          <div class="ad-slot" data-ad-slot="/99/slot"><span>Advertisement</span></div>
+          <p>This paragraph is editorial content and must stay visible.</p>
+        </div>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

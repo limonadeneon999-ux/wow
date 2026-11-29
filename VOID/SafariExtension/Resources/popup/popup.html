@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VOID</title>
+  <link rel="stylesheet" href="../styles/void.css">
+</head>
+<body>
+  <main class="popup">
+    <header class="void-header">
+      <div class="void-mark" aria-hidden="true"></div>
+      <div>
+        <h1 class="void-title">VOID</h1>
+        <p class="void-subtitle" id="site">checking this site…</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="metric" id="today-total">0</div>
+      <div class="metric-label">Blocked today</div>
+      <div style="height: 12px"></div>
+      <div class="grid-3">
+        <div>
+          <div class="value" id="network">0</div>
+          <div class="label">Network</div>
+        </div>
+        <div>
+          <div class="value" id="cosmetic">0</div>
+          <div class="label">Elements</div>
+        </div>
+        <div>
+          <div class="value" id="tracker">0</div>
+          <div class="label">Trackers</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <div>
+          <div class="row-label">Protection on this site</div>
+          <div class="row-detail" id="site-detail">All VOID rules apply</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="pause-toggle" checked aria-label="Protection on this site">
+          <span></span>
+        </label>
+      </div>
+      <div class="row">
+        <div>
+          <div class="row-label">Something broke here?</div>
+          <div class="row-detail">Report a false positive to the local log</div>
+        </div>
+        <button class="ghost" id="report">Report</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <div>
+          <div class="row-label">Network engine</div>
+          <div class="row-detail" id="network-status">measuring…</div>
+        </div>
+        <span class="badge"><span class="dot" id="network-dot"></span><span id="network-badge">—</span></span>
+      </div>
+      <div class="row">
+        <div>
+          <div class="row-label">Rule pack</div>
+          <div class="row-detail" id="rule-pack">bundled</div>
+        </div>
+        <button class="ghost" id="open-options">Settings</button>
+      </div>
+    </section>
+
+    <p class="footer">
+      No telemetry. No account. Statistics stay in this browser.<br>
+      <a href="#" id="safari-settings">Manage VOID in Safari Settings</a>
+    </p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
