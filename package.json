@@ -11,9 +11,9 @@
     "build": "npm run build:extension && npm run build:lists",
     "build:extension": "node VOID/Scripts/build-extension.mjs",
     "build:lists": "node tools/filterc/src/cli.js --config VOID/Filters/filters.config.json",
-    "test": "node --test \"tools/filterc/test/*.test.js\" \"VOID/Tests/JS/**/*.test.js\"",
+    "test": "node --test tools/filterc/test/*.test.js VOID/Tests/JS/*/*.test.js",
     "test:filterc": "node --test tools/filterc/test/*.test.js",
-    "test:engine": "node --test \"VOID/Tests/JS/**/*.test.js\"",
+    "test:engine": "node --test VOID/Tests/JS/*/*.test.js",
     "test:swift": "swift test --package-path ."
   },
   "devDependencies": {
