@@ -93,11 +93,11 @@ struct DiagnosticsView: View {
     }
 
     private var scoreColor: Color {
-        switch model.diagnostics?.worstStatus {
+        guard let status = model.diagnostics?.worstStatus else { return .secondary }
+        switch status {
         case .pass: return .voidGood
         case .warning: return .voidWarning
         case .failure: return .voidBad
-        case nil: return .secondary
         }
     }
 

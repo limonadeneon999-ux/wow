@@ -1,4 +1,5 @@
 import SwiftUI
+import VOIDCore
 
 /// Reusable surfaces so every screen shares one visual language.
 struct VoidCard<Content: View>: View {

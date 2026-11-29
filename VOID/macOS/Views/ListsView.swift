@@ -45,7 +45,7 @@ struct ListsView: View {
                         Spacer()
                         VStack(alignment: .trailing, spacing: 4) {
                             StatusRow(
-                                status: pack.isValid ? .pass : .failure,
+                                status: pack.isValid ? DiagnosticCheck.Status.pass : DiagnosticCheck.Status.failure,
                                 title: pack.isValid ? "Validated" : "Invalid",
                                 detail: pack.isValid ? "hashes and rules verified" : "\(pack.validationIssues.count) issue(s)"
                             )

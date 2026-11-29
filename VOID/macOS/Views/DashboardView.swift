@@ -207,18 +207,18 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 10) {
                 SectionTitle(text: "Engine state")
                 StatusRow(
-                    status: model.settings.protectionEnabled ? .pass : .warning,
+                    status: model.settings.protectionEnabled ? DiagnosticCheck.Status.pass : DiagnosticCheck.Status.warning,
                     title: "Filtering",
                     detail: model.settings.protectionEnabled ? "Enabled" : "Disabled in settings"
                 )
                 StatusRow(
-                    status: model.activePack?.isValid == true ? .pass : .failure,
+                    status: model.activePack?.isValid == true ? DiagnosticCheck.Status.pass : DiagnosticCheck.Status.failure,
                     title: "Rule pack",
                     detail: model.activePack.map { "\($0.version) · \($0.manifest.ruleCounts.contentBlocker) rules" }
                         ?? "No pack installed"
                 )
                 StatusRow(
-                    status: (model.diagnostics?.worstStatus ?? .warning),
+                    status: model.diagnostics?.worstStatus ?? DiagnosticCheck.Status.warning,
                     title: "Diagnostics",
                     detail: "Health score \(model.diagnostics?.healthScore ?? 0)/100"
                 )
