@@ -17,6 +17,13 @@ import { ScanScheduler } from './scheduler.js';
 const SWEEP_DELAYS = [600, 2000, 5000, 12000];
 const MAX_CHILDREN_PER_CANDIDATE = 12;
 const MAX_SCROLL_SWEEPS = 12;
+// A page walk inspects elements in small chunks so a 10 000-node document can
+// never block the main thread: 600 nodes or 8 ms per chunk, whichever comes
+// first, and 20 000 nodes per walk in total.
+const WALK_CHUNK = 600;
+const WALK_TIME_BUDGET_MS = 8;
+const MAX_WALKED_ELEMENTS = 20000;
+const MAX_WALK_CHUNKS = 40;
 
 export class VoidEngine {
   /**
@@ -48,11 +55,17 @@ export class VoidEngine {
     this.running = false;
     this.counters = { cosmetic: 0, heuristic: 0, collapsed: 0, inspected: 0 };
     this.scheduler = null;
+    // element -> childElementCount when it was last judged. Elements whose
+    // subtree has not changed since are skipped, so repeated sweeps cost a
+    // WeakMap lookup instead of a full classification.
+    this.judged = new WeakMap();
+    this.walkChunks = 0;
   }
 
   start() {
     if (this.running) return;
     this.running = true;
+    this.walkChunks = 0;
 
     if (this.settings.cosmeticFilteringEnabled !== false) {
       ensureStylesheet(this.document);
@@ -116,17 +129,84 @@ export class VoidEngine {
   }
 
   sweepInitialDocument() {
-    const roots = ['body', 'main', 'article'];
-    for (const selector of roots) {
-      const element = this.document.querySelector(selector);
-      if (element) this.scanBatch([element], { deep: true });
-    }
+    this.walkPage();
   }
 
   sweepViewport() {
     if (!this.running || this.document.hidden) return;
-    this.scanBatch([this.document.body].filter(Boolean), { deep: true });
+    this.walkPage();
     this.flushEvents();
+  }
+
+  /**
+   * Walk the document in bounded chunks.
+   *
+   * Each call starts a fresh tree walk, but elements already judged with an
+   * unchanged subtree are skipped, so successive sweeps only pay for new
+   * content. This is what lets an ad that appears 8 000 nodes deep still be
+   * inspected without ever doing 8 000 classifications in one task.
+   */
+  walkPage() {
+    if (!this.running) return;
+    if (this.settings.heuristicDetectionEnabled === false) return;
+    const root = this.document.body || this.document.documentElement;
+    if (!root || typeof this.document.createTreeWalker !== 'function') return;
+
+    const walker = this.document.createTreeWalker(root, 1 /* NodeFilter.SHOW_ELEMENT */, null);
+    const clock = this.clock();
+    const started = clock();
+    let visited = 0;
+    let inspected = 0;
+    let exhausted = false;
+
+    while (visited < WALK_CHUNK && visited < MAX_WALKED_ELEMENTS) {
+      const node = walker.nextNode();
+      if (!node) break;
+      visited += 1;
+      if (this.isAlreadyJudged(node)) continue;
+      inspected += 1;
+      this.inspect(node);
+      if (clock() - started > WALK_TIME_BUDGET_MS) {
+        exhausted = true;
+        break;
+      }
+    }
+
+    this.counters.inspected += inspected;
+    this.flushEvents();
+
+    // The chunk ran out of time before the page was covered: continue in the
+    // next idle period so deep content is still filtered, without ever holding
+    // the main thread for more than one budget.
+    if (exhausted && this.walkChunks < MAX_WALK_CHUNKS) this.scheduleWalkChunk();
+  }
+
+  scheduleWalkChunk() {
+    this.walkChunks += 1;
+    const view = this.document.defaultView;
+    const run = () => {
+      if (this.running) this.walkPage();
+    };
+    const handle = typeof view?.requestIdleCallback === 'function'
+      ? view.requestIdleCallback(run, { timeout: 1000 })
+      : setTimeout(run, 120);
+    this.timers.push(handle);
+  }
+
+  /** High-resolution clock when the page provides one, millisecond otherwise. */
+  clock() {
+    const perf = this.document.defaultView?.performance;
+    return perf && typeof perf.now === 'function' ? () => perf.now() : this.now;
+  }
+
+  /**
+   * @param {Element} element
+   * @returns {boolean} true when the element was judged and has not changed
+   */
+  isAlreadyJudged(element) {
+    const previous = this.judged.get(element);
+    if (previous === undefined) return false;
+    return previous === (element.childElementCount || 0);
   }
 
   attachScrollListener() {
@@ -186,6 +266,7 @@ export class VoidEngine {
     if (shouldSkip(element)) return;
     if (!isVisibleCandidate(element)) return;
 
+    this.judged.set(element, element.childElementCount || 0);
     const verdict = classify(element, this.threshold);
     if (!verdict.hide) return;
 

@@ -259,6 +259,38 @@ test('scanning a large page stays within a measurable time budget', async () => 
   dom.window.close();
 });
 
+test('an ad deep in a long page is reached by progressive walks', async () => {
+  const dom = await open('classic.html');
+  const document = dom.window.document;
+  const container = document.createElement('div');
+  for (let i = 0; i < 120; i += 1) {
+    const node = document.createElement('div');
+    node.className = 'post';
+    node.innerHTML = '<p>Ordinary paragraph.</p>';
+    container.appendChild(node);
+  }
+  const deepAd = document.createElement('div');
+  deepAd.className = 'ad-slot';
+  deepAd.id = 'deep-ad';
+  deepAd.setAttribute('data-ad-unit', 'deep');
+  deepAd.innerHTML = '<a href="https://ads.example/deep"><img src="/deep.png"></a>';
+  container.appendChild(deepAd);
+  document.body.appendChild(container);
+
+  const { engine } = startEngine(dom);
+  // The first synchronous pass is bounded, so it must not have walked the whole
+  // page; later idle chunks finish the job.
+  assert.ok(engine.stats().inspected < 130, 'first pass stays inside its budget');
+  // jsdom has no requestIdleCallback, so VOID falls back to a short timer; a
+  // real browser finishes the walk in a few idle periods.
+  await wait(1500);
+  assert.equal(document.getElementById('deep-ad').getAttribute('data-void-hidden'), '1');
+  assert.equal(engine.stats().scheduler.scans, 0, 'walking does not fight the mutation scheduler');
+
+  engine.stop();
+  dom.window.close();
+});
+
 test('engine reports what it did, with reasons', async () => {
   const dom = await open('classic.html');
   const { engine, events } = startEngine(dom);

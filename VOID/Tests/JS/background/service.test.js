@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { after, before, test } from 'node:test';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const resources = path.join(here, '../../../SafariExtension/Resources');
+
+/**
+ * Minimal stand-in for the Safari `browser` object. It is deliberately small:
+ * only the surface the service worker touches, with the same shapes Safari uses
+ * (callbacks for tabs.query, promises elsewhere).
+ */
+function createBrowser() {
+  const store = new Map();
+  const calls = { sessionRules: [], rulesets: [], badge: [], messages: [], native: [], listeners: [] };
+
+  const browser = {
+    storage: {
+      local: {
+        async get(key) {
+          if (typeof key === 'string') return { [key]: store.get(key) };
+          return Object.fromEntries(store);
+        },
+        async set(values) {
+          for (const [key, value] of Object.entries(values)) store.set(key, value);
+        },
+      },
+    },
+    runtime: {
+      onMessage: { addListener: (listener) => calls.listeners.push(listener) },
+      onInstalled: { addListener: () => {} },
+      onStartup: { addListener: () => {} },
+      getURL: (relative) => `void-extension://${relative}`,
+      sendNativeMessage: async (app, message) => {
+        calls.native.push(message);
+        return { ok: true };
+      },
+    },
+    tabs: {
+      query: (info, callback) => {
+        const tabs = [{ id: 1, url: 'https://news.example/article' }];
+        if (typeof callback === 'function') {
+          callback(tabs);
+          return undefined;
+        }
+        return Promise.resolve(tabs);
+      },
+      get: async (id) => ({ id, url: 'https://news.example/article' }),
+      sendMessage: async () => ({ ok: true }),
+      onRemoved: { addListener: () => {} },
+    },
+    action: {
+      setBadgeText: async (options) => calls.badge.push(options.text),
+      setBadgeBackgroundColor: async () => {},
+    },
+    alarms: {
+      create: () => {},
+      onAlarm: { addListener: () => {} },
+    },
+    declarativeNetRequest: {
+      getSessionRules: async () => calls.sessionRules.at(-1)?.addRules ?? [],
+      updateSessionRules: async (options) => {
+        calls.sessionRules.push(options);
+      },
+      updateEnabledRulesets: async (options) => {
+        calls.rulesets.push(options);
+      },
+      getMatchedRules: async () => ({
+        rulesMatchedInfo: [
+          { tabId: 1, rule: { ruleId: 1 } },
+          { tabId: 1, rule: { ruleId: 1 } },
+        ],
+      }),
+    },
+  };
+
+  return { browser, calls, store };
+}
+
+let send;
+let calls;
+let store;
+
+before(async () => {
+  const harness = createBrowser();
+  calls = harness.calls;
+  store = harness.store;
+  globalThis.browser = harness.browser;
+  globalThis.fetch = async (url) => {
+    const relative = String(url).replace('void-extension://', '');
+    const body = await readFile(path.join(resources, relative), 'utf8');
+    return { ok: true, async json() { return JSON.parse(body); } };
+  };
+
+  // The module registers its listener at import time, so the stub must exist
+  // first; the captured listener is then driven exactly as Safari would.
+  await import('../../../SafariExtension/Sources/background/service.js');
+
+  send = async (message, sender = { tab: { url: 'https://news.example/article' } }) => {
+    for (const listener of calls.listeners) {
+      const result = listener(message, sender);
+      if (result !== undefined) return await result;
+    }
+    return undefined;
+  };
+});
+
+after(() => {
+  delete globalThis.browser;
+  delete globalThis.fetch;
+});
+
+test('service worker answers state requests with real rule data', async () => {
+  assert.ok(calls.listeners.length > 0, 'service registered a message listener');
+  const state = await send({ type: 'void:get-state', domain: 'news.example' });
+  assert.equal(state.paused, false);
+  assert.equal(state.settings.protectionEnabled, true);
+  assert.ok(Array.isArray(state.cosmeticRules));
+  assert.ok(state.cosmeticRules.length > 0, 'compiled cosmetic rules are served');
+  assert.equal(state.totals.blocked, 0);
+  assert.ok(state.activeVersion === null || typeof state.activeVersion === 'string');
+});
+
+test('pausing a site writes the exception and syncs session rules', async () => {
+  const reply = await send({ type: 'void:set-paused', domain: 'news.example', paused: true });
+  assert.equal(reply.ok, true);
+  assert.equal(reply.paused, true);
+
+  const persisted = store.get('void:state') ?? store.get('void-state') ?? [...store.values()][0];
+  const json = JSON.stringify(persisted);
+  assert.match(json, /news\.example/);
+
+  const session = calls.sessionRules.at(-1);
+  assert.ok(session, 'session rules were updated');
+  const allowRule = session.addRules.find((rule) => rule.action.type === 'allow');
+  assert.deepEqual(allowRule.condition.domains, ['news.example']);
+});
+
+test('recorded events are aggregated and forwarded to the app', async () => {
+  const reply = await send({
+    type: 'void:record-events',
+    domain: 'news.example',
+    events: [
+      { kind: 'network', count: 3 },
+      { kind: 'cosmetic', count: 1 },
+      { kind: 'telemetry', count: 99 },
+    ],
+  });
+  assert.equal(reply.ok, true);
+  assert.equal(reply.total, 4, 'unknown kinds are ignored');
+
+  const stats = await send({ type: 'void:get-stats' });
+  assert.equal(stats.stats.network, 3);
+  assert.equal(stats.stats.cosmetic, 1);
+  assert.ok(stats.stats.sites['news.example'].total >= 4);
+
+  const forwarded = calls.native.at(-1);
+  assert.equal(forwarded.action, 'recordEvents');
+  assert.equal(forwarded.domain, 'news.example');
+  assert.ok(forwarded.events.every((event) => event.kind !== 'telemetry'));
+});
+
+test('unknown messages are rejected without throwing', async () => {
+  const reply = await send({ type: 'void:definitely-not-a-message' });
+  assert.deepEqual(reply, { ok: false, reason: 'unknown-message' });
+});
+
+test('non-void messages are ignored', async () => {
+  const reply = await send({ type: 'some-other-extension' });
+  assert.equal(reply, undefined);
+});
+
+test('clearing statistics resets counters and the badge', async () => {
+  const reply = await send({ type: 'void:clear-stats' });
+  assert.equal(reply.ok, true);
+  const stats = await send({ type: 'void:get-stats' });
+  assert.equal(stats.stats.network, 0);
+  assert.equal(stats.stats.cosmetic, 0);
+  assert.equal(calls.badge.at(-1), '');
+});
+
+test('settings updates reach the DNR rulesets', async () => {
+  const reply = await send({ type: 'void:update-settings', settings: { protectionEnabled: false } });
+  assert.equal(reply.ok, true);
+  const last = calls.rulesets.at(-1);
+  assert.equal(last.disableRulesetIds.includes('void-core'), true);
+  await send({ type: 'void:update-settings', settings: { protectionEnabled: true } });
+  assert.equal(calls.rulesets.at(-1).enableRulesetIds.includes('void-core'), true);
+});
