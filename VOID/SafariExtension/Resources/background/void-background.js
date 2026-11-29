@@ -92,13 +92,38 @@
   async function reportIssue(domain, note) {
     return sendToApp({ action: "reportIssue", domain, note: note || null });
   }
+  async function reportActivePack() {
+    const result = await sendToApp({ action: "activePack" });
+    if (!result.ok || !result.reply?.ok) {
+      return { ok: false, reason: result.reason || result.reply?.message || "unavailable" };
+    }
+    try {
+      return {
+        ok: true,
+        version: result.reply.activeVersion || null,
+        dnrRules: JSON.parse(result.reply.dnrRulesJSON || "[]"),
+        cosmeticRules: JSON.parse(result.reply.cosmeticRulesJSON || "[]")
+      };
+    } catch (error) {
+      return { ok: false, reason: `malformed pack: ${String(error?.message || error)}` };
+    }
+  }
 
   // VOID/SafariExtension/Sources/background/rules.js
   var STATIC_RULESET_ID = "void-core";
   var SESSION_BASE_ID = 1e6;
-  function sessionRulesFor(state2) {
+  var PACK_BASE_ID = 2e6;
+  var MAX_SESSION_RULES = 4e3;
+  function sessionRulesFor(state2, packRules2 = []) {
     const rules = [];
     let id = SESSION_BASE_ID;
+    let added = 0;
+    for (const rule of packRules2) {
+      if (added >= MAX_SESSION_RULES) break;
+      if (!rule || !rule.action || !rule.condition) continue;
+      rules.push({ ...rule, id: PACK_BASE_ID + added });
+      added += 1;
+    }
     const paused = Array.isArray(state2.exceptions) ? state2.exceptions : [];
     for (const domain of paused) {
       if (!domain) continue;
@@ -146,8 +171,8 @@
     }
     return rules;
   }
-  async function syncSessionRules(state2) {
-    const rules = sessionRulesFor(state2);
+  async function syncSessionRules(state2, packRules2 = []) {
+    const rules = sessionRulesFor(state2, packRules2);
     try {
       const existing = await browser.declarativeNetRequest.getSessionRules();
       await browser.declarativeNetRequest.updateSessionRules({
@@ -188,7 +213,8 @@
         firstEventAt: null,
         lastEventAt: null
       },
-      networkStats: { supported: null, lastPollAt: null, matched: 0 },
+      networkStats: { supported: null, lastPollAt: null, matched: 0, activeVersion: null },
+      activePackVersion: null,
       lastUpdated: null
     };
   }
@@ -265,12 +291,15 @@
   var cosmeticCacheAt = 0;
   var lastTabCounts = /* @__PURE__ */ new Map();
   var nativeAvailable = null;
+  var packRules = [];
+  var packCosmeticRules = null;
   async function ensureState() {
     if (state) return state;
     if (!stateReady) {
       stateReady = (async () => {
         state = await loadState();
-        await syncSessionRules(state);
+        await loadActivePack();
+        await syncSessionRules(state, packRules);
         await setStaticRulesetEnabled(state.settings.protectionEnabled !== false);
         return state;
       })();
@@ -298,7 +327,23 @@
     } catch {
     }
   }
+  async function loadActivePack() {
+    const result = await reportActivePack();
+    if (!result.ok) {
+      packRules = [];
+      packCosmeticRules = null;
+      return;
+    }
+    packRules = Array.isArray(result.dnrRules) ? result.dnrRules : [];
+    packCosmeticRules = Array.isArray(result.cosmeticRules) ? result.cosmeticRules : null;
+    state.networkStats.activeVersion = result.version;
+    if (result.version) {
+      state.activePackVersion = result.version;
+      await persist();
+    }
+  }
   async function cosmeticRules() {
+    if (packCosmeticRules) return packCosmeticRules;
     if (cosmeticCache && Date.now() - cosmeticCacheAt < COSMETIC_CACHE_MS) return cosmeticCache;
     try {
       const response = await fetch(browser.runtime.getURL("rules/void-content-blocker.json"));
@@ -352,7 +397,7 @@
         const paused = Boolean(message.paused);
         state.exceptions = state.exceptions.filter((entry) => entry !== target);
         if (paused) state.exceptions.push(target);
-        const result = await syncSessionRules(state);
+        const result = await syncSessionRules(state, packRules);
         await persist();
         broadcast({
           type: MESSAGE.state,
@@ -368,8 +413,9 @@
       }
       case MESSAGE.refreshRules: {
         cosmeticCache = null;
+        await loadActivePack();
         await setStaticRulesetEnabled(state.settings.protectionEnabled !== false);
-        await syncSessionRules(state);
+        await syncSessionRules(state, packRules);
         broadcast({ type: MESSAGE.state, settings: state.settings, paused: false, cosmeticRules: await cosmeticRules() });
         return { ok: true };
       }
@@ -384,7 +430,7 @@
       case "void:update-settings": {
         state.settings = { ...state.settings, ...message.settings || {} };
         await setStaticRulesetEnabled(state.settings.protectionEnabled !== false);
-        await syncSessionRules(state);
+        await syncSessionRules(state, packRules);
         await persist();
         await updateBadge();
         broadcast({

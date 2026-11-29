@@ -27,8 +27,8 @@ Everything in this document was produced in this repository and is verifiable he
 | Layer | What exists | How it is verified |
 | --- | --- | --- |
 | Filter compiler | `tools/filterc` turns filter syntax into Safari content-blocker JSON and DNR JSON | 14 unit tests, run on Linux and macOS |
-| Extension engines | classifier, cosmetic filter, container cleanup, scheduler, controller, background service | 38 jsdom tests against real HTML fixtures |
-| Native core | `VOIDCore` framework: models, rule validation, pack versioning with rollback, statistics, custom rule compiler, diagnostics | 36 XCTest/SwiftPM tests |
+| Extension engines | classifier, cosmetic filter, container cleanup, scheduler, controller, background service | 41 jsdom tests against real HTML fixtures |
+| Native core | `VOIDCore` framework: models, rule validation, pack versioning with rollback, statistics, custom rule compiler, diagnostics | 38 XCTest/SwiftPM tests |
 | macOS app | SwiftUI dashboard, protection screen, list management, diagnostics, settings | compiled by Xcode 16 on a macOS runner |
 | Safari extension | manifest v3 web extension, popup, options page, service worker, DNR ruleset | compiled and packaged by Xcode, bundle layout asserted in CI |
 | Xcode project | 4 targets, generated from the source tree and validated without Xcode | `VOID/Scripts/validate-xcodeproj.py` |
@@ -76,8 +76,8 @@ Details, including signing without a paid developer account, are in
 ## Test
 
 ```bash
-npm test                                     # filter compiler + extension engines (52 tests)
-swift test --package-path .                  # native core (36 tests, needs a Swift toolchain)
+npm test                                     # filter compiler + extension engines (55 tests)
+swift test --package-path .                  # native core (38 tests, needs a Swift toolchain)
 python3 VOID/Scripts/validate-xcodeproj.py   # project file invariants
 xcodebuild -project VOID/VOID.xcodeproj -scheme VOID -destination 'platform=macOS' test
 node VOID/Scripts/benchmark-engine.mjs        # reproducible engine benchmark

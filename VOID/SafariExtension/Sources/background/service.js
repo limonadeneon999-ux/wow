@@ -13,7 +13,7 @@
 
 import { MESSAGE } from '../core/constants.js';
 import { collectMatchedRules } from './network-stats.js';
-import { reportEvents, reportIssue, sendToApp } from './native.js';
+import { reportActivePack, reportEvents, reportIssue, sendToApp } from './native.js';
 import { setStaticRulesetEnabled, syncSessionRules } from './rules.js';
 import {
   applyEvents,
@@ -32,13 +32,16 @@ let cosmeticCache = null;
 let cosmeticCacheAt = 0;
 let lastTabCounts = new Map();
 let nativeAvailable = null;
+let packRules = [];
+let packCosmeticRules = null;
 
 async function ensureState() {
   if (state) return state;
   if (!stateReady) {
     stateReady = (async () => {
       state = await loadState();
-      await syncSessionRules(state);
+      await loadActivePack();
+      await syncSessionRules(state, packRules);
       await setStaticRulesetEnabled(state.settings.protectionEnabled !== false);
       return state;
     })();
@@ -71,11 +74,35 @@ async function updateBadge() {
 }
 
 /**
+ * Adopt the app's active rule pack when the app answers.
+ *
+ * The bundled static ruleset stays enabled as a baseline, so a missing app
+ * (first launch, unsigned build, app not running) never leaves the user
+ * unprotected.
+ */
+async function loadActivePack() {
+  const result = await reportActivePack();
+  if (!result.ok) {
+    packRules = [];
+    packCosmeticRules = null;
+    return;
+  }
+  packRules = Array.isArray(result.dnrRules) ? result.dnrRules : [];
+  packCosmeticRules = Array.isArray(result.cosmeticRules) ? result.cosmeticRules : null;
+  state.networkStats.activeVersion = result.version;
+  if (result.version) {
+    state.activePackVersion = result.version;
+    await persist();
+  }
+}
+
+/**
  * Load css-display-none rules once per hour.
  *
  * @returns {Promise<Array<object>>}
  */
 async function cosmeticRules() {
+  if (packCosmeticRules) return packCosmeticRules;
   if (cosmeticCache && Date.now() - cosmeticCacheAt < COSMETIC_CACHE_MS) return cosmeticCache;
   try {
     const response = await fetch(browser.runtime.getURL('rules/void-content-blocker.json'));
@@ -142,7 +169,7 @@ async function handleMessage(message, sender) {
       const paused = Boolean(message.paused);
       state.exceptions = state.exceptions.filter((entry) => entry !== target);
       if (paused) state.exceptions.push(target);
-      const result = await syncSessionRules(state);
+      const result = await syncSessionRules(state, packRules);
       await persist();
       broadcast({
         type: MESSAGE.state,
@@ -160,8 +187,9 @@ async function handleMessage(message, sender) {
 
     case MESSAGE.refreshRules: {
       cosmeticCache = null;
+      await loadActivePack();
       await setStaticRulesetEnabled(state.settings.protectionEnabled !== false);
-      await syncSessionRules(state);
+      await syncSessionRules(state, packRules);
       broadcast({ type: MESSAGE.state, settings: state.settings, paused: false, cosmeticRules: await cosmeticRules() });
       return { ok: true };
     }
@@ -178,7 +206,7 @@ async function handleMessage(message, sender) {
     case 'void:update-settings': {
       state.settings = { ...state.settings, ...(message.settings || {}) };
       await setStaticRulesetEnabled(state.settings.protectionEnabled !== false);
-      await syncSessionRules(state);
+      await syncSessionRules(state, packRules);
       await persist();
       await updateBadge();
       broadcast({

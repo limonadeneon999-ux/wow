@@ -35,6 +35,7 @@ function createBrowser() {
       getURL: (relative) => `void-extension://${relative}`,
       sendNativeMessage: async (app, message) => {
         calls.native.push(message);
+        if (message.action === 'activePack') return { ok: true, ...packReply() };
         return { ok: true };
       },
     },
@@ -82,6 +83,24 @@ function createBrowser() {
 let send;
 let calls;
 let store;
+// The app is optional: these tests run with it answering, and one test proves
+// the extension keeps working when it does not.
+let appAvailable = true;
+
+function packReply() {
+  if (!appAvailable) return { ok: false, message: 'no active rule pack' };
+  return {
+    ok: true,
+    activeVersion: 'pack-7',
+    dnrRulesJSON: JSON.stringify([
+      { id: 1, priority: 10, action: { type: 'block' }, condition: { urlFilter: '||ads.pack.test^' } },
+      { id: 2, priority: 10, action: { type: 'block' }, condition: { urlFilter: '||tracker.pack.test^' } },
+    ]),
+    cosmeticRulesJSON: JSON.stringify([
+      { trigger: { 'url-filter': '.*' }, action: { type: 'css-display-none', selector: '.pack-ad' } },
+    ]),
+  };
+}
 
 before(async () => {
   const harness = createBrowser();
@@ -160,6 +179,32 @@ test('recorded events are aggregated and forwarded to the app', async () => {
   assert.equal(forwarded.action, 'recordEvents');
   assert.equal(forwarded.domain, 'news.example');
   assert.ok(forwarded.events.every((event) => event.kind !== 'telemetry'));
+});
+
+test('the app active pack replaces the bundled rules in the session ruleset', async () => {
+  const session = calls.sessionRules.at(-1);
+  const packIds = session.addRules.filter((rule) => rule.id >= 2_000_000).map((rule) => rule.id);
+  assert.deepEqual(packIds, [2_000_000, 2_000_001]);
+  assert.equal(session.addRules.some((rule) => rule.condition.urlFilter === '||ads.pack.test^'), true);
+
+  const state = await send({ type: 'void:get-state', domain: 'news.example' });
+  assert.equal(state.activeVersion, 'pack-7');
+  assert.deepEqual(
+    state.cosmeticRules.map((rule) => rule.action.selector),
+    ['.pack-ad'],
+    'cosmetic rules come from the app pack, not the bundled file'
+  );
+});
+
+test('without the app the bundled static ruleset still protects', async () => {
+  appAvailable = false;
+  const reply = await send({ type: 'void:refresh-rules' });
+  assert.equal(reply.ok, true);
+  const session = calls.sessionRules.at(-1);
+  assert.equal(session.addRules.some((rule) => rule.id >= 2_000_000), false);
+  const state = await send({ type: 'void:get-state', domain: 'news.example' });
+  assert.ok(state.cosmeticRules.length > 0, 'bundled cosmetic rules are used as fallback');
+  appAvailable = true;
 });
 
 test('unknown messages are rejected without throwing', async () => {

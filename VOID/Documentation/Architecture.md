@@ -150,6 +150,20 @@ false negatives large enough to show a measurable gap between the heuristic and
 a model, plus a native path that keeps per-element cost under ~0.1 ms. Neither
 exists today, so shipping a model would be decoration.
 
+## Who owns the rules at runtime
+
+The extension ships a static DNR ruleset so filtering works before the app has
+ever run. Once the app answers the bridge, its **active pack wins**: the service
+worker asks for `activePack`, receives the pack's DNR rules and cosmetic rules as
+JSON, and installs the network rules as session rules (renumbered from
+2 000 000, capped at 4 000 entries). The static ruleset stays enabled as a
+baseline, so an app that is not running, not signed, or not installed never
+leaves the user unprotected.
+
+That is what makes importing, activating and rolling back a pack take effect in
+Safari instead of only in the app's own store. `refresh-rules` re-reads the pack,
+which is what the popup and the settings screen call after an import.
+
 ## Data flow for one blocked ad
 
 ```

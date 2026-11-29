@@ -65,6 +65,31 @@ final class RulePackStoreTests: XCTestCase {
         return RulePackStore.InstallRequest(manifest: manifest, contentBlockerJSON: cbData, dnrJSON: dnrData)
     }
 
+    func testActivePackPayloadExposesOnlyCosmeticRules() throws {
+        _ = try store.install(makePack())
+        guard let payload = store.activePackPayload() else {
+            return XCTFail("expected a payload for the active pack")
+        }
+        XCTAssertEqual(payload.version, store.activeVersion())
+
+        let dnr = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(payload.dnrRulesJSON.utf8)) as? [[String: Any]]
+        )
+        XCTAssertEqual(dnr.count, 1, "network rules travel verbatim")
+
+        let cosmetic = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(payload.cosmeticRulesJSON.utf8)) as? [[String: Any]]
+        )
+        XCTAssertEqual(cosmetic.count, 1)
+        let action = try XCTUnwrap(cosmetic.first?["action"] as? [String: Any])
+        XCTAssertEqual(action["type"] as? String, "css-display-none")
+        XCTAssertEqual(action["selector"] as? String, ".ad-slot")
+    }
+
+    func testActivePackPayloadIsRefusedWithoutAPack() {
+        XCTAssertNil(RulePackStore(root: directory.appendingPathComponent("empty")).activePackPayload())
+    }
+
     func testInstallMakesPackActiveAndLoadable() throws {
         let pack = try store.install(makePack())
         XCTAssertTrue(pack.isValid)

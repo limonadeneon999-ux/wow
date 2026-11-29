@@ -8,14 +8,27 @@
 
 export const STATIC_RULESET_ID = 'void-core';
 const SESSION_BASE_ID = 1_000_000;
+const PACK_BASE_ID = 2_000_000;
+// Safari caps session rules; the app's pack is small, but an imported list may
+// not be. Anything past the cap is dropped and reported, never silently kept.
+export const MAX_SESSION_RULES = 4000;
 
 /**
  * @param {object} state
+ * @param {object[]} [packRules] rules from the app's active pack
  * @returns {object[]} session rules
  */
-export function sessionRulesFor(state) {
+export function sessionRulesFor(state, packRules = []) {
   const rules = [];
   let id = SESSION_BASE_ID;
+
+  let added = 0;
+  for (const rule of packRules) {
+    if (added >= MAX_SESSION_RULES) break;
+    if (!rule || !rule.action || !rule.condition) continue;
+    rules.push({ ...rule, id: PACK_BASE_ID + added });
+    added += 1;
+  }
 
   const paused = Array.isArray(state.exceptions) ? state.exceptions : [];
   for (const domain of paused) {
@@ -84,8 +97,8 @@ export function compileCustomRules(text) {
  * @param {object} state
  * @returns {Promise<{ok: boolean, count: number, error?: string}>}
  */
-export async function syncSessionRules(state) {
-  const rules = sessionRulesFor(state);
+export async function syncSessionRules(state, packRules = []) {
+  const rules = sessionRulesFor(state, packRules);
   try {
     const existing = await browser.declarativeNetRequest.getSessionRules();
     await browser.declarativeNetRequest.updateSessionRules({

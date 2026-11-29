@@ -11,6 +11,7 @@ public struct BridgeMessage: Codable, Equatable, Sendable {
         case siteStatus
         case totals
         case reportIssue
+        case activePack
     }
 
     public var action: Action
@@ -33,6 +34,10 @@ public struct BridgeReply: Codable, Equatable, Sendable {
     public var totalTrackers: Int?
     public var activeVersion: String?
     public var message: String?
+    /// Raw JSON text of the active pack, so the extension can apply exactly the
+    /// rules the app has installed instead of a stale bundled copy.
+    public var dnrRulesJSON: String?
+    public var cosmeticRulesJSON: String?
 
     public init(
         ok: Bool,
@@ -40,7 +45,9 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         totalBlocked: Int? = nil,
         totalTrackers: Int? = nil,
         activeVersion: String? = nil,
-        message: String? = nil
+        message: String? = nil,
+        dnrRulesJSON: String? = nil,
+        cosmeticRulesJSON: String? = nil
     ) {
         self.ok = ok
         self.paused = paused
@@ -48,6 +55,8 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         self.totalTrackers = totalTrackers
         self.activeVersion = activeVersion
         self.message = message
+        self.dnrRulesJSON = dnrRulesJSON
+        self.cosmeticRulesJSON = cosmeticRulesJSON
     }
 }
 

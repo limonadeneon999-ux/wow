@@ -14,7 +14,7 @@ to content-blocker and DNR JSON, budget enforcement, duplicate removal, conflict
 detection, and the diagnostic counters for dropped rules. Runs on Linux and
 macOS.
 
-## 2. Extension engines — 38 tests
+## 2. Extension engines — 41 tests
 
 ```bash
 npm run test:engine
@@ -33,10 +33,12 @@ Real code paths in jsdom against HTML fixtures in `VOID/Tests/JS/fixtures/`:
 The suite asserts what is hidden, what stays visible, what the engine reports,
 and the false-positive cases (a "looks like an ad" block that is real content).
 It also covers the scheduler (rate limiting, batching), the classifier scoring,
-the container-cleanup guard, and the background service worker's message router
-with a stubbed `browser` object (pause, stats, settings, clear, unknown messages).
+the container-cleanup guard, the deep-page walk, and the background service
+worker's message router with a stubbed `browser` object (pause, stats, settings,
+clear, unknown messages, and adopting the app's active rule pack — including the
+fallback when the app does not answer).
 
-## 3. Native core — 36 tests
+## 3. Native core — 38 tests
 
 ```bash
 swift test --package-path .   # SwiftPM, wherever a Swift toolchain exists

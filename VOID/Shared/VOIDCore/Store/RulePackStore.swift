@@ -214,6 +214,43 @@ public final class RulePackStore: @unchecked Sendable {
         try? Data(contentsOf: pack.directory.appendingPathComponent("dnr.json"))
     }
 
+    /// The active pack as text the Safari extension can consume directly.
+    ///
+    /// Only the cosmetic rules are filtered here: `css-display-none` entries are
+    /// the only content-blocker action a content script can act on.
+    public struct ExtensionPayload: Sendable {
+        public var version: String
+        public var dnrRulesJSON: String
+        public var cosmeticRulesJSON: String
+    }
+
+    public func activePackPayload(maxBytes: Int = 4 * 1024 * 1024) -> ExtensionPayload? {
+        guard let pack = activePack(),
+              let dnr = dnrData(for: pack),
+              let blocker = contentBlockerData(for: pack),
+              dnr.count + blocker.count <= maxBytes,
+              let dnrText = String(data: dnr, encoding: .utf8) else { return nil }
+
+        let cosmetic: String
+        if let object = try? JSONSerialization.jsonObject(with: blocker) as? [[String: Any]] {
+            let filtered = object.filter { rule in
+                guard let action = rule["action"] as? [String: Any] else { return false }
+                return (action["type"] as? String) == "css-display-none"
+            }
+            guard let data = try? JSONSerialization.data(withJSONObject: filtered),
+                  let text = String(data: data, encoding: .utf8) else { return nil }
+            cosmetic = text
+        } else {
+            cosmetic = "[]"
+        }
+
+        return ExtensionPayload(
+            version: pack.version,
+            dnrRulesJSON: dnrText,
+            cosmeticRulesJSON: cosmetic
+        )
+    }
+
     // MARK: - Helpers
 
     private func pointer() -> ActivePointer? {

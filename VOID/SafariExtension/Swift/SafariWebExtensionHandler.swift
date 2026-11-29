@@ -76,6 +76,17 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                 activeVersion: environment.rulePacks.activeVersion()
             )
 
+        case .activePack:
+            guard let payload = environment.rulePacks.activePackPayload() else {
+                return BridgeReply(ok: false, message: "no active rule pack")
+            }
+            return BridgeReply(
+                ok: true,
+                activeVersion: payload.version,
+                dnrRulesJSON: payload.dnrRulesJSON,
+                cosmeticRulesJSON: payload.cosmeticRulesJSON
+            )
+
         case .reportIssue:
             guard let domain = decoded.domain, !domain.isEmpty else {
                 return BridgeReply(ok: false, message: "missing domain")

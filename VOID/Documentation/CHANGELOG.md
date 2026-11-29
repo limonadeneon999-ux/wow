@@ -49,6 +49,9 @@ First complete build of the product.
 - Manifest V3 Safari web extension with popup, options page, service worker and
   content script.
 - Native message bridge to the app; statistics survive Safari restarts.
+- Active rule pack adoption: the extension applies the pack the app has
+  activated (session rules + cosmetic rules), with the bundled static ruleset as
+  the fallback when the app is not running.
 
 ### Build and CI
 

@@ -66,6 +66,8 @@ list that is mostly incompatible is visible instead of looking like it worked.
 3. The pack is activated only if validation passes: schema, duplicate rule IDs,
    conflicting allow/block pairs for the same trigger, per-source SHA-256.
 4. If something looks wrong, **Rollback** restores the previous version.
+5. The extension re-reads the active pack over the native bridge, so the change
+   applies in Safari without reinstalling anything.
 
 Remote imports are fetched over HTTPS only. There is no signature infrastructure
 for third-party lists, so treat an imported list like any downloaded file: the
