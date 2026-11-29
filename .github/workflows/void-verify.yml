@@ -1,0 +1,92 @@
+name: VOID verify (Linux)
+
+# Fast feedback loop: the filter compiler, the extension engines and the Xcode
+# project file are all platform independent and are verified here in seconds,
+# so a macOS runner is only needed for the actual Apple build.
+
+on:
+  push:
+    branches:
+      - feature/void-safari-adblocker
+      - main
+    paths:
+      - "VOID/**"
+      - "tools/**"
+      - "package.json"
+      - ".github/workflows/void-verify.yml"
+  pull_request:
+    paths:
+      - "VOID/**"
+      - "tools/**"
+      - ".github/workflows/void-verify.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: void-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Compile lists, test engines, validate project
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Compile filter lists
+        run: npm run build:lists
+
+      - name: Build extension bundles
+        run: npm run build:extension
+
+      - name: Run all JavaScript and filter tests
+        run: npm test
+
+      - name: Validate the Xcode project file
+        run: |
+          python3 VOID/Scripts/generate-xcodeproj.py
+          python3 VOID/Scripts/validate-xcodeproj.py
+          git diff --exit-code -- VOID/VOID.xcodeproj
+
+      - name: Validate JSON assets
+        run: |
+          set -euo pipefail
+          for f in VOID/Filters/compiled/*.json VOID/SafariExtension/Resources/manifest.json \
+                   VOID/SafariExtension/Resources/_locales/en/messages.json \
+                   VOID/Resources/Assets.xcassets/Contents.json \
+                   VOID/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json; do
+            python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$f"
+            echo "valid: $f"
+          done
+
+      - name: Check documentation links
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, sys
+          root = "VOID"
+          problems = []
+          for base, _, files in os.walk(root):
+              for name in files:
+                  if not name.endswith(".md"):
+                      continue
+                  path = os.path.join(base, name)
+                  text = open(path, encoding="utf-8").read()
+                  for target in re.findall(r"\]\((?!https?:|#)([^)#]+)", text):
+                      resolved = os.path.normpath(os.path.join(base, target))
+                      if not os.path.exists(resolved):
+                          problems.append(f"{path}: broken link {target}")
+          if problems:
+              print("\n".join(problems))
+              sys.exit(1)
+          print("documentation links OK")
+          PY

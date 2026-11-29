@@ -1,0 +1,981 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		00B3CE11DBB4928AB2254978 /* ContentBlockerRule.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ContentBlockerRule.swift;
+			sourceTree = "<group>";
+		};
+		01389230E2928BC2E0BA1BA1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUILD_LIBRARY_FOR_DISTRIBUTION = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/Frameworks",);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.void.adblock.Core;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				VERSIONING_SYSTEM = apple-generic;
+			};
+			name = Release;
+		};
+		015B1D87AD42EABE05F1E79C /* RulePackStoreTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = RulePackStoreTests.swift;
+			sourceTree = "<group>";
+		};
+		022B65656FAEE89E325D6D32 /* BridgeMessage.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = BridgeMessage.swift;
+			sourceTree = "<group>";
+		};
+		03F9A18BAA4309D4849DDCD5 /* VOIDApp.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = VOIDApp.swift;
+			sourceTree = "<group>";
+		};
+		05D09785DA8A14630F4EA936 /* VOIDCore.framework in Frameworks */ = {
+			isa = PBXBuildFile;
+			fileRef = 64133D2BCDD72274D4723519;
+		};
+		0615050D04BD2DC4E6CFFAFF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = macOS/Entitlements/VOID.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = macOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks",);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.void.adblock;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		0BDD312F77C5C7EF95108120 /* VoidEnvironment.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = VoidEnvironment.swift;
+			sourceTree = "<group>";
+		};
+		0D6A06391D89957BBF42FCD5 /* SettingsView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SettingsView.swift;
+			sourceTree = "<group>";
+		};
+		0ED369F6A152DEEDBB816DA1 /* VOID.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = Entitlements/VOID.entitlements;
+			sourceTree = "<group>";
+		};
+		0F471B4923D46E58DCE40A0E /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (FC45C70AF9BBBC9692F6FCD0, 3B9DBBBF25E35C4FAE79C30C,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1173EF66B06F69E6070BAB18 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		12232ADECEA23D7155700D6C /* VOIDExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9E3156B18C6969CF20432B2C;
+			buildPhases = (7A4F463D1E47BA1C2536575B, 876DAA8C723FC96CA27642B6, 1173EF66B06F69E6070BAB18, 2407A326100B22B346484201, 53018903598B656CBE809561,);
+			buildRules = ();
+			dependencies = (782C83324C44510DE706B3E5,);
+			name = VOIDExtension;
+			productName = VOIDExtension;
+			productReference = 5BEE2BB58B2E76135C9A6DFA;
+			productType = com.apple.product-type.app-extension;
+		};
+		14A6CEC0C4047552EDD7EE43 /* StatsStore.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = StatsStore.swift;
+			sourceTree = "<group>";
+		};
+		152BE642453D2578FD983D7E /* SettingsStore.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SettingsStore.swift;
+			sourceTree = "<group>";
+		};
+		183106CAC9E01BD01172A971 /* BridgeMessage.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 022B65656FAEE89E325D6D32;
+		};
+		1989E51B58279850AB059399 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		19D698B81931ED5B1B7ED23C /* AppModel.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 69FC9E74A2E4115E132D3D3A;
+		};
+		1AC071E72A8720EEAF66E218 /* BlockEvent.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = BlockEvent.swift;
+			sourceTree = "<group>";
+		};
+		1AFFD608F8F965542764A6BD /* DiagnosticsView.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 5CFBAA38E30567EA1BB054DE;
+		};
+		1D97B77EAD2380603A3F2A82 /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (0615050D04BD2DC4E6CFFAFF, 2761849A6D0E26CA4E1817A1,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1EEDCA21D6E6101754CD1F17 /* VoidConstants.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 80371BC597041284090B7115;
+		};
+		1F4E3D13C2320EDA50221924 /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (4A43692AD8BCEEB8B727C85B, C28449456A5A705A7479770B,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		20C29A406795E9911414E32F /* Support */ = {
+			isa = PBXGroup;
+			children = (022B65656FAEE89E325D6D32, E4F8AEC705F2DC1B2F3EA706, 80371BC597041284090B7115, 0BDD312F77C5C7EF95108120, 28456068C53FDB520D0CAB99,);
+			path = Support;
+			sourceTree = "<group>";
+		};
+		2140F08E82935150F73629A4 /* VOIDExtension.appex in Embed App Extensions */ = {
+			isa = PBXBuildFile;
+			fileRef = 5BEE2BB58B2E76135C9A6DFA;
+			settings = {
+				ATTRIBUTES = (RemoveHeadersOnCopy,);
+			};
+		};
+		2406C4AC90CE5ACE10714D42 /* ProtectionView.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = AC8EC484126B2241D40B9CAC;
+		};
+		2407A326100B22B346484201 /* Bundle web extension resources */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Bundle web extension resources";
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -euo pipefail
+SRC=\"${SRCROOT}/SafariExtension/Resources\"
+DEST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"
+mkdir -p \"$DEST\"
+rsync -a \"${SRC}/\" \"$DEST/\"
+test -f \"$DEST/manifest.json\" || { echo \"error: manifest.json missing from appex\" >&2; exit 1; }
+test -f \"$DEST/rules/void-dnr.json\" || { echo \"error: DNR ruleset missing from appex\" >&2; exit 1; }
+echo \"Bundled web extension resources into $DEST\"
+";
+		};
+		2761849A6D0E26CA4E1817A1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = macOS/Entitlements/VOID.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = macOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks",);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.void.adblock;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		28456068C53FDB520D0CAB99 /* VoidLog.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = VoidLog.swift;
+			sourceTree = "<group>";
+		};
+		28D4AA62051ECFDF23B159A0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = D0979E03DAE6CBA26C12845A;
+			remoteInfo = VOIDCore;
+		};
+		29AC9F3F890EAF73DB9E7C81 /* Views */ = {
+			isa = PBXGroup;
+			children = (3CD86B54D1C8B5701F73ADA3, 500DBC25EA4EC4D342F4C872, FF90CE0B89AA70E2714D197D, 5CFBAA38E30567EA1BB054DE, EEC1C5A38890CF0115BD4C7A, AC8EC484126B2241D40B9CAC, 0D6A06391D89957BBF42FCD5,);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		2A1FD8E7A9A31E5E98408F1E /* RulePackStore.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = RulePackStore.swift;
+			sourceTree = "<group>";
+		};
+		2C9FFB793F59A91A7402359D /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (3E73972BF839099092C8F9BE, 01389230E2928BC2E0BA1BA1,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		2E142A66A93D248091E58CC3 /* DNRRule.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DNRRule.swift;
+			sourceTree = "<group>";
+		};
+		2E9C3838CBD606DD2C6E5A6E /* SafariWebExtensionHandler.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SafariWebExtensionHandler.swift;
+			sourceTree = "<group>";
+		};
+		2FB286088BD0BF8AE88E0D78 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (19D698B81931ED5B1B7ED23C, 683FD4AE3A14CCF8EC2363A2, 73BE2EECD4FC8E0F6E6E1DEB, 4DE80FF55FE1F2D7ED3C5848, 697956AC3F0AD1EAAB424CEE, 1AFFD608F8F965542764A6BD, AB380747F1B82F230E62A3AE, 2406C4AC90CE5ACE10714D42, 7855A319528F30C2832705E3,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		384624271616B3DE79BC5F9C /* DNRRule.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 2E142A66A93D248091E58CC3;
+		};
+		390E211F9E97F1DFBE64A0A0 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 12232ADECEA23D7155700D6C;
+			targetProxy = 85D1118361F25F746379B0AE;
+		};
+		3B9DBBBF25E35C4FAE79C30C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.void.adblock.CoreTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@loader_path/../Frameworks", "@executable_path/../Frameworks",);
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Release;
+		};
+		3C77BBC3E365B394AF7F6D89 /* RulePack.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = AA1734CFE1166EEE5F03F1E6;
+		};
+		3CD86B54D1C8B5701F73ADA3 /* Components.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Components.swift;
+			sourceTree = "<group>";
+		};
+		3CF22596B66ABD40397056B5 /* macOS */ = {
+			isa = PBXGroup;
+			children = (29AC9F3F890EAF73DB9E7C81, 69FC9E74A2E4115E132D3D3A, 03F9A18BAA4309D4849DDCD5, 995FF57BAB9628ADC16E21B9, 0ED369F6A152DEEDBB816DA1,);
+			path = macOS;
+			sourceTree = "<group>";
+		};
+		3E73972BF839099092C8F9BE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUILD_LIBRARY_FOR_DISTRIBUTION = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@loader_path/Frameworks",);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.void.adblock.Core;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				VERSIONING_SYSTEM = apple-generic;
+			};
+			name = Debug;
+		};
+		40679CFF63CBB3C820E0C374 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = D0979E03DAE6CBA26C12845A;
+			remoteInfo = VOIDCore;
+		};
+		40C30FEF34495025BED1BC4A /* StatsStoreTests.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 8997DC14AD05F446EDA0CFAA;
+		};
+		42F5385114652E2FC8C841C3 /* Diagnostics.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = BA47B51AC48F9D8AC72B0D0D;
+		};
+		4607C6F3130465CE6C5B8033 /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					D0979E03DAE6CBA26C12845A = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					E3435DDA2687639586BF0B70 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					12232ADECEA23D7155700D6C = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					A700229C3AC2DAE057FE5B27 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = 1F4E3D13C2320EDA50221924;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base,);
+			mainGroup = 518DA81DB9B99529C0C0AEBE;
+			productRefGroup = 547D009064F7C3F13BEF3460;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (D0979E03DAE6CBA26C12845A, E3435DDA2687639586BF0B70, 12232ADECEA23D7155700D6C, A700229C3AC2DAE057FE5B27,);
+		};
+		4A43692AD8BCEEB8B727C85B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = -;
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				DEVELOPMENT_TEAM = "";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = -Onone;
+			};
+			name = Debug;
+		};
+		4DE80FF55FE1F2D7ED3C5848 /* ContentView.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 500DBC25EA4EC4D342F4C872;
+		};
+		4EFAFCBE87651760A092726A /* VOIDExtension.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = Entitlements/VOIDExtension.entitlements;
+			sourceTree = "<group>";
+		};
+		500DBC25EA4EC4D342F4C872 /* ContentView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ContentView.swift;
+			sourceTree = "<group>";
+		};
+		518DA81DB9B99529C0C0AEBE /* VOID */ = {
+			isa = PBXGroup;
+			children = (547D009064F7C3F13BEF3460, 3CF22596B66ABD40397056B5, 9CB302E9C7F6377B351DBEAB, D95D5C8D47B4F55A007C851E, A0937472EE5878FA82CB0F7E, AAE953452CCD6DDD91445CEA,);
+			sourceTree = "<group>";
+		};
+		524AC969C9F15B337E94AFDB /* SHA256.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = E4F8AEC705F2DC1B2F3EA706;
+		};
+		53018903598B656CBE809561 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (8013E906BC70A9538B31BFD1,);
+			runOnlyForDeploymentPostprocessing = 0;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			name = "Embed Frameworks";
+		};
+		53CCC96842E513742592C99B /* SafariWebExtensionHandler.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 2E9C3838CBD606DD2C6E5A6E;
+		};
+		547D009064F7C3F13BEF3460 /* Products */ = {
+			isa = PBXGroup;
+			name = Products;
+			children = (84337AD8D27FCD69AF2C4FC2, 5BEE2BB58B2E76135C9A6DFA, 64133D2BCDD72274D4723519, DFDED23FA58339F9273F6C84,);
+			sourceTree = "<group>";
+		};
+		556F32246DF42458BC2E4EB7 /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		559AC263A0A91CEB2823A6CA /* Engine */ = {
+			isa = PBXGroup;
+			children = (9C2F910C37899D1E30913587, BA47B51AC48F9D8AC72B0D0D, 8E7598261CAEDC953D611F08,);
+			path = Engine;
+			sourceTree = "<group>";
+		};
+		596953192B1E308DA7A991A9 /* Store */ = {
+			isa = PBXGroup;
+			children = (2A1FD8E7A9A31E5E98408F1E, 152BE642453D2578FD983D7E, CF65018228B3875D013258C2, 14A6CEC0C4047552EDD7EE43,);
+			path = Store;
+			sourceTree = "<group>";
+		};
+		59AC5B7F4AE5BC414582CC1F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = SafariExtension/Entitlements/VOIDExtension.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SafariExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../../../../Frameworks", "@executable_path/../Frameworks",);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.void.adblock.Extension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Release;
+		};
+		5BEE2BB58B2E76135C9A6DFA /* VOIDExtension.appex */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.app-extension;
+			includeInIndex = 0;
+			path = VOIDExtension.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		5CFBAA38E30567EA1BB054DE /* DiagnosticsView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DiagnosticsView.swift;
+			sourceTree = "<group>";
+		};
+		5DCC3AFB3088A2359EF0C259 /* RuleValidator.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 8E7598261CAEDC953D611F08;
+		};
+		61EAC97316F892DB925CF5AB /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (2140F08E82935150F73629A4,);
+			runOnlyForDeploymentPostprocessing = 0;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			name = "Embed App Extensions";
+		};
+		64133D2BCDD72274D4723519 /* VOIDCore.framework */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.framework;
+			includeInIndex = 0;
+			path = VOIDCore.framework;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		683FD4AE3A14CCF8EC2363A2 /* VOIDApp.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 03F9A18BAA4309D4849DDCD5;
+		};
+		697956AC3F0AD1EAAB424CEE /* DashboardView.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = FF90CE0B89AA70E2714D197D;
+		};
+		69FC9E74A2E4115E132D3D3A /* AppModel.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = AppModel.swift;
+			sourceTree = "<group>";
+		};
+		6E74D2E5C5BA99EC2B22D27E /* VOIDCore.framework in Frameworks */ = {
+			isa = PBXBuildFile;
+			fileRef = 64133D2BCDD72274D4723519;
+		};
+		6F33558061BF3C4A684146F7 /* CustomRuleCompiler.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 9C2F910C37899D1E30913587;
+		};
+		7003B262A627424F0F2A1B8A /* RulePackStoreTests.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 015B1D87AD42EABE05F1E79C;
+		};
+		70FF787202A23F869133E678 /* StatsStore.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 14A6CEC0C4047552EDD7EE43;
+		};
+		72F0CE9EBA6D746E63646A3A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D0979E03DAE6CBA26C12845A;
+			targetProxy = 28D4AA62051ECFDF23B159A0;
+		};
+		73A7C9C4EAFBA03F03C6836E /* VOIDCoreTests */ = {
+			isa = PBXGroup;
+			children = (AC8865313414DEF222C8626D, 015B1D87AD42EABE05F1E79C, 8997DC14AD05F446EDA0CFAA,);
+			path = VOIDCoreTests;
+			sourceTree = "<group>";
+		};
+		73BE2EECD4FC8E0F6E6E1DEB /* Components.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 3CD86B54D1C8B5701F73ADA3;
+		};
+		73BFBD69BDFCA1DEC08A8129 /* Models */ = {
+			isa = PBXGroup;
+			children = (1AC071E72A8720EEAF66E218, 00B3CE11DBB4928AB2254978, 2E142A66A93D248091E58CC3, AA1734CFE1166EEE5F03F1E6, 9CB978BF1DA3B2A5F511F274,);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		76473D385462E2CEBCA52E37 /* Assets.xcassets */ = {
+			isa = PBXBuildFile;
+			fileRef = 93FE83C6D4F6B073FBE750AE;
+		};
+		782C83324C44510DE706B3E5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D0979E03DAE6CBA26C12845A;
+			targetProxy = 7FBE63CB3EF8C348C06AB93A;
+		};
+		7855A319528F30C2832705E3 /* SettingsView.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 0D6A06391D89957BBF42FCD5;
+		};
+		7A4F463D1E47BA1C2536575B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (53CCC96842E513742592C99B,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7C1F5A8EB10A53D40843D860 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = SafariExtension/Entitlements/VOIDExtension.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SafariExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../../../../Frameworks", "@executable_path/../Frameworks",);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.void.adblock.Extension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Debug;
+		};
+		7DC62A9AB49A495B77CCBF63 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D0979E03DAE6CBA26C12845A;
+			targetProxy = 40679CFF63CBB3C820E0C374;
+		};
+		7FBE63CB3EF8C348C06AB93A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = D0979E03DAE6CBA26C12845A;
+			remoteInfo = VOIDCore;
+		};
+		8013E906BC70A9538B31BFD1 /* VOIDCore.framework in Embed Frameworks */ = {
+			isa = PBXBuildFile;
+			fileRef = 64133D2BCDD72274D4723519;
+			settings = {
+				ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy,);
+			};
+		};
+		80371BC597041284090B7115 /* VoidConstants.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = VoidConstants.swift;
+			sourceTree = "<group>";
+		};
+		81489CAD9AD15A3BE8EC5C4B /* Swift */ = {
+			isa = PBXGroup;
+			children = (2E9C3838CBD606DD2C6E5A6E,);
+			path = Swift;
+			sourceTree = "<group>";
+		};
+		81EBD2C287981AA78FE6654A /* VoidLog.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 28456068C53FDB520D0CAB99;
+		};
+		84337AD8D27FCD69AF2C4FC2 /* VOID.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = VOID.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		8494C21835F1FF2446986464 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (DDF239925E47650ACACFD3B5,);
+			runOnlyForDeploymentPostprocessing = 0;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			name = "Embed Frameworks";
+		};
+		85A1CB35946364A813D70B02 /* BlockEvent.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 1AC071E72A8720EEAF66E218;
+		};
+		85D1118361F25F746379B0AE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = 12232ADECEA23D7155700D6C;
+			remoteInfo = VOIDExtension;
+		};
+		85FF7555C3E8BC705BBD68CA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		876DAA8C723FC96CA27642B6 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (C1218F2E158EC043E7A67714,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		87B0385655C338F84CCBB0EA /* ContentBlockerRule.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 00B3CE11DBB4928AB2254978;
+		};
+		8997DC14AD05F446EDA0CFAA /* StatsStoreTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = StatsStoreTests.swift;
+			sourceTree = "<group>";
+		};
+		8CD19DC744C65971B2E8C385 /* VoidSettings.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 9CB978BF1DA3B2A5F511F274;
+		};
+		8D64019B5686A4D45D4B893E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A8D537E85996A152FD163BBE, 7003B262A627424F0F2A1B8A, 40C30FEF34495025BED1BC4A,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8E7598261CAEDC953D611F08 /* RuleValidator.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = RuleValidator.swift;
+			sourceTree = "<group>";
+		};
+		93FE83C6D4F6B073FBE750AE /* Assets.xcassets */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder.assetcatalog;
+			path = Assets.xcassets;
+			sourceTree = "<group>";
+		};
+		995FF57BAB9628ADC16E21B9 /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		9B4AAD143C8E3EB9D1EA6F96 /* Bundle filter data */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Bundle filter data";
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -euo pipefail
+DEST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"
+mkdir -p \"$DEST\"
+for f in void-content-blocker.json void-dnr.json void-filters-manifest.json; do
+  if [ ! -f \"${SRCROOT}/Filters/compiled/$f\" ]; then
+    echo \"error: missing Filters/compiled/$f (run npm run build:lists)\" >&2
+    exit 1
+  fi
+  cp \"${SRCROOT}/Filters/compiled/$f\" \"$DEST/$f\"
+done
+echo \"Bundled VOID filter data into $DEST\"
+";
+		};
+		9C2F910C37899D1E30913587 /* CustomRuleCompiler.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = CustomRuleCompiler.swift;
+			sourceTree = "<group>";
+		};
+		9CB302E9C7F6377B351DBEAB /* Shared */ = {
+			isa = PBXGroup;
+			children = (DA3EB179D6EE613492F299B1,);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		9CB978BF1DA3B2A5F511F274 /* VoidSettings.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = VoidSettings.swift;
+			sourceTree = "<group>";
+		};
+		9E3156B18C6969CF20432B2C /* Build configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (7C1F5A8EB10A53D40843D860, 59AC5B7F4AE5BC414582CC1F,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9E88FEF503C1E40FDF23CCDE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (6E74D2E5C5BA99EC2B22D27E,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A0937472EE5878FA82CB0F7E /* Tests */ = {
+			isa = PBXGroup;
+			children = (73A7C9C4EAFBA03F03C6836E,);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		A285B9595D26651309224A73 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A700229C3AC2DAE057FE5B27 /* VOIDCoreTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0F471B4923D46E58DCE40A0E;
+			buildPhases = (8D64019B5686A4D45D4B893E, FB07BBF40CFF77A6CF066D67, 1989E51B58279850AB059399,);
+			buildRules = ();
+			dependencies = (72F0CE9EBA6D746E63646A3A,);
+			name = VOIDCoreTests;
+			productName = VOIDCoreTests;
+			productReference = DFDED23FA58339F9273F6C84;
+			productType = com.apple.product-type.bundle.unit-test;
+		};
+		A8D537E85996A152FD163BBE /* CustomRuleCompilerTests.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = AC8865313414DEF222C8626D;
+		};
+		AA1734CFE1166EEE5F03F1E6 /* RulePack.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = RulePack.swift;
+			sourceTree = "<group>";
+		};
+		AAE953452CCD6DDD91445CEA /* Resources */ = {
+			isa = PBXGroup;
+			children = (93FE83C6D4F6B073FBE750AE,);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		AB380747F1B82F230E62A3AE /* ListsView.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = EEC1C5A38890CF0115BD4C7A;
+		};
+		AC8865313414DEF222C8626D /* CustomRuleCompilerTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = CustomRuleCompilerTests.swift;
+			sourceTree = "<group>";
+		};
+		AC8EC484126B2241D40B9CAC /* ProtectionView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ProtectionView.swift;
+			sourceTree = "<group>";
+		};
+		B156C1E46BE15DE52AC798A1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (76473D385462E2CEBCA52E37,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BA47B51AC48F9D8AC72B0D0D /* Diagnostics.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Diagnostics.swift;
+			sourceTree = "<group>";
+		};
+		C1218F2E158EC043E7A67714 /* VOIDCore.framework in Frameworks */ = {
+			isa = PBXBuildFile;
+			fileRef = 64133D2BCDD72274D4723519;
+		};
+		C28449456A5A705A7479770B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = -;
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				DEVELOPMENT_TEAM = "";
+				DEBUG_INFORMATION_FORMAT = dwarf-with-dsym;
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = -O;
+			};
+			name = Release;
+		};
+		C3B9941C6A44A0550EB6BEAF /* VoidEnvironment.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 0BDD312F77C5C7EF95108120;
+		};
+		C859573C343C44D62F514308 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (85A1CB35946364A813D70B02, 87B0385655C338F84CCBB0EA, 384624271616B3DE79BC5F9C, 3C77BBC3E365B394AF7F6D89, 8CD19DC744C65971B2E8C385, 6F33558061BF3C4A684146F7, 42F5385114652E2FC8C841C3, 5DCC3AFB3088A2359EF0C259, DC528782A7C45A774E268D0A, DB568610A8C314066ABF7187, E160E110AE96BC5DF68D5518, 70FF787202A23F869133E678, 183106CAC9E01BD01172A971, 524AC969C9F15B337E94AFDB, 1EEDCA21D6E6101754CD1F17, C3B9941C6A44A0550EB6BEAF, 81EBD2C287981AA78FE6654A,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF65018228B3875D013258C2 /* SiteExceptionStore.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SiteExceptionStore.swift;
+			sourceTree = "<group>";
+		};
+		D0979E03DAE6CBA26C12845A /* VOIDCore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2C9FFB793F59A91A7402359D;
+			buildPhases = (4607C6F3130465CE6C5B8033, C859573C343C44D62F514308, A285B9595D26651309224A73, 85FF7555C3E8BC705BBD68CA,);
+			buildRules = ();
+			dependencies = ();
+			name = VOIDCore;
+			productName = VOIDCore;
+			productReference = 64133D2BCDD72274D4723519;
+			productType = com.apple.product-type.framework;
+		};
+		D95D5C8D47B4F55A007C851E /* SafariExtension */ = {
+			isa = PBXGroup;
+			children = (81489CAD9AD15A3BE8EC5C4B, 556F32246DF42458BC2E4EB7, 4EFAFCBE87651760A092726A,);
+			path = SafariExtension;
+			sourceTree = "<group>";
+		};
+		DA3EB179D6EE613492F299B1 /* VOIDCore */ = {
+			isa = PBXGroup;
+			children = (73BFBD69BDFCA1DEC08A8129, 559AC263A0A91CEB2823A6CA, 596953192B1E308DA7A991A9, 20C29A406795E9911414E32F,);
+			path = VOIDCore;
+			sourceTree = "<group>";
+		};
+		DB568610A8C314066ABF7187 /* SettingsStore.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 152BE642453D2578FD983D7E;
+		};
+		DC528782A7C45A774E268D0A /* RulePackStore.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = 2A1FD8E7A9A31E5E98408F1E;
+		};
+		DDF239925E47650ACACFD3B5 /* VOIDCore.framework in Embed Frameworks */ = {
+			isa = PBXBuildFile;
+			fileRef = 64133D2BCDD72274D4723519;
+			settings = {
+				ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy,);
+			};
+		};
+		DFDED23FA58339F9273F6C84 /* VOIDCoreTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = VOIDCoreTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		E160E110AE96BC5DF68D5518 /* SiteExceptionStore.swift */ = {
+			isa = PBXBuildFile;
+			fileRef = CF65018228B3875D013258C2;
+		};
+		E3435DDA2687639586BF0B70 /* VOID */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1D97B77EAD2380603A3F2A82;
+			buildPhases = (2FB286088BD0BF8AE88E0D78, 9E88FEF503C1E40FDF23CCDE, B156C1E46BE15DE52AC798A1, 9B4AAD143C8E3EB9D1EA6F96, 8494C21835F1FF2446986464, 61EAC97316F892DB925CF5AB,);
+			buildRules = ();
+			dependencies = (7DC62A9AB49A495B77CCBF63, 390E211F9E97F1DFBE64A0A0,);
+			name = VOID;
+			productName = VOID;
+			productReference = 84337AD8D27FCD69AF2C4FC2;
+			productType = com.apple.product-type.application;
+		};
+		E4F8AEC705F2DC1B2F3EA706 /* SHA256.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SHA256.swift;
+			sourceTree = "<group>";
+		};
+		EEC1C5A38890CF0115BD4C7A /* ListsView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ListsView.swift;
+			sourceTree = "<group>";
+		};
+		FB07BBF40CFF77A6CF066D67 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (05D09785DA8A14630F4EA936,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FC45C70AF9BBBC9692F6FCD0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.void.adblock.CoreTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@loader_path/../Frameworks", "@executable_path/../Frameworks",);
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Debug;
+		};
+		FF90CE0B89AA70E2714D197D /* DashboardView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DashboardView.swift;
+			sourceTree = "<group>";
+		};
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}

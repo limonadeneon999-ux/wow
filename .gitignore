@@ -37,3 +37,7 @@ coverage/
 *.profdata
 /tmp/
 .agent_tmp/
+
+# Python bytecode
+__pycache__/
+*.pyc

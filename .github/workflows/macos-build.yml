@@ -1,0 +1,249 @@
+name: macOS build
+
+# Builds and tests the real Xcode project on an Apple Silicon runner.
+# VOID is a Safari product: only macOS can compile it, so this workflow is the
+# authoritative build. Everything here is reproducible from a clean checkout.
+
+on:
+  push:
+    branches:
+      - feature/void-safari-adblocker
+      - main
+    paths:
+      - "VOID/**"
+      - "tools/**"
+      - "Package.swift"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/macos-build.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "VOID/**"
+      - "tools/**"
+      - "package.json"
+      - ".github/workflows/macos-build.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: void-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "20"
+  XCODE_PROJECT: VOID/VOID.xcodeproj
+  XCODE_SCHEME: VOID
+  DERIVED_DATA: build/DerivedData
+
+jobs:
+  build:
+    name: Build, test and package VOID
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Runner information
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          sysctl -n machdep.cpu.brand_string || true
+          df -h / | tail -1
+
+      - name: Available Xcode versions
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+
+      - name: Select a stable Xcode
+        run: |
+          set -euo pipefail
+          # Prefer the newest stable Xcode 16.x installed on the runner. Beta
+          # builds (Xcode_16_beta.app, Xcode_17.0_beta.app) are ignored.
+          XCODE_APP=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | grep -Ev 'beta|Beta' | sort -V | tail -1 || true)
+          if [ -z "${XCODE_APP}" ]; then
+            XCODE_APP=$(ls -d /Applications/Xcode*.app | grep -Ev 'beta|Beta' | sort -V | tail -1)
+          fi
+          echo "Selected ${XCODE_APP}"
+          sudo xcode-select -s "${XCODE_APP}"
+          xcodebuild -version
+          echo "DEVELOPER_DIR=${XCODE_APP}/Contents/Developer" >> "$GITHUB_ENV"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          node --version
+          npm --version
+          python3 --version
+          swift --version || true
+          npm ci --no-audit --no-fund
+
+      - name: Compile filter lists
+        run: |
+          set -euo pipefail
+          npm run build:lists
+          node -e "
+            const m = require('./VOID/Filters/compiled/void-filters-manifest.json');
+            console.log('content blocker rules:', m.ruleCounts.contentBlocker);
+            console.log('network rules:', m.ruleCounts.dnr);
+            if (m.ruleCounts.contentBlocker < 100) { throw new Error('filter pack looks empty'); }
+          "
+
+      - name: Build extension bundles
+        run: |
+          set -euo pipefail
+          npm run build:extension
+          test -f VOID/SafariExtension/Resources/content/void-content.js
+          test -f VOID/SafariExtension/Resources/background/void-background.js
+          test -f VOID/SafariExtension/Resources/rules/void-dnr.json
+
+      - name: JavaScript and filter tests
+        run: npm test
+
+      - name: Verify the committed Xcode project matches the sources
+        run: |
+          set -euo pipefail
+          python3 VOID/Scripts/generate-xcodeproj.py
+          python3 VOID/Scripts/validate-xcodeproj.py
+          if ! git diff --quiet -- VOID/VOID.xcodeproj; then
+            echo "error: VOID.xcodeproj is out of date. Run python3 VOID/Scripts/generate-xcodeproj.py and commit." >&2
+            git --no-pager diff -- VOID/VOID.xcodeproj | head -80
+            exit 1
+          fi
+
+      - name: Swift core tests (SwiftPM)
+        run: swift test --package-path .
+
+      - name: Build the app and the Safari extension
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project "${XCODE_PROJECT}" \
+            -scheme "${XCODE_SCHEME}" \
+            -configuration Release \
+            -derivedDataPath "${DERIVED_DATA}" \
+            -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ENABLE_HARDENED_RUNTIME=NO \
+            build | tee build-xcodebuild.log | tail -40
+
+      - name: Inspect the built bundles
+        run: |
+          set -euo pipefail
+          APP="${DERIVED_DATA}/Build/Products/Release/VOID.app"
+          APEX="${APP}/Contents/PlugIns/VOIDExtension.appex"
+          test -d "${APP}" || { echo "error: app missing"; exit 1; }
+          test -d "${APEX}" || { echo "error: extension missing"; exit 1; }
+          for f in manifest.json rules/void-dnr.json rules/void-content-blocker.json \
+                   content/void-content.js background/void-background.js popup/popup.html \
+                   options/options.html styles/void.css images/icon-128.png; do
+            test -f "${APEX}/Contents/Resources/$f" || { echo "error: missing $f in appex"; exit 1; }
+          done
+          for f in void-content-blocker.json void-dnr.json void-filters-manifest.json; do
+            test -f "${APP}/Contents/Resources/$f" || { echo "error: missing $f in app"; exit 1; }
+          done
+          echo "Bundle layout verified."
+          echo "--- appex resources ---"
+          find "${APEX}/Contents/Resources" -maxdepth 2 -type f | sort | head -40
+          echo "--- sizes ---"
+          du -sh "${APP}" "${APEX}"
+
+      - name: Validate extension manifest semantics
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const fs = require('fs');
+          const path = 'VOID/SafariExtension/Resources/manifest.json';
+          const manifest = JSON.parse(fs.readFileSync(path, 'utf8'));
+          const failures = [];
+          if (manifest.manifest_version !== 3) failures.push('manifest_version must be 3');
+          if (!manifest.background?.service_worker) failures.push('missing background service worker');
+          if (!manifest.declarative_net_request?.rule_resources?.length) failures.push('missing DNR ruleset');
+          if (!manifest.content_scripts?.length) failures.push('missing content script');
+          const dnr = JSON.parse(fs.readFileSync('VOID/SafariExtension/Resources/rules/void-dnr.json', 'utf8'));
+          const ids = new Set();
+          for (const rule of dnr) {
+            if (typeof rule.id !== 'number' || rule.id <= 0) failures.push(`bad rule id ${rule.id}`);
+            if (ids.has(rule.id)) failures.push(`duplicate rule id ${rule.id}`);
+            ids.add(rule.id);
+            if (!rule.condition?.urlFilter && !rule.condition?.regexFilter) failures.push(`rule ${rule.id} has no filter`);
+          }
+          if (dnr.length > 12000) failures.push(`too many DNR rules: ${dnr.length}`);
+          if (failures.length) {
+            console.error(failures.join('\n'));
+            process.exit(1);
+          }
+          console.log(`manifest OK, ${dnr.length} DNR rules, ${manifest.permissions.length} permissions`);
+          NODE
+
+      - name: Run Xcode unit tests
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project "${XCODE_PROJECT}" \
+            -scheme "${XCODE_SCHEME}" \
+            -configuration Debug \
+            -derivedDataPath "${DERIVED_DATA}" \
+            -destination 'platform=macOS' \
+            -resultBundlePath build/VOIDTests.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ENABLE_HARDENED_RUNTIME=NO \
+            test | tee build-xcodetest.log | tail -40
+
+      - name: Summarise test results
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "## VOID macOS build"
+            echo ""
+            echo "- Xcode: $(xcodebuild -version | head -1)"
+            echo "- macOS: $(sw_vers -productVersion) ($(uname -m))"
+            echo "- Content blocker rules: $(node -p "require('./VOID/Filters/compiled/void-filters-manifest.json').ruleCounts.contentBlocker")"
+            echo "- Network rules: $(node -p "require('./VOID/Filters/compiled/void-filters-manifest.json').ruleCounts.dnr")"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -f build-xcodetest.log ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "### XCTest" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -E "Test Suite .* (passed|failed)|Executed [0-9]+ test" build-xcodetest.log | tail -20 >> "$GITHUB_STEP_SUMMARY" || true
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Package build artefacts
+        if: success()
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          APP="${DERIVED_DATA}/Build/Products/Release/VOID.app"
+          ditto -c -k --sequesterRsrc --keepParent "${APP}" artifacts/VOID-unsigned.zip
+          cp VOID/Filters/compiled/void-filters-manifest.json artifacts/
+          cp VOID/SafariExtension/Resources/manifest.json artifacts/extension-manifest.json
+          cp build-xcodebuild.log artifacts/ 2>/dev/null || true
+          ls -lh artifacts
+
+      - name: Upload build artefacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: void-macos-build
+          path: |
+            artifacts/**
+            build/VOIDTests.xcresult
+            build-xcodetest.log
+          if-no-files-found: warn
+          retention-days: 30
