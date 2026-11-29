@@ -60,12 +60,14 @@ export class VoidEngine {
     // WeakMap lookup instead of a full classification.
     this.judged = new WeakMap();
     this.walkChunks = 0;
+    this.walker = null;
   }
 
   start() {
     if (this.running) return;
     this.running = true;
     this.walkChunks = 0;
+    this.walker = null;
 
     if (this.settings.cosmeticFilteringEnabled !== false) {
       ensureStylesheet(this.document);
@@ -95,6 +97,7 @@ export class VoidEngine {
 
   stop() {
     this.running = false;
+    this.walker = null;
     this.scheduler?.stop();
     this.scheduler = null;
     for (const timer of this.timers) clearTimeout(timer);
@@ -134,6 +137,10 @@ export class VoidEngine {
 
   sweepViewport() {
     if (!this.running || this.document.hidden) return;
+    // Each scheduled sweep gets a fresh burst budget and a fresh walk, so
+    // content added since the last pass is visited again.
+    this.walkChunks = 0;
+    this.walker = null;
     this.walkPage();
     this.flushEvents();
   }
@@ -152,33 +159,51 @@ export class VoidEngine {
     const root = this.document.body || this.document.documentElement;
     if (!root || typeof this.document.createTreeWalker !== 'function') return;
 
-    const walker = this.document.createTreeWalker(root, 1 /* NodeFilter.SHOW_ELEMENT */, null);
+    // Resume the same walk across chunks: re-walking from the root every time
+    // would make deep pages quadratic.
+    if (!this.walker) {
+      this.walker = this.document.createTreeWalker(root, 1 /* NodeFilter.SHOW_ELEMENT */, null);
+    }
+    const walker = this.walker;
     const clock = this.clock();
     const started = clock();
     let visited = 0;
     let inspected = 0;
-    let exhausted = false;
+    let complete = false;
 
     while (visited < WALK_CHUNK && visited < MAX_WALKED_ELEMENTS) {
       const node = walker.nextNode();
-      if (!node) break;
-      visited += 1;
-      if (this.isAlreadyJudged(node)) continue;
-      inspected += 1;
-      this.inspect(node);
-      if (clock() - started > WALK_TIME_BUDGET_MS) {
-        exhausted = true;
+      if (!node) {
+        complete = true;
         break;
       }
+      visited += 1;
+      if (this.isAlreadyJudged(node)) continue;
+      // Mark before inspecting: an element that is skipped (protected tag,
+      // invisible, no ad signal) must not be re-examined on every sweep.
+      this.judged.set(node, node.childElementCount || 0);
+      inspected += 1;
+      this.inspect(node);
+      if (clock() - started > WALK_TIME_BUDGET_MS) break;
     }
 
     this.counters.inspected += inspected;
     this.flushEvents();
 
+    if (complete) {
+      // The walk reached the end of the document.
+      this.walker = null;
+      return;
+    }
+
     // The chunk ran out of time before the page was covered: continue in the
     // next idle period so deep content is still filtered, without ever holding
     // the main thread for more than one budget.
-    if (exhausted && this.walkChunks < MAX_WALK_CHUNKS) this.scheduleWalkChunk();
+    if (this.walkChunks < MAX_WALK_CHUNKS) {
+      this.scheduleWalkChunk();
+    } else {
+      this.walker = null;
+    }
   }
 
   scheduleWalkChunk() {
@@ -215,7 +240,11 @@ export class VoidEngine {
     this.scrollHandler = () => {
       if (this.scrollSweeps >= MAX_SCROLL_SWEEPS) return;
       this.scrollSweeps += 1;
-      setTimeout(() => this.sweepViewport(), 250);
+      setTimeout(() => {
+        this.walkChunks = 0;
+        this.walker = null;
+        this.sweepViewport();
+      }, 250);
     };
     view.addEventListener('scroll', this.scrollHandler, { passive: true });
   }
@@ -239,6 +268,8 @@ export class VoidEngine {
       const candidates = options.deep ? this.expandCandidates(node) : [node, ...Array.from(node.children || []).slice(0, MAX_CHILDREN_PER_CANDIDATE)];
       for (const candidate of candidates) {
         if (inspected >= 400) break;
+        if (this.isAlreadyJudged(candidate)) continue;
+        this.judged.set(candidate, candidate.childElementCount || 0);
         inspected += 1;
         this.inspect(candidate);
       }
@@ -266,7 +297,6 @@ export class VoidEngine {
     if (shouldSkip(element)) return;
     if (!isVisibleCandidate(element)) return;
 
-    this.judged.set(element, element.childElementCount || 0);
     const verdict = classify(element, this.threshold);
     if (!verdict.hide) return;
 

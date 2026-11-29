@@ -27,7 +27,7 @@ Everything in this document was produced in this repository and is verifiable he
 | Layer | What exists | How it is verified |
 | --- | --- | --- |
 | Filter compiler | `tools/filterc` turns filter syntax into Safari content-blocker JSON and DNR JSON | 14 unit tests, run on Linux and macOS |
-| Extension engines | classifier, cosmetic filter, container cleanup, scheduler, controller, background service | 31 jsdom tests against real HTML fixtures |
+| Extension engines | classifier, cosmetic filter, container cleanup, scheduler, controller, background service | 38 jsdom tests against real HTML fixtures |
 | Native core | `VOIDCore` framework: models, rule validation, pack versioning with rollback, statistics, custom rule compiler, diagnostics | 36 XCTest/SwiftPM tests |
 | macOS app | SwiftUI dashboard, protection screen, list management, diagnostics, settings | compiled by Xcode 16 on a macOS runner |
 | Safari extension | manifest v3 web extension, popup, options page, service worker, DNR ruleset | compiled and packaged by Xcode, bundle layout asserted in CI |
@@ -76,10 +76,11 @@ Details, including signing without a paid developer account, are in
 ## Test
 
 ```bash
-npm test                                     # filter compiler + extension engines (45 tests)
-swift test --package-path .                  # native core (36 tests)
+npm test                                     # filter compiler + extension engines (52 tests)
+swift test --package-path .                  # native core (36 tests, needs a Swift toolchain)
 python3 VOID/Scripts/validate-xcodeproj.py   # project file invariants
 xcodebuild -project VOID/VOID.xcodeproj -scheme VOID -destination 'platform=macOS' test
+node VOID/Scripts/benchmark-engine.mjs        # reproducible engine benchmark
 ```
 
 [Documentation/Testing.md](Documentation/Testing.md) explains what each layer
@@ -118,6 +119,22 @@ for a marginal gain. The decision, and what would change it, is written up in
 - Never stored: full URLs, page text, form values, identifiers.
 - Statistics live in the app-group container and never leave the Mac.
 
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [Architecture.md](Documentation/Architecture.md) | Layers, why two declarative engines, rule-pack lifecycle, why no ML model |
+| [Build.md](Documentation/Build.md) | Xcode build, signing with and without a paid team, distribution gaps |
+| [Install.md](Documentation/Install.md) | Installing the app and enabling the extension in Safari |
+| [Permissions.md](Documentation/Permissions.md) | Every Safari permission and entitlement, with the reason |
+| [FilterLists.md](Documentation/FilterLists.md) | Bundled and optional lists, what the compiler can express, import and rollback |
+| [Testing.md](Documentation/Testing.md) | What each test layer proves, and the manual QA checklist |
+| [Performance.md](Documentation/Performance.md) | Measured numbers, their limits, and how to measure on a real Mac |
+| [Limitations.md](Documentation/Limitations.md) | What is impossible, what is unverified, and where the UI numbers come from |
+| [Troubleshooting.md](Documentation/Troubleshooting.md) | Symptoms and fixes |
+| [CHANGELOG.md](Documentation/CHANGELOG.md) | What this build contains |
+| [Licenses.md](Documentation/Licenses.md) | Licences of code, lists and build dependencies |
+
 ## Repository layout
 
 ```
@@ -129,7 +146,8 @@ VOID/
 ├── Tests/                 VOIDCoreTests (XCTest) and JS tests with HTML fixtures
 ├── Resources/             asset catalogue and app icon
 ├── Scripts/               icon generator, Xcode project generator, validator, bundler
-├── Documentation/         architecture, build, install, permissions, testing, changelog
+├── Documentation/         architecture, build, install, permissions, testing, performance,
+│                          limitations, troubleshooting, changelog, licences
 └── VOID.xcodeproj/        generated project (do not edit by hand)
 ```
 

@@ -591,6 +591,10 @@
   var SWEEP_DELAYS = [600, 2e3, 5e3, 12e3];
   var MAX_CHILDREN_PER_CANDIDATE = 12;
   var MAX_SCROLL_SWEEPS = 12;
+  var WALK_CHUNK = 600;
+  var WALK_TIME_BUDGET_MS = 8;
+  var MAX_WALKED_ELEMENTS = 2e4;
+  var MAX_WALK_CHUNKS = 40;
   var VoidEngine = class {
     /**
      * @param {{
@@ -621,10 +625,15 @@
       this.running = false;
       this.counters = { cosmetic: 0, heuristic: 0, collapsed: 0, inspected: 0 };
       this.scheduler = null;
+      this.judged = /* @__PURE__ */ new WeakMap();
+      this.walkChunks = 0;
+      this.walker = null;
     }
     start() {
       if (this.running) return;
       this.running = true;
+      this.walkChunks = 0;
+      this.walker = null;
       if (this.settings.cosmeticFilteringEnabled !== false) {
         ensureStylesheet(this.document);
         const { selectors } = selectorsForHost(this.cosmeticRules, this.hostname);
@@ -649,6 +658,7 @@
     }
     stop() {
       this.running = false;
+      this.walker = null;
       this.scheduler?.stop();
       this.scheduler = null;
       for (const timer of this.timers) clearTimeout(timer);
@@ -681,16 +691,84 @@
       }
     }
     sweepInitialDocument() {
-      const roots = ["body", "main", "article"];
-      for (const selector of roots) {
-        const element = this.document.querySelector(selector);
-        if (element) this.scanBatch([element], { deep: true });
-      }
+      this.walkPage();
     }
     sweepViewport() {
       if (!this.running || this.document.hidden) return;
-      this.scanBatch([this.document.body].filter(Boolean), { deep: true });
+      this.walkChunks = 0;
+      this.walker = null;
+      this.walkPage();
       this.flushEvents();
+    }
+    /**
+     * Walk the document in bounded chunks.
+     *
+     * Each call starts a fresh tree walk, but elements already judged with an
+     * unchanged subtree are skipped, so successive sweeps only pay for new
+     * content. This is what lets an ad that appears 8 000 nodes deep still be
+     * inspected without ever doing 8 000 classifications in one task.
+     */
+    walkPage() {
+      if (!this.running) return;
+      if (this.settings.heuristicDetectionEnabled === false) return;
+      const root = this.document.body || this.document.documentElement;
+      if (!root || typeof this.document.createTreeWalker !== "function") return;
+      if (!this.walker) {
+        this.walker = this.document.createTreeWalker(root, 1, null);
+      }
+      const walker = this.walker;
+      const clock = this.clock();
+      const started = clock();
+      let visited = 0;
+      let inspected = 0;
+      let complete = false;
+      while (visited < WALK_CHUNK && visited < MAX_WALKED_ELEMENTS) {
+        const node = walker.nextNode();
+        if (!node) {
+          complete = true;
+          break;
+        }
+        visited += 1;
+        if (this.isAlreadyJudged(node)) continue;
+        this.judged.set(node, node.childElementCount || 0);
+        inspected += 1;
+        this.inspect(node);
+        if (clock() - started > WALK_TIME_BUDGET_MS) break;
+      }
+      this.counters.inspected += inspected;
+      this.flushEvents();
+      if (complete) {
+        this.walker = null;
+        return;
+      }
+      if (this.walkChunks < MAX_WALK_CHUNKS) {
+        this.scheduleWalkChunk();
+      } else {
+        this.walker = null;
+      }
+    }
+    scheduleWalkChunk() {
+      this.walkChunks += 1;
+      const view = this.document.defaultView;
+      const run = () => {
+        if (this.running) this.walkPage();
+      };
+      const handle = typeof view?.requestIdleCallback === "function" ? view.requestIdleCallback(run, { timeout: 1e3 }) : setTimeout(run, 120);
+      this.timers.push(handle);
+    }
+    /** High-resolution clock when the page provides one, millisecond otherwise. */
+    clock() {
+      const perf = this.document.defaultView?.performance;
+      return perf && typeof perf.now === "function" ? () => perf.now() : this.now;
+    }
+    /**
+     * @param {Element} element
+     * @returns {boolean} true when the element was judged and has not changed
+     */
+    isAlreadyJudged(element) {
+      const previous = this.judged.get(element);
+      if (previous === void 0) return false;
+      return previous === (element.childElementCount || 0);
     }
     attachScrollListener() {
       const view = this.document.defaultView;
@@ -698,7 +776,11 @@
       this.scrollHandler = () => {
         if (this.scrollSweeps >= MAX_SCROLL_SWEEPS) return;
         this.scrollSweeps += 1;
-        setTimeout(() => this.sweepViewport(), 250);
+        setTimeout(() => {
+          this.walkChunks = 0;
+          this.walker = null;
+          this.sweepViewport();
+        }, 250);
       };
       view.addEventListener("scroll", this.scrollHandler, { passive: true });
     }
@@ -720,6 +802,8 @@
         const candidates = options.deep ? this.expandCandidates(node) : [node, ...Array.from(node.children || []).slice(0, MAX_CHILDREN_PER_CANDIDATE)];
         for (const candidate of candidates) {
           if (inspected >= 400) break;
+          if (this.isAlreadyJudged(candidate)) continue;
+          this.judged.set(candidate, candidate.childElementCount || 0);
           inspected += 1;
           this.inspect(candidate);
         }

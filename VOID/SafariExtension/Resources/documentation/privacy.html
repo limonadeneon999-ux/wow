@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VOID — what it stores</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        line-height: 1.6;
+        margin: 0 auto;
+        max-width: 46rem;
+        padding: 2.5rem 1.5rem 4rem;
+        background: #fff;
+        color: #1d1d1f;
+      }
+      h1 { font-size: 1.9rem; letter-spacing: -0.02em; margin-bottom: 0.25rem; }
+      h2 { font-size: 1.15rem; margin-top: 2rem; }
+      p, li { color: #2c2c2e; }
+      code { background: #f2f2f4; border-radius: 4px; padding: 0.1rem 0.3rem; font-size: 0.9em; }
+      .lede { color: #6e6e73; }
+      table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+      th, td { border-bottom: 1px solid #e5e5e7; padding: 0.5rem 0.4rem; text-align: left; font-size: 0.95rem; }
+      th { font-weight: 600; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #0d0d0f; color: #f5f5f7; }
+        p, li { color: #d1d1d6; }
+        code { background: #1c1c1f; }
+        .lede { color: #98989d; }
+        th, td { border-bottom-color: #2c2c2e; }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>What VOID stores</h1>
+    <p class="lede">A complete inventory. If it is not on this page, VOID does not keep it.</p>
+
+    <h2>Per event</h2>
+    <table>
+      <tr><th>Field</th><th>Example</th><th>Why</th></tr>
+      <tr><td>Page host</td><td><code>news.example</code></td><td>Show which sites are affected, and per-site pauses.</td></tr>
+      <tr><td>Blocked host</td><td><code>ads.example.net</code></td><td>Attribute a block to the rule that matched.</td></tr>
+      <tr><td>Kind</td><td><code>network</code>, <code>cosmetic</code>, <code>heuristic</code>, <code>tracker</code></td><td>Split the dashboard counters honestly.</td></tr>
+      <tr><td>Count</td><td><code>3</code></td><td>Aggregate repeated blocks instead of storing one row each.</td></tr>
+      <tr><td>Timestamp</td><td><code>2026-11-29T21:04:11Z</code></td><td>Day buckets and the seven-day chart.</td></tr>
+    </table>
+
+    <h2>Never stored</h2>
+    <ul>
+      <li>Full URLs, query strings, referrers.</li>
+      <li>Page text, images, form values, keystrokes, clipboard.</li>
+      <li>Cookies, fingerprints, identifiers of any kind.</li>
+      <li>Any per-user identifier: there is no account and no server to hold one.</li>
+    </ul>
+
+    <h2>Where it lives</h2>
+    <p>
+      Statistics, settings, exceptions and rule packs live in the app-group container on this Mac
+      (<code>~/Library/Group Containers/&lt;group&gt;/VOID</code>). They are written as plain JSON so
+      you can read or delete them. Deleting the app removes them.
+    </p>
+
+    <h2>What leaves the Mac</h2>
+    <p>
+      Nothing. There is no analytics endpoint, no crash reporter, no update ping. The only network
+      requests VOID itself makes are the filter list downloads you explicitly trigger in
+      Settings&nbsp;→ Lists, and those go to the URLs shown there.
+    </p>
+
+    <h2>Site issues you report</h2>
+    <p>
+      A report stores the host you chose, the note you typed and the element you pointed at. It stays
+      in the local diagnostics file until you export or delete it. Exporting is always a manual action.
+    </p>
+  </body>
+</html>

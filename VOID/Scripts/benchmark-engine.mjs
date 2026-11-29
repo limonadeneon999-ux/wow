@@ -31,12 +31,12 @@ const RUNS = argument('runs', 5);
 function makePage(count) {
   const blocks = [];
   for (let i = 0; i < count; i += 1) {
-    if (i % 5 === 0) {
+    if (i % 37 === 0) {
       blocks.push(
         `<div class="ad-slot" data-ad-unit="top-${i}"><a href="https://ads.example/${i}">` +
           `<img src="https://cdn.example/${i}.png" width="300" height="250"></a></div>`
       );
-    } else if (i % 7 === 0) {
+    } else if (i % 61 === 0) {
       blocks.push(`<aside class="promo-banner"><span>Sponsored content</span></aside>`);
     } else {
       blocks.push(
@@ -58,6 +58,8 @@ function statistics(samples) {
 async function measureScan() {
   const samples = [];
   let hidden = 0;
+  let firstPass = { hidden: 0, inspected: 0, settledMs: 0 };
+  let adUnits = 0;
 
   for (let run = 0; run < RUNS; run += 1) {
     // A fresh document and a fresh engine per run: the engine memoises elements
@@ -92,12 +94,32 @@ async function measureScan() {
     const started = performance.now();
     engine.start();
     samples.push(performance.now() - started);
+    const firstPassHidden = dom.window.document.querySelectorAll('[data-void-hidden="1"]').length;
+
+    // The walk continues in idle chunks; wait for it to settle before counting
+    // final coverage. 3 s is a generous cap even in jsdom.
+    let previous = -1;
+    let stable = 0;
+    const settleStart = performance.now();
+    while (performance.now() - settleStart < 20000) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const current = engine.stats().inspected;
+      stable = current === previous ? stable + 1 : 0;
+      previous = current;
+      if (stable >= 8) break;
+    }
+    const settledMs = performance.now() - settleStart;
+
     hidden = dom.window.document.querySelectorAll('[data-void-hidden="1"]').length;
+    adUnits = dom.window.document.querySelectorAll('.ad-slot, .promo-banner').length;
+    if (run === 0) {
+      firstPass = { hidden: firstPassHidden, inspected: engine.stats().inspected, settledMs };
+    }
     engine.stop();
     dom.window.close();
   }
 
-  return { samples, hidden };
+  return { samples, hidden, firstPass, adUnits };
 }
 
 function measureClassifier() {
@@ -128,6 +150,7 @@ const classifierStats = statistics(classifier.samples);
 const perElement = (scanStats.median * 1000) / ELEMENTS;
 const classificationsPerSecond = (classifier.iterations / classifierStats.median) * 1000;
 
+
 const report = {
   environment: {
     node: process.version,
@@ -135,7 +158,15 @@ const report = {
     dom: 'jsdom (no layout engine)',
     note: 'Not a Safari or M3 Pro measurement. Compare VOID against itself.',
   },
-  page: { elements: ELEMENTS, runs: RUNS, hiddenByHeuristics: scan.hidden },
+  page: {
+    elements: ELEMENTS,
+    runs: RUNS,
+    adLikeElements: scan.adUnits,
+    hiddenAfterFirstChunk: scan.firstPass.hidden,
+    hiddenAfterWalk: scan.hidden,
+    inspectedAfterWalk: scan.firstPass.inspected,
+    walkSettleMs: Number(scan.firstPass.settledMs.toFixed(1)),
+  },
   scan: {
     medianMs: Number(scanStats.median.toFixed(2)),
     minMs: Number(scanStats.min.toFixed(2)),
