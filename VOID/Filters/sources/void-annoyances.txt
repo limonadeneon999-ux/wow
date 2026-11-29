@@ -1,0 +1,60 @@
+! Title: VOID Annoyances
+! Description: Newsletter modals, floating social bars and scroll-triggered overlays.
+! Homepage: https://github.com/limonadeneon999-ux/wow
+! Licence: MIT (VOID project)
+!
+! This list is deliberately narrow: cookie-consent dialogs are not included,
+! because removing them can make a site non-compliant for the visitor and often
+! breaks the consent API that the page depends on.
+
+! --- Newsletter and subscribe overlays -------------------------------
+##[class*="newsletter-modal"]
+##[class*="newsletter-popup"]
+##[class*="subscribe-modal"]
+##[class*="subscribe-popup"]
+##[class*="exit-intent"]
+##[class*="exitIntent"]
+##[class*="push-notification-prompt"]
+##[id*="newsletter-modal"]
+##[id*="subscribe-popup"]
+##[aria-label="newsletter signup"]
+##.modal--newsletter
+##.popup--newsletter
+##.email-capture
+##.email-capture-modal
+
+! --- Floating social and share bars ---------------------------------
+##[class*="social-share-fixed"]
+##[class*="share-bar-fixed"]
+##[class*="sticky-social"]
+##.addthis_toolbox
+##.sharethis-inline-share-buttons
+##.share-bar--sticky
+
+! --- Scroll-triggered and sticky promotional units ------------------
+##[class*="sticky-promo"]
+##[class*="scroll-ad"]
+##[class*="sticky-bottom-banner"]
+##[class*="bottom-sheet-ad"]
+##.promo-sticky-footer
+##.sticky-footer-cta
+
+! --- Autoplay recommendation rails injected after load --------------
+##[class*="taboola-rail"]
+##[class*="outbrain-rail"]
+##[class*="recommended-by"][data-sponsored]
+
+! --- Site specific annoyances ---------------------------------------
+medium.com##[data-testid="newsletterSignup"]
+substack.com##.newsletter-prompt
+nytimes.com##[data-testid="inline-message"]
+theguardian.com##[data-gu-name="sign-in-gate"]
+washingtonpost.com##.wp-overlay-newsletter
+forbes.com##[class*="newsletter"]
+lemonde.fr##.abonnement-popup
+lefigaro.fr##[class*="newsletter-popup"]
+spiegel.de##[class*="newsletter"]
+reddit.com##[data-testid="web3-newsletter"]
+reddit.com##.promoted
+quora.com##.q-text.qu-color--gray_light[class*="signup"]
+pinterest.com##[data-testid="signup-wall"]

@@ -1,0 +1,96 @@
+{
+  "$comment": "VOID filter sources. `remote: true` entries are only compiled when filterc runs with --include-remote (used by the scheduled list build).",
+  "output": {
+    "directory": "VOID/Filters/compiled"
+  },
+  "budgets": {
+    "contentBlocker": 60000,
+    "dnr": 12000
+  },
+  "sources": [
+    {
+      "id": "void-base",
+      "name": "VOID Base",
+      "file": "VOID/Filters/sources/void-base.txt",
+      "license": "MIT (VOID project)",
+      "homepage": "https://github.com/limonadeneon999-ux/wow",
+      "category": "ads",
+      "priority": 30,
+      "enabled": true
+    },
+    {
+      "id": "void-cosmetic",
+      "name": "VOID Cosmetic",
+      "file": "VOID/Filters/sources/void-cosmetic.txt",
+      "license": "MIT (VOID project)",
+      "homepage": "https://github.com/limonadeneon999-ux/wow",
+      "category": "annoyances",
+      "priority": 20,
+      "enabled": true
+    },
+    {
+      "id": "void-privacy",
+      "name": "VOID Privacy",
+      "file": "VOID/Filters/sources/void-privacy.txt",
+      "license": "MIT (VOID project)",
+      "homepage": "https://github.com/limonadeneon999-ux/wow",
+      "category": "privacy",
+      "priority": 25,
+      "enabled": true
+    },
+    {
+      "id": "void-annoyances",
+      "name": "VOID Annoyances",
+      "file": "VOID/Filters/sources/void-annoyances.txt",
+      "license": "MIT (VOID project)",
+      "homepage": "https://github.com/limonadeneon999-ux/wow",
+      "category": "annoyances",
+      "priority": 10,
+      "enabled": true
+    },
+    {
+      "id": "easylist",
+      "name": "EasyList",
+      "url": "https://easylist.to/easylist/easylist.txt",
+      "license": "CC BY-SA 3.0 (EasyList authors)",
+      "homepage": "https://easylist.to/",
+      "category": "ads",
+      "priority": 40,
+      "remote": true,
+      "enabled": true
+    },
+    {
+      "id": "easyprivacy",
+      "name": "EasyPrivacy",
+      "url": "https://easylist.to/easylist/easyprivacy.txt",
+      "license": "CC BY-SA 3.0 (EasyList authors)",
+      "homepage": "https://easylist.to/",
+      "category": "privacy",
+      "priority": 40,
+      "remote": true,
+      "enabled": true
+    },
+    {
+      "id": "easylist-fr",
+      "name": "EasyList French",
+      "url": "https://easylist-downloads.adblockplus.org/easylistfrance.txt",
+      "license": "CC BY-SA 3.0 (EasyList authors)",
+      "homepage": "https://easylist.to/",
+      "category": "regional",
+      "priority": 35,
+      "remote": true,
+      "enabled": false
+    },
+    {
+      "id": "fanboy-annoyances",
+      "name": "Fanboy's Annoyances",
+      "url": "https://secure.fanboy.co.nz/fanboy-annoyance.txt",
+      "license": "CC BY-SA 3.0 (Fanboy)",
+      "homepage": "https://easylist.to/",
+      "category": "annoyances",
+      "priority": 15,
+      "remote": true,
+      "enabled": false
+    }
+  ]
+}
