@@ -55,7 +55,9 @@ const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
 const filtersManifest = JSON.parse(await readFile(path.join(compiled, 'void-filters-manifest.json'), 'utf8'));
 
 const summary = {
-  generatedAt: new Date().toISOString(),
+  // Tied to the rule content, not to the clock: rebuilding without changing the
+  // lists must not dirty the tree, so CI can assert the bundles are current.
+  generatedAt: filtersManifest.generatedAt,
   ruleCounts: filtersManifest.ruleCounts,
   hashes: filtersManifest.hashes,
   sources: filtersManifest.sources.map((source) => ({

@@ -41,31 +41,81 @@
     ruleHostIndex = index;
     return index;
   }
-  async function collectMatchedRules() {
+  function hostForRule(ruleId) {
+    return ruleHostIndex?.get(ruleId) ?? null;
+  }
+  function entriesOf(result) {
+    if (!result) return [];
+    if (Array.isArray(result)) return result;
+    return result.rulesMatchedInfo || result.matchedRules || [];
+  }
+  async function readMatchedRules() {
     const api = browser.declarativeNetRequest;
     if (!api || typeof api.getMatchedRules !== "function") {
-      return { supported: false, matches: [] };
+      return { ok: false, entries: [], error: "getMatchedRules unavailable" };
     }
     try {
       const result = await api.getMatchedRules({});
-      const index = await loadRuleHostIndex();
-      const byTab = /* @__PURE__ */ new Map();
-      for (const info of result?.rulesMatchedInfo || []) {
-        const entry = byTab.get(info.tabId) || { tabId: info.tabId, hosts: /* @__PURE__ */ new Map(), count: 0 };
-        const host = index.get(info.rule?.ruleId) || null;
-        if (host) entry.hosts.set(host, (entry.hosts.get(host) || 0) + 1);
-        entry.count += 1;
-        byTab.set(info.tabId, entry);
+      return { ok: true, entries: entriesOf(result) };
+    } catch (firstError) {
+      try {
+        const tabs = await browser.tabs.query({});
+        const entries = [];
+        for (const tab of tabs || []) {
+          if (!tab?.id) continue;
+          try {
+            const result = await api.getMatchedRules({ tabId: tab.id });
+            for (const entry of entriesOf(result)) entries.push({ ...entry, tabId: entry.tabId ?? tab.id });
+          } catch {
+          }
+        }
+        return { ok: true, entries };
+      } catch (secondError) {
+        return {
+          ok: false,
+          entries: [],
+          error: String(secondError?.message || firstError?.message || firstError)
+        };
       }
-      const matches = [];
-      for (const entry of byTab.values()) {
-        const host = [...entry.hosts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-        matches.push({ tabId: entry.tabId, host, count: entry.count });
-      }
-      return { supported: true, matches };
-    } catch (error) {
-      return { supported: false, matches: [], error: String(error?.message || error) };
     }
+  }
+  async function collectMatchedRules(watermarks = {}) {
+    const read = await readMatchedRules();
+    if (!read.ok) return { supported: false, timestamped: false, matches: [], error: read.error };
+    await loadRuleHostIndex();
+    const byTab = /* @__PURE__ */ new Map();
+    let timestamped = 0;
+    let untimed = 0;
+    for (const info of read.entries) {
+      if (!info || typeof info !== "object") continue;
+      const tabId = Number(info.tabId);
+      if (!Number.isFinite(tabId) || tabId < 0) continue;
+      const ruleId = info.rule?.ruleId ?? info.ruleId ?? null;
+      const stamp = typeof info.timeStamp === "string" ? info.timeStamp : null;
+      const watermark = watermarks[String(tabId)] || null;
+      if (stamp) {
+        timestamped += 1;
+        if (watermark && stamp <= watermark) continue;
+      } else {
+        untimed += 1;
+      }
+      const entry = byTab.get(tabId) || { tabId, hosts: /* @__PURE__ */ new Map(), count: 0, latest: null };
+      const host = ruleId === null ? null : hostForRule(ruleId);
+      if (host) entry.hosts.set(host, (entry.hosts.get(host) || 0) + 1);
+      entry.count += 1;
+      if (stamp && (!entry.latest || stamp > entry.latest)) entry.latest = stamp;
+      byTab.set(tabId, entry);
+    }
+    const matches = [];
+    for (const entry of byTab.values()) {
+      const host = [...entry.hosts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+      matches.push({ tabId: entry.tabId, host, count: entry.count, latest: entry.latest });
+    }
+    return {
+      supported: true,
+      timestamped: timestamped > 0 && untimed === 0,
+      matches
+    };
   }
 
   // VOID/SafariExtension/Sources/background/native.js
@@ -118,6 +168,110 @@
     }
   }
 
+  // VOID/SafariExtension/Sources/core/custom-rules.js
+  var MAX_SELECTOR_LENGTH = 512;
+  function compileCustomRules(text) {
+    const dnr = [];
+    const cosmetic = [];
+    const issues = [];
+    const lines = String(text ?? "").split("\n");
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index].trim();
+      if (!line || line.startsWith("!")) continue;
+      if (line.includes("##") || line.includes("#@#")) {
+        const parsed2 = parseCosmetic(line);
+        if (typeof parsed2 === "string") issues.push({ line: index + 1, message: parsed2 });
+        else cosmetic.push(parsed2);
+        continue;
+      }
+      if (line.includes("$")) {
+        issues.push({ line: index + 1, message: "rule options ($) are not supported" });
+        continue;
+      }
+      const parsed = parseNetwork(line);
+      if (typeof parsed === "string") issues.push({ line: index + 1, message: parsed });
+      else dnr.push(parsed);
+    }
+    return { dnr, cosmetic, issues };
+  }
+  function parseNetwork(line) {
+    let body = line;
+    let exception = false;
+    if (body.startsWith("@@")) {
+      exception = true;
+      body = body.slice(2);
+    }
+    if (!body) return "empty rule";
+    let filter = null;
+    if (body.startsWith("||")) {
+      const host = body.slice(2).replace(/\^$/, "").toLowerCase();
+      if (!isHost(host)) return "not a valid host";
+      filter = `||${host}^`;
+    } else if (body.startsWith("|")) {
+      const url = body.slice(1);
+      if (!url.includes("://")) return "a | rule needs a full URL";
+      filter = `|${url}`;
+    } else if (body.startsWith("/")) {
+      if (body.length <= 2) return "empty path rule";
+      if (body.endsWith("/")) return "regular expressions are not supported";
+      filter = body;
+    } else if (isHost(body.toLowerCase())) {
+      filter = `||${body.toLowerCase()}^`;
+    } else if (body.length >= 3 && body.includes(".")) {
+      filter = body;
+    } else {
+      return "unrecognised rule syntax";
+    }
+    return {
+      priority: exception ? 500 : 400,
+      action: { type: exception ? "allow" : "block" },
+      condition: { urlFilter: filter }
+    };
+  }
+  function parseCosmetic(line) {
+    const marker = line.includes("#@#") ? "#@#" : "##";
+    const at = line.indexOf(marker);
+    if (at === -1) return "not a cosmetic rule";
+    const domainPart = line.slice(0, at).trim();
+    const selector = line.slice(at + marker.length).trim();
+    const exception = marker === "#@#" || domainPart.startsWith("@@");
+    if (!selector) return "missing selector";
+    if (selector.length > MAX_SELECTOR_LENGTH) return "selector too long";
+    if (!isBalancedSelector(selector)) return "unbalanced selector";
+    const domains = [];
+    const exclude = [];
+    const cleaned = domainPart.replace(/^@@/, "");
+    for (const entry of cleaned.split(",")) {
+      const domain = entry.trim().toLowerCase();
+      if (!domain) continue;
+      if (domain.startsWith("~")) exclude.push(domain.slice(1));
+      else domains.push(domain);
+    }
+    return { selector, domains, exclude, exception };
+  }
+  function isHost(value) {
+    if (!value || value.length > 253 || !value.includes(".")) return false;
+    return /^[a-z0-9.-]+$/.test(value);
+  }
+  function isBalancedSelector(selector) {
+    if (selector.includes("\n")) return false;
+    let depth = 0;
+    let quote = null;
+    for (const character of selector) {
+      if (quote) {
+        if (character === quote) quote = null;
+        continue;
+      }
+      if (character === '"' || character === "'") quote = character;
+      else if (character === "[" || character === "(") depth += 1;
+      else if (character === "]" || character === ")") {
+        depth -= 1;
+        if (depth < 0) return false;
+      }
+    }
+    return depth === 0 && quote === null;
+  }
+
   // VOID/SafariExtension/Sources/background/rules.js
   var STATIC_RULESET_ID = "void-core";
   var SESSION_BASE_ID = 1e6;
@@ -143,40 +297,8 @@
         condition: { urlFilter: "*", domains: [domain] }
       });
     }
-    for (const rule of compileCustomRules(state2.settings?.customRules || "")) {
+    for (const rule of compileCustomRules(state2.settings?.customRules || "").dnr) {
       rules.push({ ...rule, id: id++ });
-    }
-    return rules;
-  }
-  function compileCustomRules(text) {
-    const rules = [];
-    for (const rawLine of String(text).split("\n")) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith("!") || line.includes("##")) continue;
-      let body = line;
-      let exception = false;
-      if (body.startsWith("@@")) {
-        exception = true;
-        body = body.slice(2);
-      }
-      if (!body || body.includes("$")) continue;
-      let filter = null;
-      if (body.startsWith("||")) {
-        const host = body.slice(2).replace(/\^$/, "");
-        if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host)) filter = `||${host}^`;
-      } else if (body.startsWith("|") && body.includes("://")) {
-        filter = body;
-      } else if (body.startsWith("/") && body.length > 2) {
-        filter = body;
-      } else if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(body)) {
-        filter = `||${body}^`;
-      }
-      if (!filter) continue;
-      rules.push({
-        priority: exception ? 500 : 400,
-        action: { type: exception ? "allow" : "block" },
-        condition: { urlFilter: filter }
-      });
     }
     return rules;
   }
@@ -222,7 +344,14 @@
         firstEventAt: null,
         lastEventAt: null
       },
-      networkStats: { supported: null, lastPollAt: null, matched: 0, activeVersion: null },
+      networkStats: {
+        supported: null,
+        lastPollAt: null,
+        matched: 0,
+        activeVersion: null,
+        timestamped: null,
+        watermarks: {}
+      },
       activePackVersion: null,
       lastUpdated: null
     };
@@ -452,6 +581,8 @@
       }
       case "void:clear-stats": {
         state.stats = { network: 0, cosmetic: 0, heuristic: 0, tracker: 0, days: {}, sites: {}, firstEventAt: null, lastEventAt: null };
+        state.networkStats.matched = 0;
+        state.networkStats.watermarks = {};
         lastTabCounts = /* @__PURE__ */ new Map();
         await persist();
         await updateBadge();
@@ -481,39 +612,46 @@
   async function pollNetworkStats() {
     await ensureState();
     if (state.settings.protectionEnabled === false || state.settings.networkFilteringEnabled === false) return;
-    const result = await collectMatchedRules();
+    const watermarks = state.networkStats.watermarks || {};
+    const result = await collectMatchedRules(watermarks);
     state.networkStats.supported = result.supported;
     state.networkStats.lastPollAt = (/* @__PURE__ */ new Date()).toISOString();
+    state.networkStats.timestamped = result.timestamped;
     if (result.error) state.networkStats.error = result.error;
     if (!result.supported) {
       await persist();
       return;
     }
-    let changed = false;
+    let changed = 0;
+    let newestHost = null;
+    let newestDelta = 0;
     for (const match of result.matches) {
-      const previous = lastTabCounts.get(match.tabId) || 0;
-      const delta = Math.max(0, match.count - previous);
-      lastTabCounts.set(match.tabId, match.count);
+      const delta = result.timestamped ? match.count : Math.max(0, match.count - (lastTabCounts.get(match.tabId) || 0));
+      if (!result.timestamped) lastTabCounts.set(match.tabId, match.count);
+      if (match.latest) watermarks[String(match.tabId)] = match.latest;
       if (!delta) continue;
-      let host = match.host;
-      if (!host) {
-        try {
-          const tab = await browser.tabs.get(match.tabId);
-          host = hostOf(tab?.url) || "";
-        } catch {
-          host = "";
-        }
+      let host = "";
+      try {
+        const tab = await browser.tabs.get(match.tabId);
+        host = hostOf(tab?.url) || "";
+      } catch {
+        host = "";
       }
+      if (!host) host = match.host || "";
       if (!host) continue;
-      applyEvents(state, [{ kind: "network", count: delta }], host);
+      applyEvents(state, [{ kind: "network", count: delta, resourceHost: match.host }], host);
       state.networkStats.matched += delta;
-      changed = true;
+      changed += delta;
+      if (delta > newestDelta) {
+        newestDelta = delta;
+        newestHost = host;
+      }
     }
+    state.networkStats.watermarks = watermarks;
+    await persist();
     if (changed) {
-      await persist();
       await updateBadge();
-      const domain = [...state.stats.sites.entries()].sort((a, b) => (b[1].lastSeen || "").localeCompare(a[1].lastSeen || ""))[0]?.[0];
-      if (domain) forwardToApp(domain, [{ kind: "network", count: 1 }]);
+      if (newestHost) forwardToApp(newestHost, [{ kind: "network", count: newestDelta }]);
     }
   }
   function hostOf(url) {
@@ -538,12 +676,15 @@
     browser.alarms.create(ALARM_NAME, { periodInMinutes: 1 });
     browser.alarms.onAlarm.addListener((alarm) => {
       if (alarm.name !== ALARM_NAME) return;
-      pollNetworkStats().catch(() => {
+      return pollNetworkStats().catch(() => {
       });
     });
   }
   if (browser.tabs && browser.tabs.onRemoved) {
-    browser.tabs.onRemoved.addListener((tabId) => lastTabCounts.delete(tabId));
+    browser.tabs.onRemoved.addListener((tabId) => {
+      lastTabCounts.delete(tabId);
+      if (state?.networkStats?.watermarks) delete state.networkStats.watermarks[String(tabId)];
+    });
   }
   ensureState().then(() => updateBadge());
 })();

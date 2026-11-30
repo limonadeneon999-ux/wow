@@ -158,9 +158,129 @@
     "advertorial"
   ];
 
+  // VOID/SafariExtension/Sources/core/custom-rules.js
+  var MAX_SELECTOR_LENGTH = 512;
+  function compileCustomRules(text) {
+    const dnr = [];
+    const cosmetic = [];
+    const issues = [];
+    const lines = String(text ?? "").split("\n");
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index].trim();
+      if (!line || line.startsWith("!")) continue;
+      if (line.includes("##") || line.includes("#@#")) {
+        const parsed2 = parseCosmetic(line);
+        if (typeof parsed2 === "string") issues.push({ line: index + 1, message: parsed2 });
+        else cosmetic.push(parsed2);
+        continue;
+      }
+      if (line.includes("$")) {
+        issues.push({ line: index + 1, message: "rule options ($) are not supported" });
+        continue;
+      }
+      const parsed = parseNetwork(line);
+      if (typeof parsed === "string") issues.push({ line: index + 1, message: parsed });
+      else dnr.push(parsed);
+    }
+    return { dnr, cosmetic, issues };
+  }
+  function parseNetwork(line) {
+    let body = line;
+    let exception = false;
+    if (body.startsWith("@@")) {
+      exception = true;
+      body = body.slice(2);
+    }
+    if (!body) return "empty rule";
+    let filter = null;
+    if (body.startsWith("||")) {
+      const host = body.slice(2).replace(/\^$/, "").toLowerCase();
+      if (!isHost(host)) return "not a valid host";
+      filter = `||${host}^`;
+    } else if (body.startsWith("|")) {
+      const url = body.slice(1);
+      if (!url.includes("://")) return "a | rule needs a full URL";
+      filter = `|${url}`;
+    } else if (body.startsWith("/")) {
+      if (body.length <= 2) return "empty path rule";
+      if (body.endsWith("/")) return "regular expressions are not supported";
+      filter = body;
+    } else if (isHost(body.toLowerCase())) {
+      filter = `||${body.toLowerCase()}^`;
+    } else if (body.length >= 3 && body.includes(".")) {
+      filter = body;
+    } else {
+      return "unrecognised rule syntax";
+    }
+    return {
+      priority: exception ? 500 : 400,
+      action: { type: exception ? "allow" : "block" },
+      condition: { urlFilter: filter }
+    };
+  }
+  function parseCosmetic(line) {
+    const marker = line.includes("#@#") ? "#@#" : "##";
+    const at = line.indexOf(marker);
+    if (at === -1) return "not a cosmetic rule";
+    const domainPart = line.slice(0, at).trim();
+    const selector = line.slice(at + marker.length).trim();
+    const exception = marker === "#@#" || domainPart.startsWith("@@");
+    if (!selector) return "missing selector";
+    if (selector.length > MAX_SELECTOR_LENGTH) return "selector too long";
+    if (!isBalancedSelector(selector)) return "unbalanced selector";
+    const domains = [];
+    const exclude = [];
+    const cleaned = domainPart.replace(/^@@/, "");
+    for (const entry of cleaned.split(",")) {
+      const domain = entry.trim().toLowerCase();
+      if (!domain) continue;
+      if (domain.startsWith("~")) exclude.push(domain.slice(1));
+      else domains.push(domain);
+    }
+    return { selector, domains, exclude, exception };
+  }
+  function cosmeticRuleApplies(rule, hostname2) {
+    const host = String(hostname2 || "").toLowerCase();
+    const matches = (domain) => host === domain || host.endsWith(`.${domain}`);
+    if (rule.exclude.some(matches)) return false;
+    if (!rule.domains.length) return true;
+    return rule.domains.some(matches);
+  }
+  function selectorsForCustomRules(text, hostname2) {
+    const { cosmetic } = compileCustomRules(text);
+    const exceptions = new Set(
+      cosmetic.filter((rule) => rule.exception && cosmeticRuleApplies(rule, hostname2)).map((rule) => rule.selector)
+    );
+    return cosmetic.filter((rule) => !rule.exception && cosmeticRuleApplies(rule, hostname2)).map((rule) => rule.selector).filter((selector) => !exceptions.has(selector));
+  }
+  function isHost(value) {
+    if (!value || value.length > 253 || !value.includes(".")) return false;
+    return /^[a-z0-9.-]+$/.test(value);
+  }
+  function isBalancedSelector(selector) {
+    if (selector.includes("\n")) return false;
+    let depth = 0;
+    let quote = null;
+    for (const character of selector) {
+      if (quote) {
+        if (character === quote) quote = null;
+        continue;
+      }
+      if (character === '"' || character === "'") quote = character;
+      else if (character === "[" || character === "(") depth += 1;
+      else if (character === "]" || character === ")") {
+        depth -= 1;
+        if (depth < 0) return false;
+      }
+    }
+    return depth === 0 && quote === null;
+  }
+
   // VOID/SafariExtension/Sources/engine/classifier.js
   var MAX_TEXT_LENGTH_FOR_AD = 400;
   var MIN_TEXT_LENGTH_FOR_CONTENT = 600;
+  var TEXT_SCAN_LIMIT = MIN_TEXT_LENGTH_FOR_CONTENT + 1;
+  var MAX_SCANNED_CHILDREN = 12;
   var STRONG_AD_TOKENS = /* @__PURE__ */ new Set([
     "advertisement",
     "adsbygoogle",
@@ -247,19 +367,21 @@
       score += 0.4;
       reasons.push("aria-label-sponsored");
     }
-    const text = (element.textContent || "").trim();
+    const text = boundedText(element, TEXT_SCAN_LIMIT);
     if (text.length > 0 && text.length < MAX_TEXT_LENGTH_FOR_AD) {
-      const lowered = text.toLowerCase();
+      const lowered = text.text.toLowerCase();
       if (SPONSORED_TEXT.some((word) => lowered.startsWith(word) || lowered.includes(`${word}:`))) {
         score += 0.25;
         reasons.push("sponsored-text");
       }
     }
-    const links = element.querySelectorAll("a[href]").length;
-    const images = element.querySelectorAll("img").length;
-    if (images === 1 && links === 1 && text.length < 80) {
-      score += 0.08;
-      reasons.push("single-image-link");
+    if (score > 0 && (element.childElementCount || 0) <= MAX_SCANNED_CHILDREN) {
+      const links = element.querySelectorAll("a[href]").length;
+      const images = element.querySelectorAll("img").length;
+      if (images === 1 && links === 1 && text.length < 80) {
+        score += 0.08;
+        reasons.push("single-image-link");
+      }
     }
     if (parentHasAdToken(element)) {
       score += 0.2;
@@ -273,7 +395,7 @@
       negative += 0.3;
       reasons.push("long-text");
     }
-    if (element.querySelector("article, main, video[controls], form")) {
+    if (score > 0 && element.querySelector("article, main, video[controls], form")) {
       negative += 0.35;
       reasons.push("contains-primary-content");
     }
@@ -281,7 +403,7 @@
       negative += 0.5;
       reasons.push("semantic-tag");
     }
-    if (element.querySelector("input, textarea, select")) {
+    if (score > 0 && element.querySelector("input, textarea, select")) {
       negative += 0.15;
       reasons.push("contains-form-controls");
     }
@@ -334,8 +456,29 @@
   function parentHasAdToken(element) {
     const parent = element.parentElement;
     if (!parent) return false;
-    const identity = `${parent.id || ""} ${typeof parent.className === "string" ? parent.className : ""}`.toLowerCase();
-    return AD_TOKENS.some((token) => identity.includes(token));
+    const tokens = new Set(identityTokens(parent));
+    return AD_TOKENS.some((token) => tokens.has(token));
+  }
+  function boundedText(element, limit = TEXT_SCAN_LIMIT) {
+    const document2 = element.ownerDocument;
+    if (!document2 || typeof document2.createTreeWalker !== "function") {
+      const fallback = element.textContent || "";
+      return { text: fallback.slice(0, limit), length: fallback.length };
+    }
+    const walker = document2.createTreeWalker(element, 4, null);
+    let collected = "";
+    let length = 0;
+    let node = walker.nextNode();
+    while (node) {
+      const value = node.nodeValue;
+      if (value) {
+        length += value.length;
+        if (collected.length < limit) collected += value;
+        if (length > limit) break;
+      }
+      node = walker.nextNode();
+    }
+    return { text: collected.slice(0, limit).replace(/\s+/g, " ").trim(), length };
   }
   function hostOf(url) {
     try {
@@ -388,29 +531,88 @@
     const host = hostname2.toLowerCase();
     return host === domain || host.endsWith(`.${domain}`);
   }
-  function applySelectors(root, selectors, seen = /* @__PURE__ */ new Set()) {
+  function buildSelectorIndex(selectors) {
+    const byHint = /* @__PURE__ */ new Map();
+    const generic = [];
+    for (const selector of selectors) {
+      const hint = hintOf(selector);
+      if (!hint) {
+        generic.push(selector);
+        continue;
+      }
+      const list = byHint.get(hint);
+      if (list) list.push(selector);
+      else byHint.set(hint, [selector]);
+    }
+    return { byHint, generic };
+  }
+  function hintOf(selector) {
+    const match = /[.#]([A-Za-z0-9_-]+)|\[\s*([A-Za-z0-9_-]+)/.exec(String(selector));
+    if (!match) return null;
+    return (match[1] || match[2] || "").toLowerCase() || null;
+  }
+  function collectIdentity(root, limit = 4e3) {
+    let text = "";
+    let visited = 0;
+    const pending = [];
+    if (root && root.nodeType === 1) {
+      pending.push(root);
+    } else if (root?.children) {
+      for (const child of root.children) pending.push(child);
+    }
+    while (pending.length && visited < limit) {
+      const element = pending.pop();
+      if (!element || element.nodeType !== 1) continue;
+      visited += 1;
+      text += ` ${element.id || ""} ${typeof element.className === "string" ? element.className : ""}`;
+      if (typeof element.getAttributeNames === "function") {
+        for (const name of element.getAttributeNames()) text += ` ${name}`;
+      }
+      const children = element.children;
+      if (children) {
+        for (let i = children.length - 1; i >= 0; i -= 1) pending.push(children[i]);
+      }
+    }
+    return text.toLowerCase();
+  }
+  function selectorsMatching(identity, index) {
+    const result = index.generic.slice();
+    for (const [hint, selectors] of index.byHint) {
+      if (identity.includes(hint)) result.push(...selectors);
+    }
+    return result;
+  }
+  function applySelectors(root, selectors) {
     let hidden = 0;
     const matchedSelectors = [];
+    const hiddenElements = [];
     for (const selector of selectors) {
-      if (seen.has(selector)) continue;
       let elements;
       try {
         elements = root.querySelectorAll(selector);
       } catch {
-        seen.add(selector);
         continue;
       }
-      seen.add(selector);
       let matched = false;
+      if (root.nodeType === 1 && typeof root.matches === "function" && root.matches(selector)) {
+        if (!shouldSkip(root) && root.getAttribute("data-void-hidden") !== "1") {
+          hideElement(root);
+          hiddenElements.push(root);
+          hidden += 1;
+          matched = true;
+        }
+      }
       for (const element of elements) {
         if (shouldSkip(element)) continue;
+        if (element.getAttribute("data-void-hidden") === "1") continue;
         hideElement(element);
+        hiddenElements.push(element);
         matched = true;
         hidden += 1;
       }
       if (matched) matchedSelectors.push(selector);
     }
-    return { hidden, matchedSelectors };
+    return { hidden, matchedSelectors, hiddenElements };
   }
   function shouldSkip(element) {
     if (!element || !element.tagName) return true;
@@ -594,7 +796,7 @@
   var WALK_CHUNK = 600;
   var WALK_TIME_BUDGET_MS = 8;
   var MAX_WALKED_ELEMENTS = 2e4;
-  var MAX_WALK_CHUNKS = 40;
+  var MAX_BURST_MS = 4e3;
   var VoidEngine = class {
     /**
      * @param {{
@@ -618,7 +820,7 @@
       this.now = options.now || (() => Date.now());
       this.threshold = HEURISTIC_THRESHOLDS[this.settings.aggressiveness] ?? HEURISTIC_THRESHOLDS.balanced;
       this.selectors = [];
-      this.seenSelectors = /* @__PURE__ */ new Set();
+      this.selectorIndex = null;
       this.pendingEvents = [];
       this.timers = [];
       this.scrollSweeps = 0;
@@ -627,7 +829,9 @@
       this.scheduler = null;
       this.judged = /* @__PURE__ */ new WeakMap();
       this.walkChunks = 0;
+      this.burstStartedAt = 0;
       this.walker = null;
+      this.pendingWalkHandle = null;
     }
     start() {
       if (this.running) return;
@@ -637,8 +841,9 @@
       if (this.settings.cosmeticFilteringEnabled !== false) {
         ensureStylesheet(this.document);
         const { selectors } = selectorsForHost(this.cosmeticRules, this.hostname);
-        this.selectors = [...selectors, ...this.customSelectors];
-        this.applyKnownSelectors(this.document);
+        this.selectors = [.../* @__PURE__ */ new Set([...selectors, ...this.customSelectors])];
+        this.selectorIndex = buildSelectorIndex(this.selectors);
+        this.applyKnownSelectors(this.document, 2e4);
       }
       this.scheduler = new ScanScheduler({
         document: this.document,
@@ -659,34 +864,65 @@
     stop() {
       this.running = false;
       this.walker = null;
+      if (this.pendingWalkHandle !== null) {
+        const view = this.document.defaultView;
+        if (typeof view?.cancelIdleCallback === "function") view.cancelIdleCallback(this.pendingWalkHandle);
+        clearTimeout(this.pendingWalkHandle);
+        this.pendingWalkHandle = null;
+      }
       this.scheduler?.stop();
       this.scheduler = null;
       for (const timer of this.timers) clearTimeout(timer);
       this.timers = [];
       this.document.removeEventListener?.("scroll", this.scrollHandler);
+      this.restore();
     }
-    applyKnownSelectors(root) {
+    /**
+     * Undo every change made to the page.
+     *
+     * Pausing a site has to mean "this page looks like it would without VOID".
+     * Without this, a pause left the ads hidden until the user reloaded, which
+     * reads as a broken switch.
+     */
+    restore() {
+      const document2 = this.document;
+      if (!document2?.querySelectorAll) return;
+      for (const element of document2.querySelectorAll('[data-void-hidden="1"]')) {
+        element.removeAttribute("data-void-hidden");
+        element.style?.removeProperty?.("display");
+      }
+      for (const element of document2.querySelectorAll('[data-void-collapsed="1"]')) {
+        element.removeAttribute("data-void-collapsed");
+        element.style?.removeProperty?.("display");
+      }
+      this.judged = /* @__PURE__ */ new WeakMap();
+      this.selectorIndex = null;
+    }
+    /**
+     * Hide everything the compiled selector list matches inside `root`.
+     *
+     * Runs for the document once, then for every subtree the mutation observer
+     * reports. The selector index keeps that affordable: only selectors whose
+     * token actually appears in the subtree are executed.
+     *
+     * @param {ParentNode} root
+     * @param {number} [identityLimit]
+     */
+    applyKnownSelectors(root, identityLimit = 800) {
       if (!this.selectors.length) return;
-      const { hidden, matchedSelectors } = applySelectors(root, this.selectors, this.seenSelectors);
-      if (hidden > 0) {
-        this.counters.cosmetic += hidden;
-        for (const selector of matchedSelectors) {
-          this.queueEvent("cosmetic", 1, `selector:${selector}`);
-        }
-        if (this.settings.cleanupContainersEnabled !== false) {
-          for (const selector of matchedSelectors) {
-            let matches = [];
-            try {
-              matches = root.querySelectorAll(selector);
-            } catch {
-              continue;
-            }
-            for (const element of matches) {
-              if (element.getAttribute("data-void-hidden") === "1") {
-                this.counters.collapsed += cleanupAround(element);
-              }
-            }
-          }
+      if (!this.selectorIndex) this.selectorIndex = buildSelectorIndex(this.selectors);
+      const identity = collectIdentity(root, identityLimit);
+      const candidates = selectorsMatching(identity, this.selectorIndex);
+      if (!candidates.length) return;
+      const { hidden, matchedSelectors, hiddenElements } = applySelectors(root, candidates);
+      if (!hidden) return;
+      this.counters.cosmetic += hidden;
+      for (const selector of matchedSelectors) {
+        this.queueEvent("cosmetic", 1, `selector:${selector}`);
+      }
+      if (this.settings.cleanupContainersEnabled !== false) {
+        for (const element of hiddenElements) {
+          this.counters.collapsed += cleanupAround(element);
         }
       }
     }
@@ -715,6 +951,7 @@
       if (!root || typeof this.document.createTreeWalker !== "function") return;
       if (!this.walker) {
         this.walker = this.document.createTreeWalker(root, 1, null);
+        this.burstStartedAt = this.clock()();
       }
       const walker = this.walker;
       const clock = this.clock();
@@ -741,20 +978,21 @@
         this.walker = null;
         return;
       }
-      if (this.walkChunks < MAX_WALK_CHUNKS) {
+      if (this.clock()() - this.burstStartedAt < MAX_BURST_MS) {
         this.scheduleWalkChunk();
       } else {
         this.walker = null;
       }
     }
     scheduleWalkChunk() {
+      if (this.pendingWalkHandle) return;
       this.walkChunks += 1;
       const view = this.document.defaultView;
       const run = () => {
-        if (this.running) this.walkPage();
+        this.pendingWalkHandle = null;
+        if (this.running && !this.document.hidden) this.walkPage();
       };
-      const handle = typeof view?.requestIdleCallback === "function" ? view.requestIdleCallback(run, { timeout: 1e3 }) : setTimeout(run, 120);
-      this.timers.push(handle);
+      this.pendingWalkHandle = typeof view?.requestIdleCallback === "function" ? view.requestIdleCallback(run, { timeout: 1e3 }) : setTimeout(run, 32);
     }
     /** High-resolution clock when the page provides one, millisecond otherwise. */
     clock() {
@@ -848,6 +1086,24 @@
       } catch {
       }
     }
+    /**
+     * Replace the user's custom selectors and re-apply them to the document.
+     * Called when the user edits custom rules while a page is open.
+     *
+     * @param {string[]} selectors
+     */
+    setCustomSelectors(selectors) {
+      const next = [...new Set(selectors)];
+      const unchanged = next.length === this.customSelectors.length && next.every((selector, index) => selector === this.customSelectors[index]);
+      if (unchanged) return;
+      this.customSelectors = next;
+      if (!this.running || this.settings.cosmeticFilteringEnabled === false) return;
+      const { selectors: compiled } = selectorsForHost(this.cosmeticRules, this.hostname);
+      this.selectors = [.../* @__PURE__ */ new Set([...compiled, ...next])];
+      this.selectorIndex = buildSelectorIndex(this.selectors);
+      this.applyKnownSelectors(this.document, 2e4);
+      this.flushEvents();
+    }
     updateSettings(settings2) {
       const wasHeuristic = this.settings.heuristicDetectionEnabled !== false;
       this.settings = settings2;
@@ -873,10 +1129,46 @@
     if (tag === "SCRIPT" || tag === "STYLE" || tag === "LINK" || tag === "META" || tag === "NOSCRIPT") return false;
     const rect = typeof element.getBoundingClientRect === "function" ? element.getBoundingClientRect() : null;
     if (rect && rect.width === 0 && rect.height === 0) {
-      const identity = `${element.id || ""} ${typeof element.className === "string" ? element.className : ""}`;
-      if (!/ad|sponsor|promo|banner/i.test(identity)) return false;
+      if (!hasAdIdentity(element)) return false;
     }
     return true;
+  }
+  var AD_IDENTITY_TOKENS = /* @__PURE__ */ new Set([
+    "ad",
+    "ads",
+    "adv",
+    "advert",
+    "adverts",
+    "advertisement",
+    "advertising",
+    "adslot",
+    "adunit",
+    "adsbygoogle",
+    "sponsor",
+    "sponsored",
+    "promo",
+    "promotion",
+    "promoted",
+    "banner",
+    "dfp",
+    "gpt",
+    "taboola",
+    "outbrain"
+  ]);
+  function hasAdIdentity(element) {
+    const parts = `${element.id || ""} ${typeof element.className === "string" ? element.className : ""}`.toLowerCase().split(/[\s_:]+/).filter(Boolean);
+    for (const part of parts) {
+      if (AD_IDENTITY_TOKENS.has(part)) return true;
+      for (const segment of part.split("-")) {
+        if (segment && AD_IDENTITY_TOKENS.has(segment)) return true;
+      }
+    }
+    if (typeof element.hasAttribute === "function") {
+      if (element.hasAttribute("data-ad") || element.hasAttribute("data-ad-slot") || element.hasAttribute("data-ad-unit")) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // VOID/SafariExtension/Sources/content-entry.js
@@ -929,7 +1221,7 @@
       hostname: hostname(),
       settings,
       cosmeticRules,
-      customSelectors: parseCustomSelectors(settings?.customRules || ""),
+      customSelectors: selectorsForCustomRules(settings?.customRules || "", hostname()),
       onEvents: enqueue
     });
     engine.start();
@@ -938,24 +1230,6 @@
     if (!engine) return;
     engine.stop();
     engine = null;
-  }
-  function parseCustomSelectors(text) {
-    const selectors = [];
-    for (const rawLine of text.split("\n")) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith("!") || line.startsWith("||") || line.startsWith("@@") || line.startsWith("/")) continue;
-      const index = line.indexOf("##");
-      if (index === -1) continue;
-      const domainPart = line.slice(0, index).trim();
-      const selector = line.slice(index + 2).trim();
-      if (!selector) continue;
-      if (domainPart) {
-        const domains = domainPart.split(",").map((entry) => entry.trim().replace(/^~/, "")).filter(Boolean);
-        if (!domains.some((domain) => hostname() === domain || hostname().endsWith(`.${domain}`))) continue;
-      }
-      selectors.push(selector);
-    }
-    return selectors;
   }
   async function initialise() {
     const state = await send({ type: MESSAGE.getState, domain: hostname() });
@@ -975,8 +1249,10 @@
       if (paused || settings?.protectionEnabled === false) {
         stopEngine();
       } else {
-        if (engine) engine.updateSettings(settings);
-        else startEngine();
+        if (engine) {
+          engine.updateSettings(settings);
+          engine.setCustomSelectors(selectorsForCustomRules(settings?.customRules || "", hostname()));
+        } else startEngine();
       }
     }
     if (message.type === "void:ping") {
