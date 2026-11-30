@@ -8,6 +8,7 @@ on:
     branches: [car-studio-next]
     paths:
       - 'app/src/androidTest/**'
+      - 'app/src/main/java/com/carstudio/app/ui/**'
       - 'app/build.gradle.kts'
       - '.github/workflows/android-emulator.yml'
   pull_request:
@@ -95,4 +96,5 @@ jobs:
             artifacts/**
           if-no-files-found: ignore
 
-# déclencheur de vérification visuelle
+# Les changements d'interface déclenchent la matrice : c'est la seule vérification
+# qui voit les vraies densités d'écran (insets, portrait, dock).
