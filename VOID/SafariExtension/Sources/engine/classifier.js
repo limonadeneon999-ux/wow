@@ -22,6 +22,10 @@ import {
 
 const MAX_TEXT_LENGTH_FOR_AD = 400;
 const MIN_TEXT_LENGTH_FOR_CONTENT = 600;
+// Read one character past the "long text" threshold so both text signals can be
+// decided without materialising the text of a whole container.
+const TEXT_SCAN_LIMIT = MIN_TEXT_LENGTH_FOR_CONTENT + 1;
+const MAX_SCANNED_CHILDREN = 12;
 
 /**
  * Tokens that name an advertising construct explicitly. A match is strong
@@ -111,20 +115,25 @@ export function scoreElement(element) {
     reasons.push('aria-label-sponsored');
   }
 
-  const text = (element.textContent || '').trim();
+  const text = boundedText(element, TEXT_SCAN_LIMIT);
   if (text.length > 0 && text.length < MAX_TEXT_LENGTH_FOR_AD) {
-    const lowered = text.toLowerCase();
+    const lowered = text.text.toLowerCase();
     if (SPONSORED_TEXT.some((word) => lowered.startsWith(word) || lowered.includes(`${word}:`))) {
       score += 0.25;
       reasons.push('sponsored-text');
     }
   }
 
-  const links = element.querySelectorAll('a[href]').length;
-  const images = element.querySelectorAll('img').length;
-  if (images === 1 && links === 1 && text.length < 80) {
-    score += 0.08;
-    reasons.push('single-image-link');
+  // Subtree queries only run when the element already carries ad evidence: an
+  // element that cannot reach the threshold is not worth scanning, and this is
+  // what keeps the pass linear on deep pages.
+  if (score > 0 && (element.childElementCount || 0) <= MAX_SCANNED_CHILDREN) {
+    const links = element.querySelectorAll('a[href]').length;
+    const images = element.querySelectorAll('img').length;
+    if (images === 1 && links === 1 && text.length < 80) {
+      score += 0.08;
+      reasons.push('single-image-link');
+    }
   }
   if (parentHasAdToken(element)) {
     score += 0.2;
@@ -139,7 +148,7 @@ export function scoreElement(element) {
     negative += 0.3;
     reasons.push('long-text');
   }
-  if (element.querySelector('article, main, video[controls], form')) {
+  if (score > 0 && element.querySelector('article, main, video[controls], form')) {
     negative += 0.35;
     reasons.push('contains-primary-content');
   }
@@ -147,7 +156,7 @@ export function scoreElement(element) {
     negative += 0.5;
     reasons.push('semantic-tag');
   }
-  if (element.querySelector('input, textarea, select')) {
+  if (score > 0 && element.querySelector('input, textarea, select')) {
     negative += 0.15;
     reasons.push('contains-form-controls');
   }
@@ -216,8 +225,43 @@ function hasAdDataAttribute(element) {
 function parentHasAdToken(element) {
   const parent = element.parentElement;
   if (!parent) return false;
-  const identity = `${parent.id || ''} ${typeof parent.className === 'string' ? parent.className : ''}`.toLowerCase();
-  return AD_TOKENS.some((token) => identity.includes(token));
+  const tokens = new Set(identityTokens(parent));
+  return AD_TOKENS.some((token) => tokens.has(token));
+}
+
+/**
+ * Read at most `limit` characters of text from a subtree.
+ *
+ * `element.textContent` allocates the whole text of a container, which is the
+ * most expensive part of classifying a large wrapper. Walking text nodes stops
+ * as soon as the answer is known.
+ *
+ * @param {Element} element
+ * @param {number} limit
+ * @returns {{text: string, length: number}}
+ */
+export function boundedText(element, limit = TEXT_SCAN_LIMIT) {
+  const document = element.ownerDocument;
+  if (!document || typeof document.createTreeWalker !== 'function') {
+    const fallback = element.textContent || '';
+    return { text: fallback.slice(0, limit), length: fallback.length };
+  }
+
+  const walker = document.createTreeWalker(element, 4 /* NodeFilter.SHOW_TEXT */, null);
+  let collected = '';
+  let length = 0;
+  let node = walker.nextNode();
+  while (node) {
+    const value = node.nodeValue;
+    if (value) {
+      length += value.length;
+      if (collected.length < limit) collected += value;
+      if (length > limit) break;
+    }
+    node = walker.nextNode();
+  }
+
+  return { text: collected.slice(0, limit).replace(/\s+/g, ' ').trim(), length };
 }
 
 function hostOf(url) {

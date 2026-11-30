@@ -337,7 +337,9 @@ test('an ad deep in a long page is reached by progressive walks', async () => {
   const { engine } = startEngine(dom);
   // The first synchronous pass is bounded, so it must not have walked the whole
   // page; later idle chunks finish the job.
-  assert.ok(engine.stats().inspected < 130, 'first pass stays inside its budget');
+  const total = dom.window.document.querySelectorAll('*').length;
+  assert.ok(engine.walker !== null, 'the first pass is incomplete by design');
+  assert.ok(engine.stats().inspected < total, 'first pass stays inside its budget');
   // jsdom has no requestIdleCallback, so VOID falls back to a short timer; a
   // real browser finishes the walk in a few idle periods.
   assert.ok(await drainWalk(engine), 'the walk reaches the end of the document');

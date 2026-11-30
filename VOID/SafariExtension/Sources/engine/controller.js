@@ -32,7 +32,10 @@ const MAX_SCROLL_SWEEPS = 12;
 const WALK_CHUNK = 600;
 const WALK_TIME_BUDGET_MS = 8;
 const MAX_WALKED_ELEMENTS = 20000;
-const MAX_WALK_CHUNKS = 40;
+// A burst keeps scheduling idle chunks until the document is covered, but never
+// spends more than this much wall time on one pass. Progress is memoised, so the
+// next sweep resumes where this one stopped instead of starting over.
+const MAX_BURST_MS = 4000;
 
 export class VoidEngine {
   /**
@@ -69,6 +72,7 @@ export class VoidEngine {
     // WeakMap lookup instead of a full classification.
     this.judged = new WeakMap();
     this.walkChunks = 0;
+    this.burstStartedAt = 0;
     this.walker = null;
     this.pendingWalkHandle = null;
   }
@@ -186,6 +190,7 @@ export class VoidEngine {
     // would make deep pages quadratic.
     if (!this.walker) {
       this.walker = this.document.createTreeWalker(root, 1 /* NodeFilter.SHOW_ELEMENT */, null);
+      this.burstStartedAt = this.clock()();
     }
     const walker = this.walker;
     const clock = this.clock();
@@ -222,7 +227,7 @@ export class VoidEngine {
     // The chunk ran out of time before the page was covered: continue in the
     // next idle period so deep content is still filtered, without ever holding
     // the main thread for more than one budget.
-    if (this.walkChunks < MAX_WALK_CHUNKS) {
+    if (this.clock()() - this.burstStartedAt < MAX_BURST_MS) {
       this.scheduleWalkChunk();
     } else {
       this.walker = null;
@@ -235,11 +240,13 @@ export class VoidEngine {
     const view = this.document.defaultView;
     const run = () => {
       this.pendingWalkHandle = null;
-      if (this.running) this.walkPage();
+      // A hidden tab does not need filtering: stop the burst and let the next
+      // sweep start a new one when the user comes back.
+      if (this.running && !this.document.hidden) this.walkPage();
     };
     this.pendingWalkHandle = typeof view?.requestIdleCallback === 'function'
       ? view.requestIdleCallback(run, { timeout: 1000 })
-      : setTimeout(run, 120);
+      : setTimeout(run, 32);
   }
 
   /** High-resolution clock when the page provides one, millisecond otherwise. */
