@@ -1,7 +1,15 @@
 name: Android Emulator
 
+# Matrice volontairement courte : API 30 (Android 11, autoradios courants) et API 34.
+
 on:
   workflow_dispatch:
+  push:
+    branches: [car-studio-next]
+    paths:
+      - 'app/src/androidTest/**'
+      - 'app/build.gradle.kts'
+      - '.github/workflows/android-emulator.yml'
   pull_request:
     paths:
       - 'app/src/androidTest/**'
