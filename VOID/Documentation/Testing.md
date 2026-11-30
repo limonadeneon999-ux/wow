@@ -14,7 +14,7 @@ to content-blocker and DNR JSON, budget enforcement, duplicate removal, conflict
 detection, and the diagnostic counters for dropped rules. Runs on Linux and
 macOS.
 
-## 2. Extension engines — 41 tests
+## 2. Extension engines — 42 tests
 
 ```bash
 npm run test:engine

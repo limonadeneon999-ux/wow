@@ -9,17 +9,28 @@
 import { MESSAGE } from '../core/constants.js';
 
 const APP_IDENTIFIER = 'com.void.adblock';
+// A wedged app must never wedge the service worker: startup awaits this bridge.
+export const NATIVE_TIMEOUT_MS = 4000;
+
+export function withTimeout(promise, ms = NATIVE_TIMEOUT_MS) {
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ ok: false, reason: 'timeout' }), ms);
+  });
+  return Promise.race([
+    promise.then(
+      (value) => ({ ok: true, reply: value }),
+      (error) => ({ ok: false, reason: String(error?.message || error) })
+    ),
+    timeout,
+  ]).finally(() => clearTimeout(timer));
+}
 
 export async function sendToApp(message) {
-  try {
-    if (!browser.runtime || typeof browser.runtime.sendNativeMessage !== 'function') {
-      return { ok: false, reason: 'unsupported' };
-    }
-    const reply = await browser.runtime.sendNativeMessage(APP_IDENTIFIER, message);
-    return { ok: true, reply };
-  } catch (error) {
-    return { ok: false, reason: String(error?.message || error) };
+  if (!browser.runtime || typeof browser.runtime.sendNativeMessage !== 'function') {
+    return { ok: false, reason: 'unsupported' };
   }
+  return withTimeout(browser.runtime.sendNativeMessage(APP_IDENTIFIER, message));
 }
 
 /**

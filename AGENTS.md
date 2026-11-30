@@ -14,7 +14,7 @@ The development container is Linux and has **no Xcode and no Swift toolchain**.
 Verify locally with Node; Swift and macOS builds are verified only by CI.
 
 ```bash
-npm test                      # 55 tests: filter compiler (14) + extension engines (41)
+npm test                      # 56 tests: filter compiler (14) + extension engines (42)
 npm run test:filterc          # compiler only
 npm run test:engine           # engines only, jsdom
 npm run build:lists           # filters -> VOID/Filters/compiled/*.json (commit the output)

@@ -70,16 +70,25 @@
 
   // VOID/SafariExtension/Sources/background/native.js
   var APP_IDENTIFIER = "com.void.adblock";
+  var NATIVE_TIMEOUT_MS = 4e3;
+  function withTimeout(promise, ms = NATIVE_TIMEOUT_MS) {
+    let timer;
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => resolve({ ok: false, reason: "timeout" }), ms);
+    });
+    return Promise.race([
+      promise.then(
+        (value) => ({ ok: true, reply: value }),
+        (error) => ({ ok: false, reason: String(error?.message || error) })
+      ),
+      timeout
+    ]).finally(() => clearTimeout(timer));
+  }
   async function sendToApp(message) {
-    try {
-      if (!browser.runtime || typeof browser.runtime.sendNativeMessage !== "function") {
-        return { ok: false, reason: "unsupported" };
-      }
-      const reply = await browser.runtime.sendNativeMessage(APP_IDENTIFIER, message);
-      return { ok: true, reply };
-    } catch (error) {
-      return { ok: false, reason: String(error?.message || error) };
+    if (!browser.runtime || typeof browser.runtime.sendNativeMessage !== "function") {
+      return { ok: false, reason: "unsupported" };
     }
+    return withTimeout(browser.runtime.sendNativeMessage(APP_IDENTIFIER, message));
   }
   async function reportEvents(domain, events) {
     if (!events.length) return { ok: false, reason: "empty" };

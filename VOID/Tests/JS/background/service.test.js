@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { withTimeout } from '../../../SafariExtension/Sources/background/native.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -205,6 +206,14 @@ test('without the app the bundled static ruleset still protects', async () => {
   const state = await send({ type: 'void:get-state', domain: 'news.example' });
   assert.ok(state.cosmeticRules.length > 0, 'bundled cosmetic rules are used as fallback');
   appAvailable = true;
+});
+
+test('a wedged app cannot block the bridge', async () => {
+  const started = Date.now();
+  const result = await withTimeout(new Promise(() => {}), 20);
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'timeout');
+  assert.ok(Date.now() - started < 500, 'the timeout wins over a promise that never settles');
 });
 
 test('unknown messages are rejected without throwing', async () => {
