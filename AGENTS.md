@@ -83,3 +83,16 @@ versionName 0.4.0.
 - Tests : 10 logiques, 3 profils, 17 captures, 2 instrumentés.
 - CI : `android-ci.yml`, `ui-screenshots.yml`, `android-emulator.yml`.
 - Prochaines étapes : exécuter/valider la CI, découper les écrans, ViewModel + StateFlow.
+
+## Pièges de la CI visuelle
+
+- `reactivecircus/android-emulator-runner` exécute le `script` **ligne par ligne** : pas de
+  continuation `\` sur plusieurs lignes, tout tenir sur une ligne.
+- Maven Central renvoie parfois `429` : `connectedDebugAndroidTest` a une seconde tentative.
+- Après les tests, Gradle désinstalle l'app : le workflow la réinstalle, ferme le launcher
+  (ANR fréquent sur l'émulateur) puis capture l'écran.
+- `enableEdgeToEdge()` avec les styles par défaut applique un voile blanc sous la barre de
+  navigation quand le système est en mode clair. Utiliser des scrims transparents et piloter
+  `isAppearanceLight{Status,Navigation}Bars` depuis la luminance du fond de l'app.
+- Les rendus Robolectric (1280×720, 960×540, 1080×2200) ne montrent ni les insets ni les vraies
+  densités : toujours confirmer un changement de mise en page sur la matrice d'émulateurs.
