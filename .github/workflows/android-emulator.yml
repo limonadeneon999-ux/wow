@@ -80,9 +80,15 @@ jobs:
             ./gradlew connectedDebugAndroidTest --no-daemon --max-workers=2
             mkdir -p artifacts
             # Gradle desinstalle l'app apres les tests : on la reinstalle pour la capture.
+            # Le launcher de l'emulateur tombe parfois en ANR pendant les tests : on le
+            # ferme et on efface ses dialogues avant de capturer.
+            adb shell am force-stop com.google.android.apps.nexuslauncher || true
+            adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
+            adb shell input keyevent KEYCODE_BACK || true
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -W -n com.carstudio.app/.MainActivity
-            sleep 8
+            sleep 10
+            adb shell input keyevent KEYCODE_BACK || true
             adb exec-out screencap -p > artifacts/emulator_api_${{ matrix.api }}.png
 
       - name: Rapports
