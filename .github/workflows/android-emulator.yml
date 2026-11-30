@@ -77,7 +77,9 @@ jobs:
             adb shell settings put system accelerometer_rotation 0
             adb shell settings put system user_rotation 1
             adb shell wm dismiss-keyguard || true
-            ./gradlew connectedDebugAndroidTest --no-daemon --max-workers=2
+            # Maven Central renvoie parfois 429 : une seconde tentative suffit.
+            ./gradlew connectedDebugAndroidTest --no-daemon --max-workers=2 \
+              || { sleep 30; ./gradlew connectedDebugAndroidTest --no-daemon --max-workers=2; }
             mkdir -p artifacts
             # Gradle desinstalle l'app apres les tests : on la reinstalle pour la capture.
             # Le launcher de l'emulateur tombe parfois en ANR pendant les tests : on le
