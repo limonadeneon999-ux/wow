@@ -297,10 +297,10 @@ private fun settingsSections(
             },
             SettingItem(
                 "Mode clair ou sombre",
-                "Automatique suit l'heure (7 h – 19 h). Jour force le thème clair, Nuit force le sombre.",
+                "Auto respecte la palette : Ivoire et Jour restent clairs, les palettes sombres restent sombres. Jour et Nuit forcent le mode.",
                 "clair sombre jour nuit mode auto"
             ) {
-                SettingCard("Mode clair ou sombre", "Automatique suit l'heure de la voiture.") {
+                SettingCard("Mode clair ou sombre", "Auto garde l'intention de la palette.") {
                     ChoiceRow(
                         listOf(
                             "auto" to "Auto",

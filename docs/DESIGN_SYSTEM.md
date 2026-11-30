@@ -87,6 +87,18 @@ la largeur ne change pas quand les minutes défilent.
 - **`WeatherPanel`** — température, conditions, min/max, quatre prévisions horaires.
 - **`AppsPanel`** — grille adaptative, appui long pour épingler, compteur, aide en pied de carte.
 
+## Adaptation aux écrans
+
+| Largeur | Grille | Tuiles | Dock |
+|---|---|---|---|
+| ≥ 700 dp (autoradio, paysage) | 4 colonnes | icône + libellé sur une ligne | libellés visibles |
+| 620 – 700 dp | 3 colonnes | icône au-dessus du libellé | icônes seules |
+| < 620 dp (téléphone) | 3 colonnes | icône au-dessus, libellé 2 lignes | icônes seules, 58 dp |
+
+La grille mesure sa hauteur : si toutes les rangées tiennent, elles sont réparties
+(`SpaceEvenly`) ; sinon la grille devient défilante. En dessous de 560 dp de haut, les tuiles
+passent en mode dense (icône 36 dp, libellé 11 sp) et le sous-titre du lecteur est masqué.
+
 ## Mouvement
 
 - Transitions d'écran : fondu + léger glissement (300 ms).

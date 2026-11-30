@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
@@ -87,9 +88,16 @@ private fun schemeFor(spec: ThemeSpec, nightMode: String): ColorScheme {
     val on = if (day) Color(0xFF10131A) else baseOn
     val onPrimary = if (day) Color.White else Color(0xFF08090C)
 
+    // Sur fond clair, l'accent est assombri pour garder un contraste lisible.
+    val dayAccent = if (baseBackground.luminance() > 0.5f || background.luminance() > 0.6f) {
+        lerp(accent, Color.Black, 0.22f)
+    } else {
+        lerp(accent, Color.Black, 0.12f)
+    }
+
     return if (day) {
         lightColorScheme(
-            primary = accent,
+            primary = dayAccent,
             onPrimary = onPrimary,
             primaryContainer = accent.copy(alpha = 0.16f),
             onPrimaryContainer = on,

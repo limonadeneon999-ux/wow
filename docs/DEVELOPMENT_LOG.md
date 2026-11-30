@@ -50,6 +50,18 @@
 - La capture `screencap` du premier passage montrait le launcher en ANR : remplacée par une
   capture Compose fiable (`captureToImage`) exportée depuis le test.
 
+## 2026-11-30 — Corrections après capture sur émulateur
+
+La capture réelle a révélé quatre défauts invisibles sur les rendus Robolectric :
+- la barre d'état recouvrait l'en-tête → ajout de `WindowInsets.safeDrawing` ;
+- le widget média vertical chevauchait la progression → disposition horizontale unique ;
+- les libellés d'apps se coupaient en portrait → tuiles verticales, 3 colonnes, icônes 45 dp ;
+- le dock débordait à droite sur téléphone → variante compacte en icônes seules.
+
+Autres ajustements : « auto » respecte désormais l'intention de la palette (Ivoire et Jour
+restent clairs, les palettes sombres restent sombres), accent assombri sur fond clair,
+pochette de secours claire en mode jour.
+
 ## Décisions notables
 
 - **Pas de dépendance de police téléchargée** : Sora est embarquée, OFF/Apache compatible.

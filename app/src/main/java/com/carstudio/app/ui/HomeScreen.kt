@@ -64,12 +64,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -140,10 +142,10 @@ fun HomeScreen(state: CarState, onOpenSettings: () -> Unit, onOpenApps: () -> Un
             )
             Spacer(Modifier.height(if (compact) 10.dp else 14.dp))
             when {
-                portrait -> PortraitLayout(state, favorites, clock, onOpenApps, Modifier.weight(1f))
-                settings.layout == "split" -> SplitLayout(state, favorites, onOpenApps, Modifier.weight(1f))
-                settings.layout == "focus" -> FocusLayout(state, favorites, clock, onOpenApps, Modifier.weight(1f))
-                else -> DashboardLayout(state, favorites, onOpenApps, Modifier.weight(1f))
+                portrait -> PortraitLayout(state, favorites, clock, onOpenApps, compact, Modifier.weight(1f))
+                settings.layout == "split" -> SplitLayout(state, favorites, onOpenApps, compact, Modifier.weight(1f))
+                settings.layout == "focus" -> FocusLayout(state, favorites, clock, onOpenApps, compact, Modifier.weight(1f))
+                else -> DashboardLayout(state, favorites, onOpenApps, compact, Modifier.weight(1f))
             }
         }
     }
@@ -302,6 +304,7 @@ private fun DashboardLayout(
     state: CarState,
     apps: List<AppEntry>,
     onOpenApps: () -> Unit,
+    compact: Boolean,
     modifier: Modifier
 ) {
     val settings = state.settings
@@ -310,7 +313,7 @@ private fun DashboardLayout(
         Column(Modifier.fillMaxSize()) {
         if (settings.showMedia || settings.showWeather) {
             Row(
-                Modifier.fillMaxWidth().height(if (short) 176.dp else 212.dp),
+                Modifier.fillMaxWidth().height(if (short) 144.dp else 212.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 when {
@@ -324,9 +327,15 @@ private fun DashboardLayout(
             }
             Spacer(Modifier.height(14.dp))
         }
-        AppsPanel(state, apps, columns = 4, modifier = Modifier.weight(1f))
+        AppsPanel(
+            state, apps,
+            columns = if (compact) 3 else 4,
+            verticalTiles = compact,
+            dense = short,
+            modifier = Modifier.weight(1f)
+        )
         if (settings.showActions) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(if (short) 8.dp else 12.dp))
             DockBar(state, onOpenApps)
         }
         }
@@ -338,12 +347,18 @@ private fun SplitLayout(
     state: CarState,
     apps: List<AppEntry>,
     onOpenApps: () -> Unit,
+    compact: Boolean,
     modifier: Modifier
 ) {
     val settings = state.settings
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(Modifier.weight(1.45f).fillMaxHeight()) {
-            AppsPanel(state, apps, columns = 3, modifier = Modifier.weight(1f))
+            AppsPanel(
+                state, apps,
+                columns = if (compact) 2 else 3,
+                verticalTiles = compact,
+                modifier = Modifier.weight(1f)
+            )
             if (settings.showActions) {
                 Spacer(Modifier.height(12.dp))
                 DockBar(state, onOpenApps)
@@ -367,6 +382,7 @@ private fun FocusLayout(
     apps: List<AppEntry>,
     clock: Calendar,
     onOpenApps: () -> Unit,
+    compact: Boolean,
     modifier: Modifier
 ) {
     val settings = state.settings
@@ -385,7 +401,12 @@ private fun FocusLayout(
             MediaPanel(state, Modifier.fillMaxWidth().height(196.dp))
         }
         Spacer(Modifier.height(14.dp))
-        AppsPanel(state, apps, columns = 4, modifier = Modifier.weight(1f))
+        AppsPanel(
+            state, apps,
+            columns = if (compact) 3 else 4,
+            verticalTiles = compact,
+            modifier = Modifier.weight(1f)
+        )
         if (settings.showActions) {
             Spacer(Modifier.height(12.dp))
             DockBar(state, onOpenApps)
@@ -399,21 +420,27 @@ private fun PortraitLayout(
     apps: List<AppEntry>,
     clock: Calendar,
     onOpenApps: () -> Unit,
+    compact: Boolean,
     modifier: Modifier
 ) {
     val settings = state.settings
     Column(modifier) {
         if (settings.showMedia) {
-            MediaPanel(state, Modifier.fillMaxWidth().height(190.dp))
-            Spacer(Modifier.height(12.dp))
+            MediaPanel(state, Modifier.fillMaxWidth().height(196.dp))
+            Spacer(Modifier.height(10.dp))
         }
         if (settings.showWeather) {
-            WeatherPanel(state, Modifier.fillMaxWidth().height(196.dp))
-            Spacer(Modifier.height(12.dp))
+            WeatherPanel(state, Modifier.fillMaxWidth().height(182.dp))
+            Spacer(Modifier.height(10.dp))
         }
-        AppsPanel(state, apps, columns = 3, modifier = Modifier.weight(1f))
+        AppsPanel(
+            state, apps,
+            columns = 3,
+            verticalTiles = true,
+            modifier = Modifier.weight(1f)
+        )
         if (settings.showActions) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             DockBar(state, onOpenApps)
         }
     }
@@ -462,36 +489,30 @@ private fun MediaPanel(state: CarState, modifier: Modifier = Modifier) {
     val hasAccess = remember { MediaRepository.hasAccess(context) }
 
     BoxWithConstraints(modifier) {
-        val vertical = maxWidth < 520.dp
-        val artSize = (maxHeight - 40.dp).coerceIn(72.dp, 168.dp)
-        GlassCard(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) {
-            if (vertical) {
-                Column(
-                    Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    MediaArt(media, 96.dp)
-                    Spacer(Modifier.height(10.dp))
-                    MediaText(media, hasAccess, alignCenter = true)
+        val narrow = maxWidth < 520.dp
+        val artSize = if (narrow) 76.dp else (maxHeight - 40.dp).coerceIn(72.dp, 168.dp)
+        val compactHeight = maxHeight < 190.dp
+        GlassCard(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp)) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                MediaArt(media, artSize)
+                Spacer(Modifier.width(if (narrow) 14.dp else 20.dp))
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    MediaText(
+                        media, hasAccess,
+                        alignCenter = false,
+                        compact = compactHeight
+                    )
                     Spacer(Modifier.weight(1f))
-                    ProgressBlock(media, state)
-                    MediaControls(media)
-                }
-            } else {
-                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    MediaArt(media, artSize)
-                    Spacer(Modifier.width(20.dp))
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
-                        MediaText(media, hasAccess, alignCenter = false)
-                        Spacer(Modifier.weight(1f))
-                        if ((media?.durationMs ?: 0L) > 0L) ProgressBlock(media, state)
-                        else if (media != null) Text(
+                    if ((media?.durationMs ?: 0L) > 0L) {
+                        ProgressBlock(media, state)
+                    } else if (media != null) {
+                        Text(
                             "Durée inconnue (flux en direct)",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
                         )
-                        MediaControls(media)
                     }
+                    MediaControls(media)
                 }
             }
         }
@@ -499,7 +520,12 @@ private fun MediaPanel(state: CarState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MediaText(media: MediaSnapshot?, hasAccess: Boolean, alignCenter: Boolean) {
+private fun MediaText(
+    media: MediaSnapshot?,
+    hasAccess: Boolean,
+    alignCenter: Boolean,
+    compact: Boolean
+) {
     val onSurface = MaterialTheme.colorScheme.onSurface
     val context = LocalContext.current
     Column(horizontalAlignment = if (alignCenter) Alignment.CenterHorizontally else Alignment.Start) {
@@ -519,16 +545,18 @@ private fun MediaText(media: MediaSnapshot?, hasAccess: Boolean, alignCenter: Bo
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Text(
-            media?.artist?.takeIf { it.isNotBlank() }
-                ?: if (hasAccess) "Lance une app de musique pour démarrer"
-                else "Autorise l'accès aux notifications dans les Réglages",
-            style = MaterialTheme.typography.bodySmall,
-            color = onSurface.copy(alpha = 0.55f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (media == null && !hasAccess) {
+        if (!compact) {
+            Text(
+                media?.artist?.takeIf { it.isNotBlank() }
+                    ?: if (hasAccess) "Lance une app de musique pour démarrer"
+                    else "Autorise l'accès aux notifications dans les Réglages",
+                style = MaterialTheme.typography.bodySmall,
+                color = onSurface.copy(alpha = 0.55f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (!compact && media == null && !hasAccess) {
             Spacer(Modifier.height(6.dp))
             Text(
                 "Ouvrir les réglages d'accès",
@@ -621,19 +649,28 @@ private fun MediaControls(media: MediaSnapshot?) {
 
 @Composable
 private fun MediaArt(media: MediaSnapshot?, size: Dp) {
+    val lightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val brush = if (lightSurface) {
+        Brush.linearGradient(
+            listOf(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                lerp(MaterialTheme.colorScheme.primary, Color.White, 0.12f),
+                MaterialTheme.colorScheme.primary,
+                lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary, 0.55f)
+            )
+        )
+    }
     Box(
         Modifier
             .size(size)
             .clip(MaterialTheme.shapes.large)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        lerp(MaterialTheme.colorScheme.primary, Color.White, 0.12f),
-                        MaterialTheme.colorScheme.primary,
-                        lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary, 0.55f)
-                    )
-                )
-            ),
+            .background(brush),
         contentAlignment = Alignment.Center
     ) {
         val art = media?.art
@@ -647,7 +684,8 @@ private fun MediaArt(media: MediaSnapshot?, size: Dp) {
         } else {
             Icon(
                 Icons.Rounded.MusicNote, null,
-                tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
+                tint = if (lightSurface) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+                else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
                 modifier = Modifier.size(size * 0.34f)
             )
         }
@@ -780,86 +818,124 @@ private fun AppsPanel(
     state: CarState,
     apps: List<AppEntry>,
     columns: Int,
+    verticalTiles: Boolean = false,
+    dense: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val onSurface = MaterialTheme.colorScheme.onSurface
     val iconSize = (52.dp * state.settings.theme.iconSize.coerceIn(0.7f, 1.4f))
-    GlassCard(modifier, contentPadding = PaddingValues(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "APPLICATIONS",
-                style = MaterialTheme.typography.labelSmall,
-                color = onSurface.copy(alpha = 0.6f),
-                letterSpacing = 2.sp
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                "${apps.size}",
-                style = MaterialTheme.typography.labelSmall,
-                color = onSurface.copy(alpha = 0.35f)
-            )
+    BoxWithConstraints(modifier) {
+        val rows = if (apps.isEmpty()) 0 else (apps.size + columns - 1) / columns
+        val tileHeight = when {
+            dense -> 44.dp
+            verticalTiles -> 86.dp
+            else -> 64.dp
         }
-        Spacer(Modifier.height(6.dp))
-        if (apps.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val fits = tileHeight * rows <= maxHeight - 66.dp
+        GlassCard(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Aucune application détectée",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = onSurface.copy(alpha = 0.45f)
+                    "APPLICATIONS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onSurface.copy(alpha = 0.6f),
+                    letterSpacing = 2.sp
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "${apps.size}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onSurface.copy(alpha = 0.35f)
                 )
             }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                userScrollEnabled = false,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.SpaceEvenly
-            ) {
-                items(apps) { app ->
-                    LauncherTile(app, state, iconSize)
-                }
-            }
             Spacer(Modifier.height(6.dp))
-            Text(
-                "Appui long sur une application pour l'épingler",
-                style = MaterialTheme.typography.labelSmall,
-                color = onSurface.copy(alpha = 0.3f)
-            )
+            if (apps.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "Aucune application détectée",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = onSurface.copy(alpha = 0.45f)
+                    )
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    userScrollEnabled = !fits,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = if (fits) {
+                        Arrangement.SpaceEvenly
+                    } else {
+                        Arrangement.spacedBy(6.dp)
+                    }
+                ) {
+                    items(apps) { app ->
+                        LauncherTile(app, state, iconSize, verticalTiles, dense)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                if (!dense) Text(
+                    "Appui long sur une application pour l'épingler",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onSurface.copy(alpha = 0.3f)
+                )
+            }
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LauncherTile(app: AppEntry, state: CarState, iconSize: Dp) {
+private fun LauncherTile(
+    app: AppEntry,
+    state: CarState,
+    iconSize: Dp,
+    vertical: Boolean,
+    dense: Boolean
+) {
     val favorite = app.pkg in state.settings.favorites
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .combinedClickable(
-                onClick = { state.launch(app.pkg) },
-                onLongClick = { state.toggleFavorite(app.pkg) }
+    val shape = iconShapeFor(state.settings.theme.iconShape, state.settings.theme.corner)
+    val size = if (dense) 36.dp else iconSize
+    val click = Modifier
+        .fillMaxWidth()
+        .clip(MaterialTheme.shapes.medium)
+        .combinedClickable(
+            onClick = { state.launch(app.pkg) },
+            onLongClick = { state.toggleFavorite(app.pkg) }
+        )
+    if (vertical) {
+        Column(
+            click.padding(vertical = if (dense) 2.dp else 6.dp, horizontal = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            AppIcon(app = app, size = size * 0.86f, shape = shape, favorite = favorite)
+            Spacer(Modifier.height(5.dp))
+            Text(
+                app.label,
+                style = if (dense) MaterialTheme.typography.labelSmall
+                else MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
-            .padding(vertical = 6.dp, horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        AppIcon(
-            app = app,
-            size = iconSize,
-            shape = iconShapeFor(state.settings.theme.iconShape, state.settings.theme.corner),
-            favorite = favorite
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            app.label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        }
+    } else {
+        Row(
+            click.padding(vertical = if (dense) 2.dp else 6.dp, horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            AppIcon(app = app, size = size, shape = shape, favorite = favorite)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                app.label,
+                style = if (dense) MaterialTheme.typography.labelSmall
+                else MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -869,19 +945,22 @@ private fun LauncherTile(app: AppEntry, state: CarState, iconSize: Dp) {
 
 @Composable
 private fun DockBar(state: CarState, onOpenApps: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-        GlassCard(contentPadding = PaddingValues(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DockItem(Icons.Rounded.Navigation, "Navigation", true) {
-                    if (!state.launchFirst(NAV_PACKAGES)) onOpenApps()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 620.dp
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            GlassCard(contentPadding = PaddingValues(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
+                    DockItem(Icons.Rounded.Navigation, "Navigation", true, compact) {
+                        if (!state.launchFirst(NAV_PACKAGES)) onOpenApps()
+                    }
+                    DockItem(Icons.Rounded.MusicNote, "Musique", false, compact) {
+                        if (!state.launchFirst(MUSIC_PACKAGES)) onOpenApps()
+                    }
+                    DockItem(Icons.Rounded.Phone, "Téléphone", false, compact) {
+                        if (!state.dial()) onOpenApps()
+                    }
+                    DockItem(Icons.Rounded.Apps, "Toutes les apps", false, compact, onOpenApps)
                 }
-                DockItem(Icons.Rounded.MusicNote, "Musique", false) {
-                    if (!state.launchFirst(MUSIC_PACKAGES)) onOpenApps()
-                }
-                DockItem(Icons.Rounded.Phone, "Téléphone", false) {
-                    if (!state.dial()) onOpenApps()
-                }
-                DockItem(Icons.Rounded.Apps, "Toutes les apps", false, onOpenApps)
             }
         }
     }
@@ -892,38 +971,49 @@ private fun DockItem(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     active: Boolean,
+    compact: Boolean,
     onClick: () -> Unit
 ) {
     val onSurface = MaterialTheme.colorScheme.onSurface
-    Row(
-        Modifier
-            .clip(MaterialTheme.shapes.medium)
-            .background(
-                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                else Color.Transparent
-            )
-            .border(
-                1.dp,
-                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                else Color.Transparent,
-                MaterialTheme.shapes.medium
-            )
-            .clickable(onClick = onClick)
-            .height(56.dp)
-            .padding(horizontal = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Icon(
-            icon, null,
-            tint = if (active) MaterialTheme.colorScheme.primary else onSurface.copy(alpha = 0.6f),
-            modifier = Modifier.size(20.dp)
+    val base = Modifier
+        .clip(MaterialTheme.shapes.medium)
+        .background(
+            if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+            else Color.Transparent
         )
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (active) onSurface else onSurface.copy(alpha = 0.7f),
-            maxLines = 1
+        .border(
+            1.dp,
+            if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+            else Color.Transparent,
+            MaterialTheme.shapes.medium
         )
+        .clickable(onClick = onClick)
+        .height(56.dp)
+    if (compact) {
+        Box(base.width(58.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                icon, contentDescription = label,
+                tint = if (active) MaterialTheme.colorScheme.primary else onSurface.copy(alpha = 0.6f),
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    } else {
+        Row(
+            base.padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                icon, null,
+                tint = if (active) MaterialTheme.colorScheme.primary else onSurface.copy(alpha = 0.6f),
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (active) onSurface else onSurface.copy(alpha = 0.7f),
+                maxLines = 1
+            )
+        }
     }
 }

@@ -77,7 +77,9 @@ lisible après ajout de champs, et un JSON plus récent ne casse pas une version
 - `layout = "split"` → deux colonnes.
 - `layout = "focus"` → grande horloge + widgets + grille.
 - `layout = "dock"` (défaut) → bandeau média/météo, grille, dock.
-- `maxHeight < 560.dp` → hauteurs réduites pour les petits écrans.
+- `maxWidth < 700.dp` → tuiles verticales et 3 colonnes ; `maxWidth < 620.dp` → dock compact.
+- `maxHeight < 560.dp` → hauteurs réduites, tuiles denses, lecteur sans sous-titre.
+- La grille d'apps mesure sa hauteur et ne devient défilante que si elle déborde.
 
 ## Décisions et compromis
 

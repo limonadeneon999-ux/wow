@@ -42,7 +42,7 @@ c'est un vrai launcher. Voir [`docs/DEVICE_COMPATIBILITY.md`](docs/DEVICE_COMPAT
 
 | Portrait | Ultra-large | Compact 960×540 |
 |---|---|---|
-| ![Portrait](docs/screenshots/home_portrait.jpg) | ![Ultra-large](docs/screenshots/home_ultrawide.jpg) | ![Compact](docs/screenshots/home_compact.jpg) |
+| ![Portrait](docs/screenshots/matrix_portrait_dock.jpg) | ![Ultra-large](docs/screenshots/matrix_ultrawide_dock.jpg) | ![Compact](docs/screenshots/matrix_compact_dock.jpg) |
 
 | Réglages | Applications | Mode jour |
 |---|---|---|

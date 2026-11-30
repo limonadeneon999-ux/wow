@@ -2,7 +2,10 @@ package com.carstudio.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.carstudio.app.CarState
@@ -34,10 +37,12 @@ fun CarStudioApp(state: CarState) {
         "night" -> "night"
         else -> if (hour in 7..19) "day" else "night"
     }
+    // "auto" respecte l'intention de la palette : Ivoire et Jour restent clairs,
+    // les palettes sombres restent sombres. Jour/Nuit forcent le mode.
     val nightMode = when (settings.theme.scheme) {
         "day" -> "day"
         "night" -> "night"
-        else -> baseMode
+        else -> if (settings.theme.preset in setOf("ivoire", "daylight")) "day" else "night"
     }
 
     BackHandler(enabled = screen != "home") {
@@ -47,6 +52,7 @@ fun CarStudioApp(state: CarState) {
     CarTheme(settings.theme, nightMode) {
         Box(Modifier.fillMaxSize()) {
             CarBackground(settings.theme, nightMode)
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             when (screen) {
                 "settings" -> SettingsScreen(
                     state,
@@ -65,6 +71,7 @@ fun CarStudioApp(state: CarState) {
                         screen = "apps"
                     }
                 )
+            }
             }
         }
     }
