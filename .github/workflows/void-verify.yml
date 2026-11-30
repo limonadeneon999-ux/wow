@@ -52,6 +52,9 @@ jobs:
       - name: Build extension bundles
         run: npm run build:extension
 
+      - name: Verify committed bundles match their sources
+        run: git diff --exit-code -- VOID/SafariExtension/Resources
+
       - name: Run all JavaScript and filter tests
         run: npm test
 
