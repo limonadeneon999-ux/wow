@@ -132,6 +132,7 @@ for a marginal gain. The decision, and what would change it, is written up in
 | [Performance.md](Documentation/Performance.md) | Measured numbers, their limits, and how to measure on a real Mac |
 | [Limitations.md](Documentation/Limitations.md) | What is impossible, what is unverified, and where the UI numbers come from |
 | [Troubleshooting.md](Documentation/Troubleshooting.md) | Symptoms and fixes |
+| [Engineering_2_0.md](Documentation/Engineering_2_0.md) | What the 2.0 pass found, fixed, measured, and could not verify |
 | [CHANGELOG.md](Documentation/CHANGELOG.md) | What this build contains |
 | [Licenses.md](Documentation/Licenses.md) | Licences of code, lists and build dependencies |
 

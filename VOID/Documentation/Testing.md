@@ -3,7 +3,7 @@
 Four layers, each proving something different. None of them proves that VOID
 works in Safari on your Mac; that is stated where it applies.
 
-## 1. Filter compiler — 14 tests
+## 1. Filter compiler — 15 tests
 
 ```bash
 npm run test:filterc
@@ -14,7 +14,7 @@ to content-blocker and DNR JSON, budget enforcement, duplicate removal, conflict
 detection, and the diagnostic counters for dropped rules. Runs on Linux and
 macOS.
 
-## 2. Extension engines — 42 tests
+## 2. Extension engines — 53 tests
 
 ```bash
 npm run test:engine
@@ -27,18 +27,22 @@ Real code paths in jsdom against HTML fixtures in `VOID/Tests/JS/fixtures/`:
 | `classic.html` | banner, leaderboard, sidebar slot, sponsored block |
 | `containers.html` | wrapper cleanup, nested slots, legitimate content inside a wrapper |
 | `spa.html` | single-page app that injects slots after load |
-| `video.html` | simulated video ad overlay |
-| `iframe.html` | same-origin and cross-origin frames |
+| `video.html` | simulated video ad overlay, player and recommendations must survive |
+| `dynamic.html` | ad injected a second after load |
+| `lookalike.html` | editorial article that talks about advertising |
+| `lookalike-hard.html` | 19 legitimate elements with ad-adjacent names, asserted visible at all three aggressiveness levels |
 
 The suite asserts what is hidden, what stays visible, what the engine reports,
 and the false-positive cases (a "looks like an ad" block that is real content).
+It also asserts that stopping the engine restores the page, and that content
+inserted after the first pass is still filtered.
 It also covers the scheduler (rate limiting, batching), the classifier scoring,
 the container-cleanup guard, the deep-page walk, and the background service
 worker's message router with a stubbed `browser` object (pause, stats, settings,
 clear, unknown messages, and adopting the app's active rule pack — including the
 fallback when the app does not answer).
 
-## 3. Native core — 38 tests
+## 3. Native core — 44 tests
 
 ```bash
 swift test --package-path .   # SwiftPM, wherever a Swift toolchain exists
@@ -49,7 +53,17 @@ Covers settings persistence and validation, statistics aggregation and pruning,
 rule-pack install/validate/rollback, manifest hashing, the Swift custom-rule
 compiler (which must agree with the JS one), and diagnostics.
 
-## 4. Build verification — macOS CI only
+## 4. Cost gate — every push
+
+```bash
+npm run bench -- --elements 3000 --runs 5 --max-scan-ms 400 --max-nested-ms 3000
+```
+
+Fails when the scan cost regresses by an order of magnitude, or when the deep
+page stops hiding its ad. Numbers are jsdom, not Safari; see
+[Performance.md](Performance.md) for what they do and do not prove.
+
+## 5. Build verification — macOS CI only
 
 `macos-build.yml` runs on `macos-15-arm64` and:
 
