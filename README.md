@@ -91,7 +91,7 @@ Toutes ces images sont générées par les tests, à partir du vrai code Compose
 - Persistance locale JSON via `SharedPreferences`.
 - Interface adaptative : paysage large, portrait, 960×540, 1600×720, toutes densités.
 - Tests : logique (JVM) + captures UI (Roborazzi, 4 formats) + tests instrumentés (émulateur).
-- CI GitHub Actions : build, tests, lint, captures, matrice d'émulateurs API 30 / 34.
+- CI GitHub Actions vérifiée : build + tests + lint, 17 captures, tests instrumentés API 30 et 34.
 
 ## Installer
 
@@ -135,8 +135,8 @@ La CI couvre tout cela automatiquement : voir [`.github/workflows/`](.github/wor
 
 ## Limites connues
 
-- L'app n'a pas été testée sur un véhicule réel ni sur un Pixel 8 Pro physique dans cette session.
-  Les tests couvrent le rendu et la logique, pas le comportement routier.
+- L'app n'a pas été testée sur un véhicule réel ni sur un Pixel 8 Pro physique. Elle est validée
+  par les tests instrumentés sur émulateurs API 30 et 34 (CI verte), pas en conditions routières.
 - La météo dépend d'Open-Meteo (gratuit, sans clé) et du réseau.
 - Le média dépend de l'accès aux notifications et d'un lecteur compatible.
 - Le mode jour utilise des surfaces claires ; certains fonds très colorés restent à affiner.

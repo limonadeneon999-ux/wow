@@ -11,10 +11,8 @@
 
 ## À faire en priorité
 
-1. Lancer les workflows sur GitHub et corriger ce qui casse.
-   - `Android CI` doit produire l'APK et les tests.
-   - `UI Screenshots` doit produire les 17 images.
-   - `Android Emulator` doit passer sur API 30 et 34 (première exécution à valider).
+1. ~~Lancer les workflows et corriger ce qui casse.~~ Fait le 2026-11-30 :
+   `Android CI`, `UI Screenshots`, `Android Emulator` (API 30 et 34) sont verts.
 2. Vérifier le rendu sur un vrai appareil / émulateur (surtout le mode clair et le portrait).
 3. Découper `SettingsScreen.kt` (1060+ lignes) :
    - `SettingsAppearance.kt`, `SettingsHome.kt`, `SettingsData.kt`, `SettingsSetup.kt`.

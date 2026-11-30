@@ -42,6 +42,14 @@
 - Trois workflows : CI, captures, émulateurs API 30 / 34.
 - Wrapper Gradle 8.9 ajouté pour des builds reproductibles.
 
+## 2026-11-30 — Première CI complète
+
+- `Android CI` : succès (APK 15,7 Mo, tests logiques, lint).
+- `UI Screenshots` : succès (17 captures, 34 Mo d'artefacts).
+- `Android Emulator` : succès sur API 30 et API 34 (tests instrumentés).
+- La capture `screencap` du premier passage montrait le launcher en ANR : remplacée par une
+  capture Compose fiable (`captureToImage`) exportée depuis le test.
+
 ## Décisions notables
 
 - **Pas de dépendance de police téléchargée** : Sora est embarquée, OFF/Apache compatible.

@@ -75,10 +75,12 @@ jobs:
           script: |
             adb shell settings put system accelerometer_rotation 0
             adb shell settings put system user_rotation 1
+            adb shell wm dismiss-keyguard || true
             ./gradlew connectedDebugAndroidTest --no-daemon --max-workers=2
-            adb shell am start -n com.carstudio.app/.MainActivity
-            sleep 4
             mkdir -p artifacts
+            adb pull /sdcard/Android/data/com.carstudio.app/files/home.png               artifacts/emulator_home_api_${{ matrix.api }}.png || true
+            adb shell am start -W -n com.carstudio.app/.MainActivity
+            sleep 8
             adb exec-out screencap -p > artifacts/emulator_api_${{ matrix.api }}.png
 
       - name: Rapports
