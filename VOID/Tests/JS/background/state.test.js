@@ -11,11 +11,8 @@ import {
   mergeState,
   totalBlocked,
 } from '../../../SafariExtension/Sources/background/state.js';
-import {
-  compileCustomRules,
-  sessionRulesFor,
-  STATIC_RULESET_ID,
-} from '../../../SafariExtension/Sources/background/rules.js';
+import { compileCustomRules } from '../../../SafariExtension/Sources/core/custom-rules.js';
+import { sessionRulesFor, STATIC_RULESET_ID } from '../../../SafariExtension/Sources/background/rules.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -55,12 +52,18 @@ test('stored state merges without losing defaults', () => {
   assert.deepEqual(merged.exceptions, []);
 });
 
-test('custom rules compile to block and allow rules', () => {
-  const rules = compileCustomRules('||ads.example.com^\n@@||cdn.example.com^\nexample.com##.ad\nexample.com\nbogus line\n');
-  assert.equal(rules.length, 3);
-  assert.deepEqual(rules[0], { priority: 400, action: { type: 'block' }, condition: { urlFilter: '||ads.example.com^' } });
-  assert.equal(rules[1].action.type, 'allow');
-  assert.equal(rules[2].condition.urlFilter, '||example.com^');
+test('custom rules compile to block, allow and cosmetic rules', () => {
+  const { dnr, cosmetic, issues } = compileCustomRules(
+    '||ads.example.com^\n@@||cdn.example.com^\nexample.com##.ad\nexample.com\nbogus line\n'
+  );
+  assert.equal(dnr.length, 3);
+  assert.deepEqual(dnr[0], { priority: 400, action: { type: 'block' }, condition: { urlFilter: '||ads.example.com^' } });
+  assert.equal(dnr[1].action.type, 'allow');
+  assert.equal(dnr[2].condition.urlFilter, '||example.com^');
+
+  assert.deepEqual(cosmetic, [{ selector: '.ad', domains: ['example.com'], exclude: [], exception: false }]);
+  assert.equal(issues.length, 1, 'the bogus line is reported, not silently dropped');
+  assert.equal(issues[0].line, 5);
 });
 
 test('session rules carry pauses and custom rules with unique ids', () => {

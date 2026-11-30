@@ -8,6 +8,7 @@
  */
 
 import { MESSAGE } from './core/constants.js';
+import { selectorsForCustomRules } from './core/custom-rules.js';
 import { VoidEngine } from './engine/controller.js';
 
 const BATCH_INTERVAL_MS = 1500;
@@ -65,7 +66,7 @@ function startEngine() {
     hostname: hostname(),
     settings,
     cosmeticRules,
-    customSelectors: parseCustomSelectors(settings?.customRules || ''),
+    customSelectors: selectorsForCustomRules(settings?.customRules || '', hostname()),
     onEvents: enqueue,
   });
   engine.start();
@@ -75,25 +76,6 @@ function stopEngine() {
   if (!engine) return;
   engine.stop();
   engine = null;
-}
-
-function parseCustomSelectors(text) {
-  const selectors = [];
-  for (const rawLine of text.split('\n')) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('!') || line.startsWith('||') || line.startsWith('@@') || line.startsWith('/')) continue;
-    const index = line.indexOf('##');
-    if (index === -1) continue;
-    const domainPart = line.slice(0, index).trim();
-    const selector = line.slice(index + 2).trim();
-    if (!selector) continue;
-    if (domainPart) {
-      const domains = domainPart.split(',').map((entry) => entry.trim().replace(/^~/, '')).filter(Boolean);
-      if (!domains.some((domain) => hostname() === domain || hostname().endsWith(`.${domain}`))) continue;
-    }
-    selectors.push(selector);
-  }
-  return selectors;
 }
 
 async function initialise() {
@@ -117,7 +99,10 @@ browser.runtime.onMessage.addListener((message) => {
     if (paused || settings?.protectionEnabled === false) {
       stopEngine();
     } else {
-      if (engine) engine.updateSettings(settings);
+      if (engine) {
+        engine.updateSettings(settings);
+        engine.setCustomSelectors(selectorsForCustomRules(settings?.customRules || '', hostname()));
+      }
       else startEngine();
     }
   }

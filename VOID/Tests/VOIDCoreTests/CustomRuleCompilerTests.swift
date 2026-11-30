@@ -70,5 +70,40 @@ final class CustomRuleCompilerTests: XCTestCase {
         let result = CustomRuleCompiler.compile("||ads.example^$redirect=noop.js")
         XCTAssertTrue(result.dnrRules.isEmpty)
         XCTAssertEqual(result.issues.count, 1)
+        XCTAssertTrue(result.issues[0].detail.contains("options"))
+    }
+
+    func testCosmeticRuleKeepsDomainAndExclusions() {
+        let result = CustomRuleCompiler.compile("news.example,~live.news.example##.promo")
+        XCTAssertEqual(result.cosmeticRules.count, 1)
+        let rule = result.cosmeticRules[0]
+        XCTAssertEqual(rule.selector, ".promo")
+        XCTAssertEqual(rule.domains, ["news.example"])
+        XCTAssertEqual(rule.excludedDomains, ["live.news.example"])
+        XCTAssertFalse(rule.exception)
+        XCTAssertTrue(rule.applies(to: "news.example"))
+        XCTAssertTrue(rule.applies(to: "world.news.example"))
+        XCTAssertFalse(rule.applies(to: "live.news.example"))
+        XCTAssertFalse(rule.applies(to: "other.example"))
+    }
+
+    func testExclusionOnlyRuleAppliesEverywhereElse() {
+        let result = CustomRuleCompiler.compile("~quiet.example##.noise")
+        let rule = result.cosmeticRules[0]
+        XCTAssertTrue(rule.domains.isEmpty)
+        XCTAssertTrue(rule.applies(to: "news.example"))
+        XCTAssertFalse(rule.applies(to: "quiet.example"))
+    }
+
+    func testRegularExpressionsAreRejectedWithAReason() {
+        let result = CustomRuleCompiler.compile("/ad[0-9]+/")
+        XCTAssertTrue(result.dnrRules.isEmpty)
+        XCTAssertEqual(result.issues.count, 1)
+        XCTAssertTrue(result.issues[0].detail.contains("regular expressions"))
+    }
+
+    func testPathSubstringRuleStillWorks() {
+        let result = CustomRuleCompiler.compile("/ads/banner.js")
+        XCTAssertEqual(result.dnrRules[0].condition.urlFilter, "/ads/banner.js")
     }
 }

@@ -113,6 +113,43 @@ test('video page: overlay ad removed, player and recommendations kept', async ()
   dom.window.close();
 });
 
+test('selectors still apply to content inserted after the first pass', async () => {
+  const dom = new JSDOM('<!DOCTYPE html><body><div class="global-ad" id="first"></div></body>', {
+    url: 'https://news.example/article',
+    pretendToBeVisual: true,
+  });
+  dom.window.Element.prototype.getBoundingClientRect = () => ({ width: 300, height: 250, top: 0, left: 0, right: 300, bottom: 250, x: 0, y: 0, toJSON() {} });
+  const { engine } = startEngine(dom);
+  const document = dom.window.document;
+
+  assert.equal(document.getElementById('first').getAttribute('data-void-hidden'), '1', 'initial pass works');
+
+  // A lazy slot, an infinite-scroll batch and an SPA route all look like this.
+  const later = document.createElement('div');
+  later.className = 'global-ad';
+  later.id = 'late-ad';
+  document.body.appendChild(later);
+
+  assert.ok(await waitFor(() => later.getAttribute('data-void-hidden') === '1'), 'late ad is hidden by the selector engine');
+  assert.equal(engine.stats().cosmetic, 2, 'both hides are counted');
+
+  engine.stop();
+  dom.window.close();
+});
+
+test('hard lookalike page: zero false positives at every aggressiveness', async () => {
+  for (const aggressiveness of ['conservative', 'balanced', 'strict']) {
+    const dom = await open('lookalike-hard.html');
+    const { engine } = startEngine(dom, { aggressiveness });
+    assert.ok(await drainWalk(engine));
+    const hidden = [...dom.window.document.querySelectorAll('[data-void-hidden="1"]')]
+      .map((element) => `${element.tagName.toLowerCase()}.${element.className}`);
+    assert.deepEqual(hidden, [], `${aggressiveness}: unexpected hiding`);
+    engine.stop();
+    dom.window.close();
+  }
+});
+
 test('lookalike page: no false positives on editorial content', async () => {
   const dom = await open('lookalike.html');
   const { engine } = startEngine(dom);

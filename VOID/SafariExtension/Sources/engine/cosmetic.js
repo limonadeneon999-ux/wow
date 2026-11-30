@@ -74,40 +74,136 @@ export function matchDomain(hostname, pattern) {
 }
 
 /**
- * Apply a selector list to a root node. Returns the number of hidden elements
- * and the selectors that matched, which the caller reports as statistics.
+ * Index selectors by a token that must appear in an element for the selector to
+ * have any chance of matching.
+ *
+ * Applying 150+ selectors to every mutation batch with querySelectorAll is too
+ * expensive, so VOID first collects the identity of a subtree once (id, class,
+ * attribute names) and only runs the selectors whose token is present. A
+ * selector without a usable token is "generic" and always runs.
+ *
+ * @param {string[]} selectors
+ */
+export function buildSelectorIndex(selectors) {
+  const byHint = new Map();
+  const generic = [];
+  for (const selector of selectors) {
+    const hint = hintOf(selector);
+    if (!hint) {
+      generic.push(selector);
+      continue;
+    }
+    const list = byHint.get(hint);
+    if (list) list.push(selector);
+    else byHint.set(hint, [selector]);
+  }
+  return { byHint, generic };
+}
+
+/**
+ * First class, id or attribute name in a selector, lowercased.
+ *
+ * @param {string} selector
+ */
+export function hintOf(selector) {
+  const match = /[.#]([A-Za-z0-9_-]+)|\[\s*([A-Za-z0-9_-]+)/.exec(String(selector));
+  if (!match) return null;
+  return (match[1] || match[2] || '').toLowerCase() || null;
+}
+
+/**
+ * Concatenate the identity of a subtree: ids, class names and attribute names.
+ * Bounded so a pathological subtree cannot stall the caller.
+ *
+ * @param {Element} root
+ * @param {number} [limit]
+ */
+export function collectIdentity(root, limit = 4000) {
+  let text = '';
+  let visited = 0;
+  const pending = [];
+  if (root && root.nodeType === 1) {
+    pending.push(root);
+  } else if (root?.children) {
+    // Document and DocumentFragment are not elements but their children are.
+    for (const child of root.children) pending.push(child);
+  }
+  while (pending.length && visited < limit) {
+    const element = pending.pop();
+    if (!element || element.nodeType !== 1) continue;
+    visited += 1;
+    text += ` ${element.id || ''} ${typeof element.className === 'string' ? element.className : ''}`;
+    if (typeof element.getAttributeNames === 'function') {
+      for (const name of element.getAttributeNames()) text += ` ${name}`;
+    }
+    const children = element.children;
+    if (children) {
+      for (let i = children.length - 1; i >= 0; i -= 1) pending.push(children[i]);
+    }
+  }
+  return text.toLowerCase();
+}
+
+/**
+ * Selectors worth running against a subtree, given its identity.
+ *
+ * @param {string} identity
+ * @param {{byHint: Map<string, string[]>, generic: string[]}} index
+ * @returns {string[]}
+ */
+export function selectorsMatching(identity, index) {
+  const result = index.generic.slice();
+  for (const [hint, selectors] of index.byHint) {
+    if (identity.includes(hint)) result.push(...selectors);
+  }
+  return result;
+}
+
+/**
+ * Apply a selector list to a root node. Returns the number of hidden elements,
+ * the selectors that matched and the elements that were hidden, so the caller
+ * can run cleanup without querying the document a second time.
  *
  * @param {ParentNode} root
  * @param {string[]} selectors
- * @param {Set<string>} [seen] selectors already applied in this document
- * @returns {{hidden: number, matchedSelectors: string[]}}
+ * @returns {{hidden: number, matchedSelectors: string[], hiddenElements: Element[]}}
  */
-export function applySelectors(root, selectors, seen = new Set()) {
+export function applySelectors(root, selectors) {
   let hidden = 0;
   const matchedSelectors = [];
+  const hiddenElements = [];
 
   for (const selector of selectors) {
-    if (seen.has(selector)) continue;
     let elements;
     try {
       elements = root.querySelectorAll(selector);
     } catch {
-      seen.add(selector);
       continue;
     }
-    seen.add(selector);
 
     let matched = false;
+    // querySelectorAll never matches the root itself, but a node inserted by a
+    // mutation record is often the element the selector targets.
+    if (root.nodeType === 1 && typeof root.matches === 'function' && root.matches(selector)) {
+      if (!shouldSkip(root) && root.getAttribute('data-void-hidden') !== '1') {
+        hideElement(root);
+        hiddenElements.push(root);
+        hidden += 1;
+        matched = true;
+      }
+    }
     for (const element of elements) {
       if (shouldSkip(element)) continue;
+      if (element.getAttribute('data-void-hidden') === '1') continue;
       hideElement(element);
+      hiddenElements.push(element);
       matched = true;
       hidden += 1;
     }
     if (matched) matchedSelectors.push(selector);
   }
 
-  return { hidden, matchedSelectors };
+  return { hidden, matchedSelectors, hiddenElements };
 }
 
 /**
@@ -123,7 +219,8 @@ export function shouldSkip(element) {
     if (!src) return true;
   }
   if (element.getAttribute('role') === 'main' || element.getAttribute('role') === 'navigation') return true;
-  // An element holding the page's only video player is not an ad slot.
+  // An element holding a video or audio player is not an ad slot: hiding it
+  // would remove playback, and the network engine already blocks its ads.
   if (element.querySelector('video, audio')) return true;
   return false;
 }

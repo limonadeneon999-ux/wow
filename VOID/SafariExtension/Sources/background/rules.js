@@ -6,6 +6,8 @@
  * an exception can never silently outlive the session that created it.
  */
 
+import { compileCustomRules } from '../core/custom-rules.js';
+
 export const STATIC_RULESET_ID = 'void-core';
 const SESSION_BASE_ID = 1_000_000;
 const PACK_BASE_ID = 2_000_000;
@@ -41,52 +43,10 @@ export function sessionRulesFor(state, packRules = []) {
     });
   }
 
-  for (const rule of compileCustomRules(state.settings?.customRules || '')) {
+  for (const rule of compileCustomRules(state.settings?.customRules || '').dnr) {
     rules.push({ ...rule, id: id++ });
   }
 
-  return rules;
-}
-
-/**
- * Compile the documented VOID custom-rule subset. Mirrors the Swift
- * implementation in VOIDCore so the app and the extension agree.
- *
- * @param {string} text
- */
-export function compileCustomRules(text) {
-  const rules = [];
-  for (const rawLine of String(text).split('\n')) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('!') || line.includes('##')) continue;
-
-    let body = line;
-    let exception = false;
-    if (body.startsWith('@@')) {
-      exception = true;
-      body = body.slice(2);
-    }
-    if (!body || body.includes('$')) continue;
-
-    let filter = null;
-    if (body.startsWith('||')) {
-      const host = body.slice(2).replace(/\^$/, '');
-      if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host)) filter = `||${host}^`;
-    } else if (body.startsWith('|') && body.includes('://')) {
-      filter = body;
-    } else if (body.startsWith('/') && body.length > 2) {
-      filter = body;
-    } else if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(body)) {
-      filter = `||${body}^`;
-    }
-    if (!filter) continue;
-
-    rules.push({
-      priority: exception ? 500 : 400,
-      action: { type: exception ? 'allow' : 'block' },
-      condition: { urlFilter: filter },
-    });
-  }
   return rules;
 }
 

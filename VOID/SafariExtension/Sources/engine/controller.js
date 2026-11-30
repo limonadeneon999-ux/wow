@@ -10,7 +10,16 @@
 
 import { HEURISTIC_THRESHOLDS } from '../core/constants.js';
 import { classify } from './classifier.js';
-import { applySelectors, ensureStylesheet, hideElement, selectorsForHost, shouldSkip } from './cosmetic.js';
+import {
+  applySelectors,
+  buildSelectorIndex,
+  collectIdentity,
+  ensureStylesheet,
+  hideElement,
+  selectorsForHost,
+  selectorsMatching,
+  shouldSkip,
+} from './cosmetic.js';
 import { cleanupAround } from './cleanup.js';
 import { ScanScheduler } from './scheduler.js';
 
@@ -48,7 +57,7 @@ export class VoidEngine {
 
     this.threshold = HEURISTIC_THRESHOLDS[this.settings.aggressiveness] ?? HEURISTIC_THRESHOLDS.balanced;
     this.selectors = [];
-    this.seenSelectors = new Set();
+    this.selectorIndex = null;
     this.pendingEvents = [];
     this.timers = [];
     this.scrollSweeps = 0;
@@ -61,6 +70,7 @@ export class VoidEngine {
     this.judged = new WeakMap();
     this.walkChunks = 0;
     this.walker = null;
+    this.pendingWalkHandle = null;
   }
 
   start() {
@@ -72,8 +82,9 @@ export class VoidEngine {
     if (this.settings.cosmeticFilteringEnabled !== false) {
       ensureStylesheet(this.document);
       const { selectors } = selectorsForHost(this.cosmeticRules, this.hostname);
-      this.selectors = [...selectors, ...this.customSelectors];
-      this.applyKnownSelectors(this.document);
+      this.selectors = [...new Set([...selectors, ...this.customSelectors])];
+      this.selectorIndex = buildSelectorIndex(this.selectors);
+      this.applyKnownSelectors(this.document, 20000);
     }
 
     this.scheduler = new ScanScheduler({
@@ -98,6 +109,12 @@ export class VoidEngine {
   stop() {
     this.running = false;
     this.walker = null;
+    if (this.pendingWalkHandle !== null) {
+      const view = this.document.defaultView;
+      if (typeof view?.cancelIdleCallback === 'function') view.cancelIdleCallback(this.pendingWalkHandle);
+      clearTimeout(this.pendingWalkHandle);
+      this.pendingWalkHandle = null;
+    }
     this.scheduler?.stop();
     this.scheduler = null;
     for (const timer of this.timers) clearTimeout(timer);
@@ -105,28 +122,34 @@ export class VoidEngine {
     this.document.removeEventListener?.('scroll', this.scrollHandler);
   }
 
-  applyKnownSelectors(root) {
+  /**
+   * Hide everything the compiled selector list matches inside `root`.
+   *
+   * Runs for the document once, then for every subtree the mutation observer
+   * reports. The selector index keeps that affordable: only selectors whose
+   * token actually appears in the subtree are executed.
+   *
+   * @param {ParentNode} root
+   * @param {number} [identityLimit]
+   */
+  applyKnownSelectors(root, identityLimit = 800) {
     if (!this.selectors.length) return;
-    const { hidden, matchedSelectors } = applySelectors(root, this.selectors, this.seenSelectors);
-    if (hidden > 0) {
-      this.counters.cosmetic += hidden;
-      for (const selector of matchedSelectors) {
-        this.queueEvent('cosmetic', 1, `selector:${selector}`);
-      }
-      if (this.settings.cleanupContainersEnabled !== false) {
-        for (const selector of matchedSelectors) {
-          let matches = [];
-          try {
-            matches = root.querySelectorAll(selector);
-          } catch {
-            continue;
-          }
-          for (const element of matches) {
-            if (element.getAttribute('data-void-hidden') === '1') {
-              this.counters.collapsed += cleanupAround(element);
-            }
-          }
-        }
+    if (!this.selectorIndex) this.selectorIndex = buildSelectorIndex(this.selectors);
+
+    const identity = collectIdentity(root, identityLimit);
+    const candidates = selectorsMatching(identity, this.selectorIndex);
+    if (!candidates.length) return;
+
+    const { hidden, matchedSelectors, hiddenElements } = applySelectors(root, candidates);
+    if (!hidden) return;
+
+    this.counters.cosmetic += hidden;
+    for (const selector of matchedSelectors) {
+      this.queueEvent('cosmetic', 1, `selector:${selector}`);
+    }
+    if (this.settings.cleanupContainersEnabled !== false) {
+      for (const element of hiddenElements) {
+        this.counters.collapsed += cleanupAround(element);
       }
     }
   }
@@ -207,15 +230,16 @@ export class VoidEngine {
   }
 
   scheduleWalkChunk() {
+    if (this.pendingWalkHandle) return;
     this.walkChunks += 1;
     const view = this.document.defaultView;
     const run = () => {
+      this.pendingWalkHandle = null;
       if (this.running) this.walkPage();
     };
-    const handle = typeof view?.requestIdleCallback === 'function'
+    this.pendingWalkHandle = typeof view?.requestIdleCallback === 'function'
       ? view.requestIdleCallback(run, { timeout: 1000 })
       : setTimeout(run, 120);
-    this.timers.push(handle);
   }
 
   /** High-resolution clock when the page provides one, millisecond otherwise. */
@@ -325,6 +349,27 @@ export class VoidEngine {
     }
   }
 
+  /**
+   * Replace the user's custom selectors and re-apply them to the document.
+   * Called when the user edits custom rules while a page is open.
+   *
+   * @param {string[]} selectors
+   */
+  setCustomSelectors(selectors) {
+    const next = [...new Set(selectors)];
+    const unchanged = next.length === this.customSelectors.length
+      && next.every((selector, index) => selector === this.customSelectors[index]);
+    if (unchanged) return;
+    this.customSelectors = next;
+    if (!this.running || this.settings.cosmeticFilteringEnabled === false) return;
+
+    const { selectors: compiled } = selectorsForHost(this.cosmeticRules, this.hostname);
+    this.selectors = [...new Set([...compiled, ...next])];
+    this.selectorIndex = buildSelectorIndex(this.selectors);
+    this.applyKnownSelectors(this.document, 20000);
+    this.flushEvents();
+  }
+
   updateSettings(settings) {
     const wasHeuristic = this.settings.heuristicDetectionEnabled !== false;
     this.settings = settings;
@@ -361,9 +406,40 @@ export function isVisibleCandidate(element) {
   const rect = typeof element.getBoundingClientRect === 'function' ? element.getBoundingClientRect() : null;
   if (rect && rect.width === 0 && rect.height === 0) {
     // jsdom and hidden containers both report 0x0. Keep elements that carry an
-    // explicit ad identity so tests and pre-layout pages still work.
-    const identity = `${element.id || ''} ${typeof element.className === 'string' ? element.className : ''}`;
-    if (!/ad|sponsor|promo|banner/i.test(identity)) return false;
+    // explicit ad identity so tests and pre-layout pages still work. Whole
+    // tokens only: "header", "shadow" and "loading" are not ad identities.
+    if (!hasAdIdentity(element)) return false;
   }
   return true;
+}
+
+const AD_IDENTITY_TOKENS = new Set([
+  'ad', 'ads', 'adv', 'advert', 'adverts', 'advertisement', 'advertising',
+  'adslot', 'adunit', 'adsbygoogle', 'sponsor', 'sponsored', 'promo',
+  'promotion', 'promoted', 'banner', 'dfp', 'gpt', 'taboola', 'outbrain',
+]);
+
+/**
+ * True when the element's id, class list or ad-specific data attributes name
+ * an advertising construct. Used only as a pre-filter for 0x0 elements.
+ *
+ * @param {Element} element
+ */
+export function hasAdIdentity(element) {
+  const parts = `${element.id || ''} ${typeof element.className === 'string' ? element.className : ''}`
+    .toLowerCase()
+    .split(/[\s_:]+/)
+    .filter(Boolean);
+  for (const part of parts) {
+    if (AD_IDENTITY_TOKENS.has(part)) return true;
+    for (const segment of part.split('-')) {
+      if (segment && AD_IDENTITY_TOKENS.has(segment)) return true;
+    }
+  }
+  if (typeof element.hasAttribute === 'function') {
+    if (element.hasAttribute('data-ad') || element.hasAttribute('data-ad-slot') || element.hasAttribute('data-ad-unit')) {
+      return true;
+    }
+  }
+  return false;
 }
