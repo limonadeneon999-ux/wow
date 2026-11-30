@@ -9,3 +9,9 @@ captures/
 .cxx/
 *.apk
 *.aab
+
+# Gradle/Kotlin
+.kotlin/
+
+# Archives de travail
+CarStudio_Premium_Design.zip

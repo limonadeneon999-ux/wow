@@ -3,75 +3,83 @@
 ## Identité
 
 - **Projet** : Car Studio, une interface de voiture Android (Kotlin + Jetpack Compose).
-- **Dépôt** : `limonadeneon999-ux/wow`, **branche dédiée `car-studio`**.
-  Le dépôt n'a pas pu être créé par l'agent (token sans droit `createRepository`),
-  donc la branche sert de dépôt autonome (arbre orphelin, sans les fichiers de `main`).
-- **Utilisateur** : francophone. L'interface et la documentation sont en français.
-- **But** : interface d'accueil pour l'écran de voiture, très personnalisable, qui remplace
-  *l'expérience* Android Auto (et non l'app Google). Voir `docs/ANALYSE.md`.
+- **Dépôt** : `limonadeneon999-ux/wow`, branche de travail **`car-studio-next`**.
+  La branche `car-studio` est l'arbre orphelin autonome d'origine ; `car-studio-next` reprend
+  le travail en cours. Toujours pousser sur GitHub (règle permanente de l'utilisateur).
+- **Utilisateur** : francophone. Interface, documentation et messages en français.
+- **But** : un vrai launcher d'écran de voiture, très personnalisable, qui remplace
+  *l'expérience* Android Auto (et non l'app Google).
 
 ## Contrainte structurante (ne pas oublier)
 
-Android Auto côté autoradio n'accepte que des composants signés par Google. On ne peut donc
-pas remplacer l'app Google sur un autoradio d'origine. Les voies réelles sont :
+Android Auto côté autoradio n'accepte que des composants signés par Google. On ne peut pas
+remplacer l'app Google sur un autoradio d'origine. Les voies réelles sont :
 1. miroir d'écran sur téléphone rooté (Screen2Auto, ScreenOnAuto, KM Auto…) ;
 2. autoradio Android aftermarket / Android Automotive (AAOS) : installation native ;
 3. récepteur ouvert type Crankshaft / OpenAuto (Raspberry Pi).
 
-Toute proposition doit rester honnête sur cette limite. Ne jamais promettre un remplacement
-de l'app Google sur un autoradio de série.
+Ne jamais promettre un remplacement de l'app Google sur un autoradio de série.
 
-## Compiler
+## Compiler et tester
 
-Environnement de développement de la session (Debian 13, x86_64) :
+Le wrapper Gradle 8.9 est fourni (`./gradlew`).
 
 ```bash
 export ANDROID_HOME=/workspace/android-sdk
 export ANDROID_SDK_ROOT=/workspace/android-sdk
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
-/workspace/tools/gradle-8.9/bin/gradle assembleDebug --no-daemon --console=plain
-# APK : app/build/outputs/apk/debug/app-debug.apk
+
+./gradlew assembleDebug             # APK debug
+./gradlew testDebugUnitTest         # logique + captures Roborazzi
+./gradlew recordRoborazziDebug      # app/build/screenshots/
+./gradlew lintDebug
+./gradlew connectedDebugAndroidTest # émulateur / appareil
 ```
 
-Le dépôt ne contient pas de wrapper Gradle : la CI utilise
-`gradle/actions/setup-gradle@v4` avec `gradle-version: '8.9'`.
-Versions : AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.10.01, compileSdk 35, minSdk 26.
+Le JDK peut manquer après un redémarrage du bac à sable :
+`sudo apt-get install -y openjdk-21-jdk-headless`.
+
+Versions : AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.10.01, compileSdk 35, minSdk 26,
+versionName 0.4.0.
 
 ## Architecture
 
-- `data/ThemeSpec.kt` : modèle de thème + presets + fonds d'écran.
-- `data/CarSettings.kt` : réglages complets (sérialisés en JSON).
+- `data/ThemeSpec.kt` : modèle de thème, 9 presets, fonds d'écran.
+- `data/CarSettings.kt` : réglages complets (JSON).
 - `data/SettingsRepository.kt` : persistance SharedPreferences + kotlinx.serialization.
-- `data/AppLoader.kt` : apps installées via PackageManager, couleur dominante de l'icône.
-- `CarState.kt` : état observable + actions (lancer une app, favoris, import/export).
-- `ui/theme/CarTheme.kt` : construction du ColorScheme, de la Typography et des Shapes.
-- `ui/components/` : GlassCard, halos, AppTile, contrôles de réglages, fond d'écran.
-- `ui/HomeScreen.kt` : trois dispositions (dock, split, focus), cartes média/météo/véhicule.
-- `ui/SettingsScreen.kt` : réglages groupés, recherche, aperçu, import/export.
-- `ui/AppPickerScreen.kt` : liste des apps, favoris (étoile) et masquage (œil).
-- `data/Weather.kt` : Open-Meteo + cache + option Wi-Fi uniquement.
-- `data/Media.kt` + `media/MediaListenerService.kt` : média réel via MediaSession.
-- `ui/components/Background.kt` : dégradé + halos ; `Common.kt` : GlassCard, AppIcon, AppTile.
+- `data/ProfileStore.kt` : profils nommés (configuration complète).
+- `data/AppLoader.kt` : apps installées via PackageManager, couleur dominante.
+- `data/Weather.kt` : Open-Meteo, cache, prévisions horaires, option Wi-Fi uniquement.
+- `data/Media.kt` + `media/MediaListenerService.kt` : média via MediaSession.
+- `CarState.kt` : état observable + actions (update, launch, favoris, profils, import/export).
+- `ui/theme/CarTheme.kt` : ColorScheme, Typography (Sora), Shapes, `LocalThemeSpec`.
+- `ui/HomeScreen.kt` : en-tête, MediaPanel, WeatherPanel, AppsPanel, DockBar, 4 dispositions.
+- `ui/SettingsScreen.kt` : sections expliquées, recherche, aperçu, profils, import/export.
+- `ui/AppPickerScreen.kt` : favoris et visibilité des apps.
+- `ui/components/` : GlassCard (3 matières), AppIcon, StatusPill, Background.
 
 ## Conventions
 
-- Textes visibles en français, ton direct, chaque réglage = titre + explication.
+- Textes visibles en français, ton direct, chaque réglage = titre + explication + valeur.
 - Pas de dépendance hors androidx + kotlinx.serialization.
-- Les couleurs sont stockées en `Long` ARGB (0xAARRGGBB) et converties via `Color(long)`.
-- Éviter les API Material3 expérimentales : boutons et chips sont dessinés à la main.
-- Vérifier la compilation avant tout commit.
+- Couleurs stockées en `Long` ARGB (0xAARRGGBB), converties via `Color(long)`.
+- Éviter les API Material3 expérimentales : boutons et chips dessinés à la main.
+- Un nouveau champ de `ThemeSpec` doit avoir une valeur par défaut et un contrôle dans les réglages.
+- Vérifier compilation **et** tests avant tout commit.
+- Les captures brutes (`app/build/screenshots/`) sont copiées en JPEG dans `docs/screenshots/`.
 
-## État
+## Pièges connus
 
-- v0.2 compile, tests logiques OK, 6 captures Roborazzi générées (`docs/screenshots/`).
-- Fonctionnel : thème complet, 3 accueils, météo réelle, média réel, batterie, sélecteur d'apps,
-  mode démo, réglages expliqués, export/import JSON.
-- Design : verre + halos + tuiles ombrées ; brief et prompt dans `docs/DESIGN_BRIEF.md`.
-- Prochaines étapes : OBD-II, GPS, profils de thème, mode nuit auto, refonte design via le brief.
+- `dist/*.apk` et `build/` sont dans `.gitignore` : `git add -f` pour l'APK.
+- Roborazzi : `ScreenshotBase` injecte un cache météo factice ; pas de réseau dans les tests.
+- Les glyphes Unicode météo ne sont pas dans Sora : utiliser les icônes Material.
+- Les icônes d'apps doivent rester saturées en mode clair (facteur basé sur `luminance()`).
+- `SettingsScreen.kt` est long (> 1000 lignes) : découpage prévu, ne pas l'allonger sans raison.
 
-## Tests
+## État (v0.4.0)
 
-```bash
-gradle testDebugUnitTest --tests "com.carstudio.app.LogicTest"
-gradle recordRoborazziDebug   # 6 PNG dans app/build/screenshots/
-```
+- Design refait : Cuivre par défaut, Ivoire clair, Sora, accueil reconstruit, cartes 3 matières.
+- Profils nommés opérationnels, nouveaux réglages (tertiaire, schéma, style de carte, icônes).
+- Tests : 10 logiques, 3 profils, 17 captures, 2 instrumentés.
+- CI : `android-ci.yml`, `ui-screenshots.yml`, `android-emulator.yml`.
+- Prochaines étapes : exécuter/valider la CI, découper les écrans, ViewModel + StateFlow.

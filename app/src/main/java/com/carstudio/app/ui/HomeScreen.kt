@@ -3,22 +3,38 @@ package com.carstudio.app.ui
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryFull
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Dehaze
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Pause
@@ -26,34 +42,47 @@ import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbCloudy
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.carstudio.app.CarState
 import com.carstudio.app.data.AppEntry
-import com.carstudio.app.data.CarSettings
 import com.carstudio.app.data.DemoApps
 import com.carstudio.app.data.MediaRepository
 import com.carstudio.app.data.MediaSnapshot
 import com.carstudio.app.data.WeatherCodes
 import com.carstudio.app.data.WeatherRepository
 import com.carstudio.app.data.WeatherSnapshot
-import com.carstudio.app.ui.components.AppTile
+import com.carstudio.app.ui.components.AppIcon
 import com.carstudio.app.ui.components.GlassCard
 import com.carstudio.app.ui.components.StatusPill
 import com.carstudio.app.ui.theme.iconShapeFor
@@ -62,11 +91,26 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
+
+private val NAV_PACKAGES = listOf(
+    "com.google.android.apps.maps",
+    "com.waze",
+    "com.google.android.apps.navigation",
+    "org.osmand.plus",
+    "com.mapfactor.navigator",
+    "com.tomtom.gplay.navapp"
+)
+
+private val MUSIC_PACKAGES = listOf(
+    "com.google.android.apps.youtube.music",
+    "com.spotify.music",
+    "com.amazon.mp3",
+    "com.deezer.android.player",
+    "com.apple.android.music",
+    "com.soundcloud.android"
+)
 
 @Composable
 fun HomeScreen(state: CarState, onOpenSettings: () -> Unit, onOpenApps: () -> Unit = {}) {
@@ -81,30 +125,41 @@ fun HomeScreen(state: CarState, onOpenSettings: () -> Unit, onOpenApps: () -> Un
                 .ifEmpty { apps.take(settings.maxApps) }
         }
     }
-    val clock = rememberClock()
+    val clock = rememberClock(settings.theme.clockStyle == "analog")
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compact = maxWidth < 720.dp
-        val horizontal = if (compact) 16.dp else 26.dp
-        Column(Modifier.fillMaxSize().padding(horizontal = horizontal, vertical = 18.dp)) {
-            TopBar(clock, settings, onOpenSettings)
-            Spacer(Modifier.height(14.dp))
-            when (settings.layout) {
-                "split" -> SplitLayout(state, favorites, clock, onOpenApps, Modifier.weight(1f))
-                "focus" -> FocusLayout(state, favorites, clock, Modifier.weight(1f))
-                else -> DockLayout(state, favorites, clock, onOpenApps, Modifier.weight(1f))
+        val portrait = maxHeight > maxWidth
+        val compact = maxWidth < 700.dp
+        val padding = if (compact) 16.dp else 24.dp
+        Column(Modifier.fillMaxSize().padding(horizontal = padding, vertical = 16.dp)) {
+            Header(
+                clock = clock,
+                state = state,
+                compact = compact,
+                onOpenSettings = onOpenSettings
+            )
+            Spacer(Modifier.height(if (compact) 10.dp else 14.dp))
+            when {
+                portrait -> PortraitLayout(state, favorites, clock, onOpenApps, Modifier.weight(1f))
+                settings.layout == "split" -> SplitLayout(state, favorites, onOpenApps, Modifier.weight(1f))
+                settings.layout == "focus" -> FocusLayout(state, favorites, clock, onOpenApps, Modifier.weight(1f))
+                else -> DashboardLayout(state, favorites, onOpenApps, Modifier.weight(1f))
             }
         }
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* Données d'ambiance                                                  */
+/* ------------------------------------------------------------------ */
+
 @Composable
-private fun rememberClock(): Calendar {
+private fun rememberClock(seconds: Boolean): Calendar {
     var now by remember { mutableStateOf(Calendar.getInstance()) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(seconds) {
         while (true) {
             now = Calendar.getInstance()
-            delay(1000L)
+            delay(if (seconds) 1000L else 20_000L)
         }
     }
     return now
@@ -127,19 +182,6 @@ private fun rememberBattery(): Int {
 }
 
 @Composable
-private fun rememberMedia(): MediaSnapshot? {
-    val context = LocalContext.current
-    var snapshot by remember { mutableStateOf<MediaSnapshot?>(null) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            snapshot = withContext(Dispatchers.IO) { MediaRepository.snapshot(context) }
-            delay(2000L)
-        }
-    }
-    return snapshot
-}
-
-@Composable
 private fun rememberWeather(state: CarState): WeatherSnapshot? {
     val context = LocalContext.current
     val repository = remember { WeatherRepository(context) }
@@ -154,6 +196,19 @@ private fun rememberWeather(state: CarState): WeatherSnapshot? {
                 repository.refresh(settings.weatherCity)?.let { snapshot = it }
             }
             delay(5 * 60_000L)
+        }
+    }
+    return snapshot
+}
+
+@Composable
+private fun rememberMediaSnapshot(): MediaSnapshot? {
+    val context = LocalContext.current
+    var snapshot by remember { mutableStateOf<MediaSnapshot?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            snapshot = withContext(Dispatchers.IO) { MediaRepository.snapshot(context) }
+            delay(if (snapshot?.playing == true) 1000L else 2500L)
         }
     }
     return snapshot
@@ -176,21 +231,40 @@ private fun greeting(clock: Calendar): String = when (clock.get(Calendar.HOUR_OF
     else -> "Bonne nuit"
 }
 
+private fun formatDuration(ms: Long): String {
+    if (ms <= 0) return "--:--"
+    val total = ms / 1000
+    return "%d:%02d".format(total / 60, total % 60)
+}
+
+/* ------------------------------------------------------------------ */
+/* En-tête                                                             */
+/* ------------------------------------------------------------------ */
+
 @Composable
-private fun TopBar(clock: Calendar, settings: CarSettings, onOpenSettings: () -> Unit) {
+private fun Header(clock: Calendar, state: CarState, compact: Boolean, onOpenSettings: () -> Unit) {
+    val settings = state.settings
     val onSurface = MaterialTheme.colorScheme.onSurface
     val battery = rememberBattery()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (settings.showClock) {
             Column {
                 Text(
+                    greeting(clock).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    letterSpacing = 2.4.sp
+                )
+                Text(
                     formatTime(clock, settings.theme.clockStyle),
-                    style = MaterialTheme.typography.displaySmall,
+                    style = (if (compact) MaterialTheme.typography.displaySmall
+                    else MaterialTheme.typography.displayMedium)
+                        .copy(fontFeatureSettings = if (settings.theme.tabular) "tnum" else null),
                     color = onSurface
                 )
                 Text(
                     formatDate(clock),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = onSurface.copy(alpha = 0.55f)
                 )
             }
@@ -200,11 +274,13 @@ private fun TopBar(clock: Calendar, settings: CarSettings, onOpenSettings: () ->
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            StatusPill(Icons.Rounded.Wifi, "AA")
+            if (!compact) {
+                StatusPill(Icons.Rounded.Wifi, "AA")
+            }
             StatusPill(Icons.Rounded.BatteryFull, if (battery >= 0) "$battery %" else "—")
             Box(
                 Modifier
-                    .size(46.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(onSurface.copy(alpha = 0.06f))
                     .border(1.dp, onSurface.copy(alpha = 0.10f), CircleShape)
@@ -217,36 +293,42 @@ private fun TopBar(clock: Calendar, settings: CarSettings, onOpenSettings: () ->
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* Dispositions                                                        */
+/* ------------------------------------------------------------------ */
+
 @Composable
-private fun DockLayout(
+private fun DashboardLayout(
     state: CarState,
     apps: List<AppEntry>,
-    clock: Calendar,
     onOpenApps: () -> Unit,
     modifier: Modifier
 ) {
     val settings = state.settings
-    Column(modifier) {
+    BoxWithConstraints(modifier) {
+        val short = maxHeight < 560.dp
+        Column(Modifier.fillMaxSize()) {
         if (settings.showMedia || settings.showWeather) {
             Row(
-                Modifier.fillMaxWidth().height(200.dp),
+                Modifier.fillMaxWidth().height(if (short) 176.dp else 212.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 when {
                     settings.showMedia && settings.showWeather -> {
-                        MediaCard(state, Modifier.weight(1.6f).fillMaxHeight())
-                        WeatherCard(state, Modifier.weight(0.75f).fillMaxHeight())
+                        MediaPanel(state, Modifier.weight(1.7f).fillMaxHeight())
+                        WeatherPanel(state, Modifier.weight(1f).fillMaxHeight())
                     }
-                    settings.showMedia -> MediaCard(state, Modifier.fillMaxWidth().fillMaxHeight())
-                    else -> WeatherCard(state, Modifier.fillMaxWidth().fillMaxHeight())
+                    settings.showMedia -> MediaPanel(state, Modifier.fillMaxSize())
+                    else -> WeatherPanel(state, Modifier.fillMaxSize())
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
         }
-        AppGrid(apps, state, Modifier.weight(1f))
+        AppsPanel(state, apps, columns = 4, modifier = Modifier.weight(1f))
         if (settings.showActions) {
             Spacer(Modifier.height(12.dp))
-            QuickActions(state, onOpenApps)
+            DockBar(state, onOpenApps)
+        }
         }
     }
 }
@@ -255,34 +337,25 @@ private fun DockLayout(
 private fun SplitLayout(
     state: CarState,
     apps: List<AppEntry>,
-    clock: Calendar,
     onOpenApps: () -> Unit,
     modifier: Modifier
 ) {
     val settings = state.settings
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        Column(Modifier.weight(0.40f).fillMaxHeight()) {
-            if (!settings.showClock) {
-                ClockCard(clock, settings)
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1.45f).fillMaxHeight()) {
+            AppsPanel(state, apps, columns = 3, modifier = Modifier.weight(1f))
+            if (settings.showActions) {
+                Spacer(Modifier.height(12.dp))
+                DockBar(state, onOpenApps)
             }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
             if (settings.showWeather) {
-                Spacer(Modifier.height(14.dp))
-                WeatherCard(state, Modifier.fillMaxWidth().height(150.dp))
+                WeatherPanel(state, Modifier.fillMaxWidth().height(212.dp))
             }
             if (settings.showMedia) {
                 Spacer(Modifier.height(14.dp))
-                MediaCard(state, Modifier.fillMaxWidth().weight(1f))
-            }
-            if (settings.showVehicle) {
-                Spacer(Modifier.height(14.dp))
-                VehicleCard(Modifier.fillMaxWidth().height(130.dp))
-            }
-        }
-        Column(Modifier.weight(0.60f).fillMaxHeight()) {
-            AppGrid(apps, state, Modifier.weight(1f))
-            if (settings.showActions) {
-                Spacer(Modifier.height(12.dp))
-                QuickActions(state, onOpenApps)
+                MediaPanel(state, Modifier.fillMaxWidth().weight(1f))
             }
         }
     }
@@ -293,533 +366,563 @@ private fun FocusLayout(
     state: CarState,
     apps: List<AppEntry>,
     clock: Calendar,
+    onOpenApps: () -> Unit,
     modifier: Modifier
 ) {
     val settings = state.settings
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier) {
         Row(
-            Modifier.fillMaxWidth().height(250.dp),
+            Modifier.fillMaxWidth().height(232.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            ClockHero(clock, settings, Modifier.weight(1f).fillMaxHeight())
+            HeroClock(clock, state, Modifier.weight(1.3f).fillMaxHeight())
             if (settings.showWeather) {
-                WeatherHero(state, Modifier.width(320.dp).fillMaxHeight())
+                WeatherPanel(state, Modifier.weight(0.9f).fillMaxHeight())
             }
         }
-        if (settings.showMedia || settings.showVehicle) {
+        if (settings.showMedia) {
             Spacer(Modifier.height(14.dp))
-            Row(
-                Modifier.fillMaxWidth().height(150.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                if (settings.showMedia) {
-                    MediaCard(state, Modifier.weight(1f).fillMaxHeight())
-                }
-                if (settings.showVehicle) {
-                    VehicleCard(Modifier.width(280.dp).fillMaxHeight())
-                }
-            }
+            MediaPanel(state, Modifier.fillMaxWidth().height(196.dp))
         }
         Spacer(Modifier.height(14.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            apps.forEach { app ->
-                AppTile(
-                    app = app,
-                    iconSize = 72.dp,
-                    shape = iconShapeFor(settings.theme.iconShape, settings.theme.corner),
-                    favorite = app.pkg in settings.favorites,
-                    onClick = { state.launch(app.pkg) },
-                    onLongClick = { state.toggleFavorite(app.pkg) },
-                    modifier = Modifier.width(104.dp)
-                )
-            }
+        AppsPanel(state, apps, columns = 4, modifier = Modifier.weight(1f))
+        if (settings.showActions) {
+            Spacer(Modifier.height(12.dp))
+            DockBar(state, onOpenApps)
         }
     }
 }
 
 @Composable
-private fun ClockHero(clock: Calendar, settings: CarSettings, modifier: Modifier = Modifier) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    GlassCard(modifier) {
-        Text(
-            greeting(clock),
-            style = MaterialTheme.typography.labelLarge,
-            color = onSurface.copy(alpha = 0.55f)
-        )
-        Spacer(Modifier.weight(1f))
-        if (settings.theme.clockStyle == "analog") {
-            AnalogClock(Modifier.size(170.dp))
-        } else {
-            Text(
-                formatTime(clock, settings.theme.clockStyle),
-                style = MaterialTheme.typography.displayLarge,
-                color = onSurface
-            )
-            Text(
-                formatDate(clock),
-                style = MaterialTheme.typography.titleMedium,
-                color = onSurface.copy(alpha = 0.55f)
-            )
+private fun PortraitLayout(
+    state: CarState,
+    apps: List<AppEntry>,
+    clock: Calendar,
+    onOpenApps: () -> Unit,
+    modifier: Modifier
+) {
+    val settings = state.settings
+    Column(modifier) {
+        if (settings.showMedia) {
+            MediaPanel(state, Modifier.fillMaxWidth().height(190.dp))
+            Spacer(Modifier.height(12.dp))
         }
+        if (settings.showWeather) {
+            WeatherPanel(state, Modifier.fillMaxWidth().height(196.dp))
+            Spacer(Modifier.height(12.dp))
+        }
+        AppsPanel(state, apps, columns = 3, modifier = Modifier.weight(1f))
+        if (settings.showActions) {
+            Spacer(Modifier.height(12.dp))
+            DockBar(state, onOpenApps)
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Horloge héros                                                       */
+/* ------------------------------------------------------------------ */
+
+@Composable
+private fun HeroClock(clock: Calendar, state: CarState, modifier: Modifier = Modifier) {
+    val settings = state.settings
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    GlassCard(modifier, contentPadding = PaddingValues(26.dp)) {
+        Text(
+            greeting(clock).uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            letterSpacing = 2.4.sp
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            formatTime(clock, settings.theme.clockStyle),
+            style = MaterialTheme.typography.displayLarge
+                .copy(fontFeatureSettings = if (settings.theme.tabular) "tnum" else null),
+            color = onSurface
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(formatDate(clock), style = MaterialTheme.typography.bodyLarge, color = onSurface.copy(alpha = 0.6f))
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusPill(Icons.Rounded.Wifi, "Android Auto")
-            StatusPill(Icons.Rounded.BatteryFull, "En ligne")
+            StatusPill(Icons.Rounded.BatteryFull, "${rememberBattery()} %")
         }
     }
 }
 
-@Composable
-private fun WeatherHero(state: CarState, modifier: Modifier = Modifier) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val weather = rememberWeather(state)
-    GlassCard(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Rounded.Cloud, null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Météo",
-                style = MaterialTheme.typography.labelLarge,
-                color = onSurface.copy(alpha = 0.6f)
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        Text(
-            if (weather != null) "${weather.temperature.roundToInt()}°" else "--°",
-            style = MaterialTheme.typography.displayLarge,
-            color = if (weather != null) onSurface else onSurface.copy(alpha = 0.45f)
-        )
-        Text(
-            if (weather != null) WeatherCodes.label(weather.code) else "À connecter",
-            style = MaterialTheme.typography.titleMedium,
-            color = onSurface.copy(alpha = 0.7f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            if (weather != null) "${weather.city} · ressenti ${weather.apparent.roundToInt()}°"
-            else "Réglages → Météo",
-            style = MaterialTheme.typography.bodySmall,
-            color = onSurface.copy(alpha = 0.45f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.weight(1f))
-        if (weather != null) {
-            Text(
-                "Mis à jour à " + SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(weather.updatedAt)),
-                style = MaterialTheme.typography.labelSmall,
-                color = onSurface.copy(alpha = 0.35f)
-            )
-        }
-    }
-}
+/* ------------------------------------------------------------------ */
+/* Média                                                               */
+/* ------------------------------------------------------------------ */
 
 @Composable
-private fun ClockCard(clock: Calendar, settings: CarSettings) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    GlassCard {
-        if (settings.theme.clockStyle == "analog") {
-            AnalogClock(Modifier.size(110.dp))
-        } else {
-            Text(
-                formatTime(clock, settings.theme.clockStyle),
-                style = MaterialTheme.typography.displayMedium,
-                color = onSurface
-            )
-            Text(
-                formatDate(clock),
-                style = MaterialTheme.typography.labelLarge,
-                color = onSurface.copy(alpha = 0.55f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun AnalogClock(modifier: Modifier = Modifier) {
-    val clock = rememberClock()
-    val color = MaterialTheme.colorScheme.onSurface
-    val primary = MaterialTheme.colorScheme.primary
-    Canvas(modifier) {
-        val radius = size.minDimension / 2f
-        val middle = center
-        drawCircle(color.copy(alpha = 0.10f), radius = radius, center = middle)
-        drawCircle(
-            color.copy(alpha = 0.25f),
-            radius = radius,
-            center = middle,
-            style = Stroke(width = 2f)
-        )
-
-        fun hand(angleDeg: Float, length: Float, width: Float, tint: Color) {
-            val rad = Math.toRadians((angleDeg - 90f).toDouble())
-            drawLine(
-                tint,
-                middle,
-                Offset(
-                    middle.x + (length * cos(rad)).toFloat(),
-                    middle.y + (length * sin(rad)).toFloat()
-                ),
-                strokeWidth = width,
-                cap = StrokeCap.Round
-            )
-        }
-
-        val hour = clock.get(Calendar.HOUR).toFloat() + clock.get(Calendar.MINUTE) / 60f
-        val minute = clock.get(Calendar.MINUTE).toFloat()
-        val second = clock.get(Calendar.SECOND).toFloat()
-
-        hand(hour * 30f, radius * 0.50f, 7f, color)
-        hand(minute * 6f, radius * 0.72f, 4f, color)
-        hand(second * 6f, radius * 0.82f, 2f, primary)
-        drawCircle(primary, radius = 5f, center = middle)
-    }
-}
-
-@Composable
-private fun MediaCard(state: CarState, modifier: Modifier = Modifier) {
+private fun MediaPanel(state: CarState, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val media = rememberMedia()
+    val media = rememberMediaSnapshot()
     val hasAccess = remember { MediaRepository.hasAccess(context) }
-    val onSurface = MaterialTheme.colorScheme.onSurface
 
     BoxWithConstraints(modifier) {
-        val tall = maxHeight > 260.dp
-        GlassCard(Modifier.fillMaxSize()) {
-            if (tall) {
-                TallMedia(media, hasAccess, context, onSurface)
+        val vertical = maxWidth < 520.dp
+        val artSize = (maxHeight - 40.dp).coerceIn(72.dp, 168.dp)
+        GlassCard(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) {
+            if (vertical) {
+                Column(
+                    Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    MediaArt(media, 96.dp)
+                    Spacer(Modifier.height(10.dp))
+                    MediaText(media, hasAccess, alignCenter = true)
+                    Spacer(Modifier.weight(1f))
+                    ProgressBlock(media, state)
+                    MediaControls(media)
+                }
             } else {
-                WideMedia(media, hasAccess, context, onSurface)
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    MediaArt(media, artSize)
+                    Spacer(Modifier.width(20.dp))
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        MediaText(media, hasAccess, alignCenter = false)
+                        Spacer(Modifier.weight(1f))
+                        if ((media?.durationMs ?: 0L) > 0L) ProgressBlock(media, state)
+                        else if (media != null) Text(
+                            "Durée inconnue (flux en direct)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                        )
+                        MediaControls(media)
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ColumnScope.WideMedia(
-    media: MediaSnapshot?,
-    hasAccess: Boolean,
-    context: android.content.Context,
-    onSurface: Color
-) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        MediaArt(media, 62.dp)
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
+private fun MediaText(media: MediaSnapshot?, hasAccess: Boolean, alignCenter: Boolean) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val context = LocalContext.current
+    Column(horizontalAlignment = if (alignCenter) Alignment.CenterHorizontally else Alignment.Start) {
+        Text(
+            (media?.player?.uppercase() ?: "LECTEUR").ifBlank { "LECTEUR" },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            letterSpacing = 2.2.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            media?.title ?: "Aucun média",
+            style = MaterialTheme.typography.titleLarge,
+            color = if (media != null) onSurface else onSurface.copy(alpha = 0.55f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            media?.artist?.takeIf { it.isNotBlank() }
+                ?: if (hasAccess) "Lance une app de musique pour démarrer"
+                else "Autorise l'accès aux notifications dans les Réglages",
+            style = MaterialTheme.typography.bodySmall,
+            color = onSurface.copy(alpha = 0.55f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (media == null && !hasAccess) {
+            Spacer(Modifier.height(6.dp))
             Text(
-                media?.title ?: "Aucun média",
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                media?.artist?.ifBlank { "Lecture en cours" }
-                    ?: if (hasAccess) "Lance une app de musique sur le téléphone"
-                    else "Autorise l'accès aux notifications dans les Réglages",
-                style = MaterialTheme.typography.bodySmall,
-                color = onSurface.copy(alpha = 0.55f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                "Ouvrir les réglages d'accès",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { MediaRepository.openAccessSettings(context) }
             )
         }
     }
-    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Icon(
-            Icons.Rounded.MusicNote, null,
-            modifier = Modifier.size(96.dp),
-            tint = onSurface.copy(alpha = 0.05f)
+}
+
+@Composable
+private fun ProgressBlock(media: MediaSnapshot?, state: CarState) {
+    val context = LocalContext.current
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val progress = drag ?: media?.progress ?: 0f
+    val duration = media?.durationMs ?: 0L
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            formatDuration(if (duration > 0) (progress * duration).toLong() else 0L),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+        )
+        Slider(
+            value = progress,
+            onValueChange = { if (media != null && duration > 0) drag = it },
+            onValueChangeFinished = {
+                val target = drag
+                if (target != null && duration > 0) {
+                    MediaRepository.seekTo(context, (target * duration).toLong())
+                }
+                drag = null
+            },
+            enabled = media != null && duration > 0,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+            )
+        )
+        Text(
+            formatDuration(duration),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
         )
     }
+}
+
+@Composable
+private fun MediaControls(media: MediaSnapshot?) {
+    val context = LocalContext.current
+    val enabled = media != null
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { MediaRepository.previous(context) }) {
-            Icon(Icons.Rounded.SkipPrevious, null)
+        IconButton(
+            onClick = { MediaRepository.previous(context) },
+            enabled = enabled
+        ) {
+            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Précédent")
         }
         Spacer(Modifier.width(6.dp))
-        PlayButton(media?.playing == true) { MediaRepository.playPause(context) }
+        Box(
+            Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .background(
+                    if (enabled) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                )
+                .clickable(enabled = enabled) { MediaRepository.playPause(context) },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (media?.playing == true) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = if (media?.playing == true) "Pause" else "Lecture",
+                tint = if (enabled) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                modifier = Modifier.size(30.dp)
+            )
+        }
         Spacer(Modifier.width(6.dp))
-        IconButton(onClick = { MediaRepository.next(context) }) {
-            Icon(Icons.Rounded.SkipNext, null)
+        IconButton(
+            onClick = { MediaRepository.next(context) },
+            enabled = enabled
+        ) {
+            Icon(Icons.Rounded.SkipNext, contentDescription = "Suivant")
         }
     }
 }
 
 @Composable
-private fun ColumnScope.TallMedia(
-    media: MediaSnapshot?,
-    hasAccess: Boolean,
-    context: android.content.Context,
-    onSurface: Color
-) {
-    Spacer(Modifier.weight(1f))
-    MediaArt(media, 132.dp, Modifier.align(Alignment.CenterHorizontally))
-    Spacer(Modifier.height(16.dp))
-    Text(
-        media?.title ?: "Aucun média",
-        style = MaterialTheme.typography.titleLarge,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.align(Alignment.CenterHorizontally)
-    )
-    Text(
-        media?.artist?.ifBlank { "Lecture en cours" }
-            ?: if (hasAccess) "Lance une app de musique" else "Autorise l'accès aux notifications",
-        style = MaterialTheme.typography.bodySmall,
-        color = onSurface.copy(alpha = 0.55f),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.align(Alignment.CenterHorizontally)
-    )
-    Spacer(Modifier.weight(1f))
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onClick = { MediaRepository.previous(context) }) {
-            Icon(Icons.Rounded.SkipPrevious, null)
-        }
-        Spacer(Modifier.width(6.dp))
-        PlayButton(media?.playing == true) { MediaRepository.playPause(context) }
-        Spacer(Modifier.width(6.dp))
-        IconButton(onClick = { MediaRepository.next(context) }) {
-            Icon(Icons.Rounded.SkipNext, null)
-        }
-    }
-    Spacer(Modifier.height(4.dp))
-}
-
-@Composable
-private fun MediaArt(media: MediaSnapshot?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    val art = media?.art
+private fun MediaArt(media: MediaSnapshot?, size: Dp) {
     Box(
-        modifier
+        Modifier
             .size(size)
             .clip(MaterialTheme.shapes.large)
             .background(
                 Brush.linearGradient(
                     listOf(
+                        lerp(MaterialTheme.colorScheme.primary, Color.White, 0.12f),
                         MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.secondary
+                        lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary, 0.55f)
                     )
                 )
             ),
         contentAlignment = Alignment.Center
     ) {
+        val art = media?.art
         if (art != null) {
             Image(
                 bitmap = art,
-                contentDescription = null,
+                contentDescription = "Pochette",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            Icon(Icons.Rounded.MusicNote, null, tint = Color.White)
+            Icon(
+                Icons.Rounded.MusicNote, null,
+                tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
+                modifier = Modifier.size(size * 0.34f)
+            )
         }
     }
 }
 
-@Composable
-private fun PlayButton(playing: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(52.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-            null,
-            tint = MaterialTheme.colorScheme.onPrimary
-        )
-    }
-}
+/* ------------------------------------------------------------------ */
+/* Météo                                                               */
+/* ------------------------------------------------------------------ */
 
 @Composable
-private fun WeatherCard(state: CarState, modifier: Modifier = Modifier) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
+private fun WeatherPanel(state: CarState, modifier: Modifier = Modifier) {
     val weather = rememberWeather(state)
-    GlassCard(modifier) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    GlassCard(modifier, contentPadding = PaddingValues(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Rounded.Cloud, null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(7.dp))
             Text(
-                "Météo",
-                style = MaterialTheme.typography.labelLarge,
-                color = onSurface.copy(alpha = 0.6f)
+                "MÉTÉO",
+                style = MaterialTheme.typography.labelSmall,
+                color = onSurface.copy(alpha = 0.6f),
+                letterSpacing = 2.sp
             )
-        }
-        Spacer(Modifier.weight(1f))
-        Text(
-            if (weather != null) "${weather.temperature.roundToInt()}°" else "--°",
-            style = MaterialTheme.typography.displaySmall,
-            color = if (weather != null) onSurface else onSurface.copy(alpha = 0.45f)
-        )
-        Text(
-            if (weather != null) WeatherCodes.label(weather.code) else "À connecter",
-            style = MaterialTheme.typography.bodyMedium,
-            color = onSurface.copy(alpha = 0.7f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            if (weather != null) "${weather.city} · ressenti ${weather.apparent.roundToInt()}°"
-            else "Réglages → Météo",
-            style = MaterialTheme.typography.labelSmall,
-            color = onSurface.copy(alpha = 0.42f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun VehicleCard(modifier: Modifier = Modifier) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    GlassCard(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Rounded.Speed, null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.weight(1f))
             Text(
-                "Véhicule",
-                style = MaterialTheme.typography.labelLarge,
-                color = onSurface.copy(alpha = 0.6f)
+                weather?.city ?: "—",
+                style = MaterialTheme.typography.labelSmall,
+                color = onSurface.copy(alpha = 0.4f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-        }
-        Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Metric("Vitesse", "--", "km/h")
-            Metric("Régime", "--", "tr/min")
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            "OBD-II à connecter",
-            style = MaterialTheme.typography.bodySmall,
-            color = onSurface.copy(alpha = 0.45f)
-        )
-    }
-}
-
-@Composable
-private fun Metric(label: String, value: String, unit: String) {
-    Column {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-        )
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.width(3.dp))
             Text(
-                unit,
+                if (weather != null) "${weather.temperature.roundToInt()}°" else "--°",
+                style = MaterialTheme.typography.displaySmall,
+                color = if (weather != null) onSurface else onSurface.copy(alpha = 0.45f)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.padding(bottom = 6.dp)) {
+                Text(
+                    if (weather != null) WeatherCodes.label(weather.code) else "À connecter",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = onSurface.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    if (weather?.maxToday != null && weather.minToday != null) {
+                        "max ${weather.maxToday.roundToInt()}° · min ${weather.minToday.roundToInt()}°"
+                    } else if (weather != null) {
+                        "ressenti ${weather.apparent.roundToInt()}°"
+                    } else {
+                        "Réglages → Météo"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onSurface.copy(alpha = 0.42f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        val hourly = weather?.hourly.orEmpty()
+        if (hourly.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                hourly.take(4).forEach { hour ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        WeatherGlyph(hour.code, 22.dp)
+                        Text(
+                            "${hour.temperature.roundToInt()}°",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = onSurface
+                        )
+                        Text(
+                            hour.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = onSurface.copy(alpha = 0.4f)
+                        )
+                    }
+                }
+            }
+        } else {
+            Text(
+                weather?.let { "Mis à jour à ${SimpleDateFormat("HH:mm", Locale.FRANCE).format(it.updatedAt)}" }
+                    ?: "Actualise quand le réseau le permet",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                color = onSurface.copy(alpha = 0.4f)
             )
         }
     }
 }
 
+private fun weatherIcon(code: Int): androidx.compose.ui.graphics.vector.ImageVector = when (code) {
+    0 -> Icons.Rounded.WbSunny
+    1, 2 -> Icons.Rounded.WbCloudy
+    3 -> Icons.Rounded.Cloud
+    45, 48 -> Icons.Rounded.Dehaze
+    51, 53, 55, 56, 57, 61, 63, 65, 66, 67 -> Icons.Rounded.WaterDrop
+    71, 73, 75, 77, 85, 86 -> Icons.Rounded.AcUnit
+    80, 81, 82 -> Icons.Rounded.WaterDrop
+    95, 96, 99 -> Icons.Rounded.Thunderstorm
+    else -> Icons.Rounded.Cloud
+}
+
 @Composable
-private fun AppGrid(apps: List<AppEntry>, state: CarState, modifier: Modifier = Modifier) {
-    val settings = state.settings
-    if (apps.isEmpty()) {
-        Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+private fun WeatherGlyph(code: Int, size: Dp) {
+    Icon(
+        weatherIcon(code), null,
+        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+        modifier = Modifier.size(size)
+    )
+}
+
+/* ------------------------------------------------------------------ */
+/* Applications                                                        */
+/* ------------------------------------------------------------------ */
+
+@Composable
+private fun AppsPanel(
+    state: CarState,
+    apps: List<AppEntry>,
+    columns: Int,
+    modifier: Modifier = Modifier
+) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val iconSize = (52.dp * state.settings.theme.iconSize.coerceIn(0.7f, 1.4f))
+    GlassCard(modifier, contentPadding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (state.loading) "Chargement des apps…" else "Aucune app trouvée",
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                "APPLICATIONS",
+                style = MaterialTheme.typography.labelSmall,
+                color = onSurface.copy(alpha = 0.6f),
+                letterSpacing = 2.sp
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                "${apps.size}",
+                style = MaterialTheme.typography.labelSmall,
+                color = onSurface.copy(alpha = 0.35f)
             )
         }
-        return
+        Spacer(Modifier.height(6.dp))
+        if (apps.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "Aucune application détectée",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = onSurface.copy(alpha = 0.45f)
+                )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                userScrollEnabled = false,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.SpaceEvenly
+            ) {
+                items(apps) { app ->
+                    LauncherTile(app, state, iconSize)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Appui long sur une application pour l'épingler",
+                style = MaterialTheme.typography.labelSmall,
+                color = onSurface.copy(alpha = 0.3f)
+            )
+        }
     }
+}
 
-    val iconSize = when {
-        settings.appsPerRow >= 6 -> 50.dp
-        settings.appsPerRow == 5 -> 60.dp
-        settings.appsPerRow == 4 -> 80.dp
-        else -> 92.dp
-    }
-
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(settings.appsPerRow),
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
-    ) {
-        items(apps, key = { it.pkg }) { app ->
-            AppTile(
-                app = app,
-                iconSize = iconSize,
-                shape = iconShapeFor(settings.theme.iconShape, settings.theme.corner),
-                favorite = app.pkg in settings.favorites,
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LauncherTile(app: AppEntry, state: CarState, iconSize: Dp) {
+    val favorite = app.pkg in state.settings.favorites
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .combinedClickable(
                 onClick = { state.launch(app.pkg) },
                 onLongClick = { state.toggleFavorite(app.pkg) }
             )
+            .padding(vertical = 6.dp, horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        AppIcon(
+            app = app,
+            size = iconSize,
+            shape = iconShapeFor(state.settings.theme.iconShape, state.settings.theme.corner),
+            favorite = favorite
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            app.label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Dock                                                                */
+/* ------------------------------------------------------------------ */
+
+@Composable
+private fun DockBar(state: CarState, onOpenApps: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        GlassCard(contentPadding = PaddingValues(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DockItem(Icons.Rounded.Navigation, "Navigation", true) {
+                    if (!state.launchFirst(NAV_PACKAGES)) onOpenApps()
+                }
+                DockItem(Icons.Rounded.MusicNote, "Musique", false) {
+                    if (!state.launchFirst(MUSIC_PACKAGES)) onOpenApps()
+                }
+                DockItem(Icons.Rounded.Phone, "Téléphone", false) {
+                    if (!state.dial()) onOpenApps()
+                }
+                DockItem(Icons.Rounded.Apps, "Toutes les apps", false, onOpenApps)
+            }
         }
     }
 }
 
 @Composable
-private fun QuickActions(
-    state: CarState,
-    onOpenApps: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        ActionPill(Icons.Rounded.Navigation, "Navigation", Modifier.weight(1f)) {}
-        ActionPill(Icons.Rounded.MusicNote, "Musique", Modifier.weight(1f)) {}
-        ActionPill(Icons.Rounded.Phone, "Téléphone", Modifier.weight(1f)) {}
-        ActionPill(Icons.Rounded.Apps, "Toutes les apps", Modifier.weight(1f), onOpenApps)
-    }
-}
-
-@Composable
-private fun ActionPill(
-    icon: ImageVector,
+private fun DockItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
-    modifier: Modifier = Modifier,
+    active: Boolean,
     onClick: () -> Unit
 ) {
-    val primary = MaterialTheme.colorScheme.primary
     val onSurface = MaterialTheme.colorScheme.onSurface
     Row(
-        modifier
-            .clip(CircleShape)
-            .background(primary.copy(alpha = 0.10f))
-            .border(1.dp, primary.copy(alpha = 0.20f), CircleShape)
+        Modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(
+                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                else Color.Transparent
+            )
+            .border(
+                1.dp,
+                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                else Color.Transparent,
+                MaterialTheme.shapes.medium
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .height(56.dp)
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(icon, null, tint = primary, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
+        Icon(
+            icon, null,
+            tint = if (active) MaterialTheme.colorScheme.primary else onSurface.copy(alpha = 0.6f),
+            modifier = Modifier.size(20.dp)
+        )
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
-            color = onSurface.copy(alpha = 0.9f),
+            color = if (active) onSurface else onSurface.copy(alpha = 0.7f),
             maxLines = 1
         )
     }

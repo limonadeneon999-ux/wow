@@ -29,43 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w1280dp-h720dp-land-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class ScreenshotTest {
-
-    @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
-
-    private fun render(name: String, content: @Composable () -> Unit) {
-        compose.setContent { content() }
-        compose.waitForIdle()
-        compose.onRoot().captureRoboImage("build/screenshots/$name.png")
-    }
-
-    private fun newState(): CarState {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        context.getSharedPreferences("car_studio_weather", android.content.Context.MODE_PRIVATE)
-            .edit()
-            .putString(
-                "cache",
-                """{"city":"Paris","temperature":12.4,"apparent":10.1,"code":3,"updatedAt":${System.currentTimeMillis()}}"""
-            )
-            .apply()
-        val state = CarState(context)
-        state.update { it.copy(demoMode = true) }
-        return state
-    }
-
-    private fun screenshot(name: String, layout: String, nightMode: String = "night") {
-        val state = newState()
-        state.update { it.copy(layout = layout) }
-        render(name) {
-            CarTheme(state.settings.theme, nightMode) {
-                Box(Modifier.fillMaxSize()) {
-                    CarBackground(state.settings.theme, nightMode)
-                    HomeScreen(state, onOpenSettings = {})
-                }
-            }
-        }
-    }
+class ScreenshotTest : ScreenshotBase() {
 
     @Test
     fun homeDock() = screenshot("home_dock", "dock")
@@ -78,6 +42,9 @@ class ScreenshotTest {
 
     @Test
     fun homeDay() = screenshot("home_day", "dock", nightMode = "day")
+
+    @Test
+    fun homeIvoire() = screenshot("home_ivoire", "dock", nightMode = "day", presetId = "ivoire")
 
     @Test
     fun homeEmber() {

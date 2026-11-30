@@ -16,16 +16,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.carstudio.app.R
 import com.carstudio.app.data.ThemeSpec
 
 fun Long.toColor(): Color = Color(this)
 
 val LocalThemeSpec = staticCompositionLocalOf { ThemeSpec() }
+
+val SoraFamily = FontFamily(
+    Font(R.font.sora_light, FontWeight.Light, FontStyle.Normal),
+    Font(R.font.sora_regular, FontWeight.Normal, FontStyle.Normal),
+    Font(R.font.sora_medium, FontWeight.Medium, FontStyle.Normal),
+    Font(R.font.sora_semibold, FontWeight.SemiBold, FontStyle.Normal),
+    Font(R.font.sora_bold, FontWeight.Bold, FontStyle.Normal)
+)
 
 @Composable
 fun CarTheme(
@@ -33,7 +44,12 @@ fun CarTheme(
     nightMode: String,
     content: @Composable () -> Unit
 ) {
-    val scheme = remember(spec, nightMode) { schemeFor(spec, nightMode) }
+    val effectiveMode = when (spec.scheme) {
+        "day" -> "day"
+        "night" -> "night"
+        else -> nightMode
+    }
+    val scheme = remember(spec, effectiveMode) { schemeFor(spec, effectiveMode) }
     val typography = remember(spec.font) { typographyFor(spec.font) }
     val shapes = remember(spec.corner) { shapesFor(spec.corner) }
     val density = LocalDensity.current
@@ -111,18 +127,22 @@ private fun typographyFor(font: String): Typography {
         "mono" -> FontFamily.Monospace
         "serif" -> FontFamily.Serif
         "cursive" -> FontFamily.Cursive
-        else -> FontFamily.SansSerif
+        "sans" -> FontFamily.SansSerif
+        else -> SoraFamily
     }
     val d = Typography()
     return Typography(
         displayLarge = d.displayLarge.copy(
-            fontFamily = family, fontWeight = FontWeight.Light, letterSpacing = (-1.6).sp
+            fontFamily = family, fontWeight = FontWeight.Light, fontSize = 92.sp,
+            lineHeight = 96.sp, letterSpacing = (-3.2).sp
         ),
         displayMedium = d.displayMedium.copy(
-            fontFamily = family, fontWeight = FontWeight.Light, letterSpacing = (-1.2).sp
+            fontFamily = family, fontWeight = FontWeight.Light, fontSize = 68.sp,
+            lineHeight = 72.sp, letterSpacing = (-2.4).sp
         ),
         displaySmall = d.displaySmall.copy(
-            fontFamily = family, fontWeight = FontWeight.Light, letterSpacing = (-0.8).sp
+            fontFamily = family, fontWeight = FontWeight.Light, fontSize = 46.sp,
+            lineHeight = 50.sp, letterSpacing = (-1.4).sp
         ),
         headlineLarge = d.headlineLarge.copy(
             fontFamily = family, fontWeight = FontWeight.Medium, letterSpacing = (-0.4).sp
@@ -134,7 +154,7 @@ private fun typographyFor(font: String): Typography {
             fontFamily = family, fontWeight = FontWeight.Medium
         ),
         titleLarge = d.titleLarge.copy(
-            fontFamily = family, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp
+            fontFamily = family, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp
         ),
         titleMedium = d.titleMedium.copy(
             fontFamily = family, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp
@@ -142,11 +162,12 @@ private fun typographyFor(font: String): Typography {
         titleSmall = d.titleSmall.copy(
             fontFamily = family, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp
         ),
-        bodyLarge = d.bodyLarge.copy(fontFamily = family, letterSpacing = 0.1.sp),
+        bodyLarge = d.bodyLarge.copy(fontFamily = family, fontSize = 17.sp, letterSpacing = 0.1.sp),
         bodyMedium = d.bodyMedium.copy(fontFamily = family, letterSpacing = 0.1.sp),
         bodySmall = d.bodySmall.copy(fontFamily = family, letterSpacing = 0.15.sp),
         labelLarge = d.labelLarge.copy(
-            fontFamily = family, fontWeight = FontWeight.Medium, letterSpacing = 0.45.sp
+            fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 13.sp,
+            letterSpacing = 0.6.sp
         ),
         labelMedium = d.labelMedium.copy(
             fontFamily = family, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp

@@ -1,0 +1,96 @@
+name: Android CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
+jobs:
+  build-test-lint:
+    name: Build, tests logiques, lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Paquets Android SDK
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager introuvable" >&2
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Compilation debug
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug --no-daemon --max-workers=2 --stacktrace; then
+              exit 0
+            fi
+            echo "Tentative $attempt échouée (souvent un 429 Maven), nouvel essai dans 25 s"
+            sleep 25
+          done
+          exit 1
+
+      - name: Tests logiques
+        run: |
+          ./gradlew testDebugUnitTest \
+            --tests "com.carstudio.app.LogicTest" \
+            --tests "com.carstudio.app.PresetLogicTest" \
+            --tests "com.carstudio.app.ProfileTest" \
+            --no-daemon --max-workers=2
+
+      - name: Android Lint
+        continue-on-error: true
+        run: ./gradlew lintDebug --no-daemon --max-workers=2
+
+      - name: APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: car-studio-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Rapports de tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            app/build/reports/tests/**
+            app/build/test-results/**
+          if-no-files-found: ignore
+
+      - name: Rapport Lint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore

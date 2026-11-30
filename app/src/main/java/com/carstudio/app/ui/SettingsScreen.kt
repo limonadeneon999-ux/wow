@@ -16,7 +16,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Info
@@ -143,6 +145,108 @@ private fun settingsSections(
 ): List<SettingSection> {
     fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 
+    val profilesSection = SettingSection(
+        "Profils",
+        "Un profil garde tout : thème, disposition, applications et météo. Idéal pour passer de la voiture au bureau en un geste.",
+        listOf(
+            SettingItem(
+                "Enregistrer un profil",
+                "Donne un nom à la configuration actuelle. Si le nom existe déjà, il est remplacé.",
+                "profil sauvegarde config préréglage"
+            ) {
+                SettingCard(
+                    "Enregistrer un profil",
+                    "La configuration actuelle sera conservée sous ce nom."
+                ) {
+                    var name by remember { mutableStateOf("") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            singleLine = true,
+                            shape = CircleShape,
+                            placeholder = { Text("Nuit, Bureau, Long trajet…") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Button(
+                            onClick = {
+                                if (state.saveProfile(name)) {
+                                    toast("Profil « ${name.trim()} » enregistré")
+                                    name = ""
+                                } else {
+                                    toast("Donne un nom au profil")
+                                }
+                            }
+                        ) { Text("Enregistrer") }
+                    }
+                }
+            },
+            SettingItem(
+                "Mes profils",
+                "Touche un profil pour l'appliquer immédiatement. La croix le supprime.",
+                "profils liste appliquer charger supprimer"
+            ) {
+                SettingCard("Mes profils", "Touche pour appliquer, croix pour supprimer.") {
+                    if (state.profiles.isEmpty()) {
+                        Text(
+                            "Aucun profil enregistré pour le moment.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            state.profiles.forEach { profile ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                                        .clickable {
+                                            if (state.applyProfile(profile.name)) {
+                                                toast("Profil « ${profile.name} » appliqué")
+                                            }
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Bookmark, null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        profile.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        profile.settings.layout,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    IconButton(
+                                        onClick = {
+                                            state.deleteProfile(profile.name)
+                                            toast("Profil supprimé")
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.DeleteOutline, "Supprimer",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        )
+    )
+
     val appearance = SettingSection(
         "Apparence",
         "Les couleurs, les formes et la typographie de toute l'interface.",
@@ -178,6 +282,33 @@ private fun settingsSections(
                     ColorSwatches(ACCENTS, s.theme.secondary) { color ->
                         state.updateTheme { it.copy(secondary = color) }
                     }
+                }
+            },
+            SettingItem(
+                "Couleur tertiaire",
+                "Une troisième teinte, utilisée pour les accents secondaires et les dégradés de pochette.",
+                "couleur tertiaire troisième palette"
+            ) {
+                SettingCard("Couleur tertiaire", "Un accent supplémentaire, plus discret.") {
+                    ColorSwatches(ACCENTS, s.theme.tertiary) { color ->
+                        state.updateTheme { it.copy(tertiary = color) }
+                    }
+                }
+            },
+            SettingItem(
+                "Mode clair ou sombre",
+                "Automatique suit l'heure (7 h – 19 h). Jour force le thème clair, Nuit force le sombre.",
+                "clair sombre jour nuit mode auto"
+            ) {
+                SettingCard("Mode clair ou sombre", "Automatique suit l'heure de la voiture.") {
+                    ChoiceRow(
+                        listOf(
+                            "auto" to "Auto",
+                            "day" to "Jour",
+                            "night" to "Nuit"
+                        ),
+                        s.theme.scheme
+                    ) { value -> state.updateTheme { it.copy(scheme = value) } }
                 }
             },
             SettingItem(
@@ -373,6 +504,46 @@ private fun settingsSections(
                     0f..0.6f,
                     "${(s.theme.ambientLight * 100).toInt()} %"
                 ) { value -> state.updateTheme { it.copy(ambientLight = value) } }
+            },
+            SettingItem(
+                "Style des cartes",
+                "Verre = translucide avec reflets. Plein = surface opaque. Contour = fond quasi transparent, seule la bordure reste.",
+                "carte style verre plein contour glass solid outline"
+            ) {
+                SettingCard("Style des cartes", "L'apparence des surfaces.") {
+                    ChoiceRow(
+                        listOf(
+                            "glass" to "Verre",
+                            "solid" to "Plein",
+                            "outline" to "Contour"
+                        ),
+                        s.theme.cardStyle
+                    ) { value -> state.updateTheme { it.copy(cardStyle = value) } }
+                }
+            },
+            SettingItem(
+                "Taille des icônes",
+                "Agrandit ou réduit les icônes d'applications sans toucher au reste.",
+                "icône taille applications"
+            ) {
+                SliderRow(
+                    "Taille des icônes",
+                    "Les icônes d'applications uniquement.",
+                    s.theme.iconSize,
+                    0.7f..1.3f,
+                    "${(s.theme.iconSize * 100).toInt()} %"
+                ) { value -> state.updateTheme { it.copy(iconSize = value) } }
+            },
+            SettingItem(
+                "Chiffres tabulaires",
+                "Des chiffres de largeur égale : l'horloge ne tremble plus quand les minutes changent.",
+                "chiffres tabulaire tnum horloge"
+            ) {
+                SwitchRow(
+                    "Chiffres tabulaires",
+                    "Une largeur fixe pour chaque chiffre.",
+                    s.theme.tabular
+                ) { value -> state.updateTheme { it.copy(tabular = value) } }
             },
             SettingItem(
                 "Bordure lumineuse",
@@ -831,7 +1002,7 @@ private fun settingsSections(
         )
     )
 
-    return listOf(appearance, premium, home, applications, weather, media, driving, data, setup, about)
+    return listOf(appearance, profilesSection, premium, home, applications, weather, media, driving, data, setup, about)
 }
 
 @Composable

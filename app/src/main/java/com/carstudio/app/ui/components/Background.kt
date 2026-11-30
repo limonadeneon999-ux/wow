@@ -32,6 +32,9 @@ data class WallpaperColors(
 )
 
 fun wallpaperColors(id: String, spec: ThemeSpec): WallpaperColors = when (id) {
+    "cuivre" -> WallpaperColors(Color(0xFF2B1409), Color(0xFF080402), Color(0xFFFF8A4C), Color(0xFFFFC46B))
+    "ivoire" -> WallpaperColors(Color(0xFFF4EBDD), Color(0xFFE9DFCE), Color(0xFFC0562F), Color(0xFF2F6B5E))
+    "aurora" -> WallpaperColors(Color(0xFF08101F), Color(0xFF04050A), Color(0xFF5B8CFF), Color(0xFFB06BFF))
     "ember" -> WallpaperColors(Color(0xFF1A0B06), Color(0xFF070302), Color(0xFFFF7A45), Color(0xFFFFC24B))
     "ocean" -> WallpaperColors(Color(0xFF04191A), Color(0xFF020708), Color(0xFF38D6C4), Color(0xFF4C8DFF))
     "orchid" -> WallpaperColors(Color(0xFF140A22), Color(0xFF060309), Color(0xFFB06BFF), Color(0xFFFF6B9A))

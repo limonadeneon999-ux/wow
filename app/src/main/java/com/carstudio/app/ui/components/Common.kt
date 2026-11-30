@@ -24,6 +24,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Message
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +53,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -69,24 +81,35 @@ fun GlassCard(
     val depth = spec.shadowDepth.coerceIn(0.3f, 2.5f)
     val border = ((0.06f + 0.30f * glass) * (0.5f + spec.borderGlow)).coerceIn(0.02f, 0.55f)
     val base = lerp(tint, accent, 0.05f)
+    val style = spec.cardStyle
+    val fill = when (style) {
+        "solid" -> Brush.verticalGradient(
+            listOf(lerp(base, Color.White, 0.05f), lerp(base, Color.Black, 0.10f))
+        )
+        "outline" -> Brush.verticalGradient(
+            listOf(tint.copy(alpha = 0.07f), Color.Transparent)
+        )
+        else -> Brush.verticalGradient(
+            listOf(
+                lerp(base, Color.White, 0.06f * glass),
+                lerp(base, Color.Black, 0.07f * glass)
+            )
+        )
+    }
+    val elevation = if (style == "outline") 0.dp else ((8f + 18f * glass) * depth).dp
+    val strokeWidth = if (style == "outline") 1.5.dp else 1.dp
+    val strokeAlpha = if (style == "outline") (border + 0.22f).coerceAtMost(0.65f) else border
     CompositionLocalProvider(LocalContentColor provides ink) {
         Box(
             modifier
-                .shadow(((8f + 18f * glass) * depth).dp, shape, clip = false)
+                .shadow(elevation, shape, clip = false)
                 .clip(shape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            lerp(base, Color.White, 0.06f * glass),
-                            lerp(base, Color.Black, 0.07f * glass)
-                        )
-                    )
-                )
+                .background(fill)
                 .border(
-                    1.dp,
+                    strokeWidth,
                     Brush.linearGradient(
                         listOf(
-                            lerp(ink, accent, 0.45f).copy(alpha = border),
+                            lerp(ink, accent, 0.45f).copy(alpha = strokeAlpha),
                             ink.copy(alpha = 0.02f)
                         )
                     ),
@@ -188,10 +211,14 @@ fun AppIcon(
             .clip(shape)
             .background(
                 Brush.linearGradient(
-                    listOf(
-                        lerp(MaterialTheme.colorScheme.surface, tint, 0.55f),
-                        lerp(MaterialTheme.colorScheme.surface, tint, 0.20f)
-                    )
+                    if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+                        listOf(lerp(MaterialTheme.colorScheme.surface, tint, 0.82f), tint)
+                    } else {
+                        listOf(
+                            lerp(MaterialTheme.colorScheme.surface, tint, 0.55f),
+                            lerp(MaterialTheme.colorScheme.surface, tint, 0.20f)
+                        )
+                    }
                 )
             )
             .border(
@@ -232,13 +259,27 @@ fun AppIcon(
                 modifier = Modifier.size(size * 0.62f)
             )
         } else {
-            Text(
-                app.label.take(1).uppercase(),
-                style = MaterialTheme.typography.headlineSmall,
-                color = Color.White
+            Icon(
+                glyphFor(app.pkg),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.size(size * 0.42f)
             )
         }
     }
+}
+
+private fun glyphFor(pkg: String) = when {
+    pkg.contains("maps") || pkg.contains("waze") || pkg.contains("nav") -> Icons.Rounded.Map
+    pkg.contains("music") || pkg.contains("spotify") -> Icons.Rounded.MusicNote
+    pkg.contains("podcast") -> Icons.Rounded.Podcasts
+    pkg.contains("radio") -> Icons.Rounded.Radio
+    pkg.contains("message") || pkg.contains("sms") -> Icons.Rounded.Message
+    pkg.contains("video") || pkg.contains("youtube") -> Icons.Rounded.PlayCircle
+    pkg.contains("file") -> Icons.Rounded.Folder
+    pkg.contains("phone") || pkg.contains("dial") -> Icons.Rounded.Phone
+    pkg.contains("album") || pkg.contains("photo") -> Icons.Rounded.Album
+    else -> Icons.Rounded.Apps
 }
 
 @OptIn(ExperimentalFoundationApi::class)

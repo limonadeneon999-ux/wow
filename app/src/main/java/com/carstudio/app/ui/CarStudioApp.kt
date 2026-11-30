@@ -29,10 +29,15 @@ fun CarStudioApp(state: CarState) {
         }
     }
 
-    val nightMode = when (settings.nightMode) {
+    val baseMode = when (settings.nightMode) {
         "day" -> "day"
         "night" -> "night"
         else -> if (hour in 7..19) "day" else "night"
+    }
+    val nightMode = when (settings.theme.scheme) {
+        "day" -> "day"
+        "night" -> "night"
+        else -> baseMode
     }
 
     BackHandler(enabled = screen != "home") {

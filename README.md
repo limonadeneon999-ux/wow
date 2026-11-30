@@ -2,110 +2,146 @@
 
 **Une interface de voiture que tu dessines toi-même.**
 
-Car Studio est une app Android (Kotlin + Jetpack Compose) pensée pour l'écran de la voiture :
-un accueil par widgets, un moteur de thème très poussé, et des réglages expliqués un par un.
+Car Studio est une app Android native (Kotlin + Jetpack Compose) conçue pour l'écran d'une voiture :
+un accueil par widgets, un moteur de thème très poussé, des profils, et des réglages expliqués un par un.
 
-> **Ce que ce n'est pas.** Ce n'est pas une copie modifiée de l'app Android Auto de Google.
-> Android Auto, côté voiture, n'accepte que des composants signés par Google : on ne peut pas
-> la remplacer sur un autoradio d'origine. Voir [`docs/ANALYSE.md`](docs/ANALYSE.md) pour le
-> détail honnête de ce qui est possible et de ce qui ne l'est pas.
+![Accueil Cuivre](docs/screenshots/home_dock.jpg)
 
-## Aperçu
+## Android Auto : ce qui est possible, et ce qui ne l'est pas
 
-| Dock | Split |
-| --- | --- |
-| ![Dock](docs/screenshots/home_dock.png) | ![Split](docs/screenshots/home_split.png) |
+Il faut être clair, parce que c'est le cœur du projet.
 
-| Focus | Réglages |
-| --- | --- |
-| ![Focus](docs/screenshots/home_focus.png) | ![Réglages](docs/screenshots/settings.png) |
+**On ne peut pas remplacer l'app Android Auto de Google sur un autoradio d'origine.** Android Auto
+est un système fermé : côté voiture, l'autoradio n'accepte que des composants signés par Google.
+Modifier l'APK ne suffit pas — sans la signature Google, l'autoradio refuse la connexion. Aucune
+app tierce, rootée ou non, ne peut contourner ça sur un head unit d'origine.
 
-| Applications | Mode jour | Thème Braise |
-| --- | --- | --- |
-| ![Apps](docs/screenshots/app_picker.png) | ![Jour](docs/screenshots/home_day.png) | ![Braise](docs/screenshots/home_ember.png) |
-
-Ces images sont générées par les tests, à partir du vrai code Compose
-(`./gradlew recordRoborazziDebug`).
-
-## Où l'app tourne
+**Ce qui marche vraiment :**
 
 | Contexte | Ça marche ? | Comment |
 |---|---|---|
-| Autoradio Android (aftermarket) ou Android Automotive (AAOS) | Oui, nativement | Installer l'APK, la définir comme accueil |
-| Téléphone rooté + autoradio d'origine | Oui, via miroir d'écran | Une app de miroir (type Screen2Auto / ScreenOnAuto / KM Auto) affiche Car Studio en plein écran sur l'écran AA |
-| Autoradio d'origine sans root | Non | Android Auto n'affichera que les apps qui implémentent ses modèles (media, messagerie, navigation) |
-| Raspberry Pi + Crankshaft / OpenAuto | Oui (côté récepteur ouvert) | Ces récepteurs acceptent un certificat non-Google |
+| Autoradio Android aftermarket, Android Automotive (AAOS) | **Oui, nativement** | Installer l'APK, la définir comme écran d'accueil |
+| Téléphone rooté + autoradio d'origine | **Oui, via miroir d'écran** | Une app de miroir (Screen2Auto, ScreenOnAuto, KM Auto…) affiche Car Studio en plein écran dans Android Auto |
+| Autoradio d'origine, sans root | Non | Seules les apps qui implémentent les modèles Android Auto (média, messagerie, navigation) sont affichées |
+| Raspberry Pi + Crankshaft / OpenAuto | Oui (récepteur ouvert) | Ces récepteurs acceptent un certificat non-Google |
 
-## Ce qu'il y a dedans (v0.2)
+**Ce que Car Studio apporte :** une interface qui ressemble à ce que tu veux, qui affiche **toutes**
+les apps installées, qui lit la vraie météo et le vrai lecteur média, et qui se règle dans les moindres
+détails — sans passer par les restrictions d'Android Auto. Sur un autoradio Android ou via un miroir,
+c'est un vrai launcher. Voir [`docs/DEVICE_COMPATIBILITY.md`](docs/DEVICE_COMPATIBILITY.md).
 
-- **Moteur de thème** : accent, secondaire, fond, surface, rayon des angles, intensité du halo,
-  échelle de l'interface, police, forme des icônes, dégradé on/off, fond d'écran, style d'horloge.
-- **3 accueils** : `Dock` (média + grille), `Split` (colonne info + grille), `Focus` (tableau de bord).
-- **Météo réelle et légère** : Open-Meteo, ville mémorisée, cache, intervalle réglable,
-  option « Wi-Fi uniquement » pour ne pas consommer les données mobiles.
-- **Média réel** : titre, artiste, pochette et contrôles via `MediaSession`
-  (YouTube Music, Spotify, VLC…). L'accès aux notifications est demandé explicitement.
-- **Toutes les apps installées** : chargement via `PackageManager`, couleur dominante extraite
-  de chaque icône. Écran **Applications** : étoile = favori, œil = afficher / masquer.
+## Aperçu
+
+| Cuivre (défaut) | Ivoire (clair) | Aurore |
+|---|---|---|
+| ![Cuivre](docs/screenshots/home_dock.jpg) | ![Ivoire](docs/screenshots/home_ivoire.jpg) | ![Aurore](docs/screenshots/home_split.jpg) |
+
+| Focus | Néon | Braise |
+|---|---|---|
+| ![Focus](docs/screenshots/home_focus.jpg) | ![Néon](docs/screenshots/home_neon.jpg) | ![Braise](docs/screenshots/home_ember.jpg) |
+
+| Portrait | Ultra-large | Compact 960×540 |
+|---|---|---|
+| ![Portrait](docs/screenshots/home_portrait.jpg) | ![Ultra-large](docs/screenshots/home_ultrawide.jpg) | ![Compact](docs/screenshots/home_compact.jpg) |
+
+| Réglages | Applications | Mode jour |
+|---|---|---|
+| ![Réglages](docs/screenshots/settings.jpg) | ![Applications](docs/screenshots/app_picker.jpg) | ![Jour](docs/screenshots/home_day.jpg) |
+
+Toutes ces images sont générées par les tests, à partir du vrai code Compose
+(`./gradlew recordRoborazziDebug`) — aucune maquette.
+
+## Ce qu'il y a dedans (v0.4)
+
+### Accueil
+- **Trois dispositions** : `Dock` (média + grille + dock d'actions), `Split` (grille + infos),
+  `Focus` (grande horloge + widgets). Une disposition portrait automatique.
+- **Horloge** lisible à distance, chiffres tabulaires, date en français, salutation selon l'heure.
+- **Widget média réel** : pochette, titre, artiste, progression, lecture/pause, précédent/suivant,
+  lecture d'une position précise. Source : `MediaSession` du téléphone.
+- **Widget météo réel** : température, ressenti, min/max, prévisions horaires, icônes dessinées.
+  Source Open-Meteo, cache local, rafraîchissement réglable, option Wi-Fi uniquement.
+- **Toutes les apps installées** : icône réelle (couleur dominante extraite), nom ; appui long pour
+  épingler aux favoris ; grille qui s'adapte au nombre d'apps.
+- **Dock d'actions** : Navigation, Musique, Téléphone, Toutes les apps. Chaque action ouvre la
+  première app compatible réellement installée.
+
+### Design
+- **Neuf palettes** prêtes à l'emploi : Cuivre, Ivoire, Aurore, Forêt, Néon, Graphite, Braise,
+  Océan, Jour.
+- **Moteur de thème** : accent, secondaire, tertiaire, fond, surface, texte, angles, halos, échelle
+  d'interface, police (Sora par défaut), forme des icônes, mode clair/sombre/auto.
+- **Effets premium** : verre, grain, profondeur d'ombre, reflet métallique, lumière ambiante,
+  bordure lumineuse, style de carte (verre / plein / contour).
+- **Typographie éditoriale** : échelle construite sur Sora (300 → 700), titres serrés, libellés
+  espacés, chiffres tabulaires.
+
+### Réglages et personnalisation
+- **Chaque option est expliquée** : titre, description en français simple, valeur en temps réel.
+- **Recherche instantanée** dans tous les réglages (titre + description + mots-clés).
+- **Aperçu en direct** en haut de l'écran de réglages.
+- **Profils nommés** : enregistrer, appliquer, supprimer une configuration complète (thème,
+  disposition, apps, météo). Persistants entre les lancements.
+- **Export / import JSON** du thème, réinitialisation.
 - **Mode démo** : des apps factices pour juger le rendu sans voiture.
-- **Réglages** : chaque option a un titre et une explication. Recherche, aperçu en direct,
-  export / import du thème en JSON, réinitialisation.
-- **Mode conduite** : verrouillage des interactions en roulant, grosses cibles tactiles,
-  réduction des animations, gaucher / droitier, jour / nuit / auto.
-- **Interface adaptative** : paysage large, portrait, split-screen, toutes densités.
+- **Mode conduite** : verrouillage des interactions, cibles tactiles larges.
 
-## Compiler
+### Technique
+- Kotlin, Jetpack Compose Material 3, aucune dépendance lourde (pas de DI, pas de réseau tiers).
+- Persistance locale JSON via `SharedPreferences`.
+- Interface adaptative : paysage large, portrait, 960×540, 1600×720, toutes densités.
+- Tests : logique (JVM) + captures UI (Roborazzi, 4 formats) + tests instrumentés (émulateur).
+- CI GitHub Actions : build, tests, lint, captures, matrice d'émulateurs API 30 / 34.
 
-```bash
-# JDK 21 + Android SDK (compileSdk 35) + Gradle 8.9
-gradle assembleDebug
-# APK : app/build/outputs/apk/debug/app-debug.apk
-```
+## Installer
 
-Un workflow GitHub Actions (`.github/workflows/build.yml`) compile l'APK à chaque push et le
-publie en artefact.
-
-## Tester
+Télécharger l'APK le plus récent dans les artefacts GitHub Actions (`car-studio-debug-apk`) ou dans
+[`dist/`](dist/), puis :
 
 ```bash
-# tests logiques (météo, sérialisation, compatibilité des réglages)
-gradle testDebugUnitTest --tests "com.carstudio.app.LogicTest"
-
-# captures d'écran réelles des 6 écrans (Roborazzi + Robolectric, sans émulateur)
-gradle recordRoborazziDebug
-# PNG : app/build/screenshots/
+adb install -r car-studio-debug.apk
 ```
 
-## Structure
+Au premier lancement :
+1. Accorder l'accès aux notifications (nécessaire pour lire le lecteur média).
+2. Choisir une ville dans **Réglages → Météo**.
+3. Dans **Réglages → Applications**, épingler les apps utiles.
+4. Sur un autoradio Android : définir Car Studio comme écran d'accueil.
 
+## Compiler et tester
+
+Prérequis : JDK 21, Android SDK (compileSdk 35), Gradle 8.9 (le wrapper est fourni).
+
+```bash
+./gradlew assembleDebug              # APK debug
+./gradlew testDebugUnitTest          # tests logiques + captures Roborazzi
+./gradlew recordRoborazziDebug       # régénère les captures dans app/build/screenshots
+./gradlew lintDebug                  # lint Android
+./gradlew connectedDebugAndroidTest  # tests instrumentés (émulateur/appareil)
 ```
-app/src/main/java/com/carstudio/app/
-├── MainActivity.kt
-├── CarState.kt              # état + persistance + apps visibles
-├── data/                    # réglages, thèmes, apps, météo, média, démo
-├── media/                   # service d'accès aux sessions média
-└── ui/
-    ├── CarStudioApp.kt      # navigation accueil / réglages / apps
-    ├── HomeScreen.kt        # les 3 accueils + cartes + grille
-    ├── SettingsScreen.kt    # réglages expliqués + aperçu + import/export
-    ├── AppPickerScreen.kt   # favoris et apps masquées
-    ├── theme/CarTheme.kt    # thème dynamique
-    └── components/          # verre, halos, tuiles d'app, contrôles
-```
 
-## Améliorer le design
+La CI couvre tout cela automatiquement : voir [`.github/workflows/`](.github/workflows).
 
-Le système de design, les tokens, les captures et un prompt prêt à copier-coller sont dans
-[`docs/DESIGN_BRIEF.md`](docs/DESIGN_BRIEF.md).
+## Documentation
 
-Pour ChatGPT, utilise plutôt [`docs/CHATGPT_PACK.md`](docs/CHATGPT_PACK.md) : c'est un fichier
-unique et autonome qui contient le brief **et tout le code source** des écrans à redesigner.
-Tu le joins à la conversation, tu colles le prompt, et ChatGPT peut réécrire les fichiers.
+- [Architecture](docs/ARCHITECTURE.md) — couches, flux de données, décisions.
+- [Design system](docs/DESIGN_SYSTEM.md) — concept, jetons, composants, typographie.
+- [Feuille de route](docs/DEVELOPMENT_ROADMAP.md) — fait / en cours / ensuite.
+- [Journal de développement](docs/DEVELOPMENT_LOG.md) — décisions datées.
+- [Tests](docs/TESTING.md) — ce qui est couvert, ce qui ne l'est pas encore.
+- [Compatibilité appareils](docs/DEVICE_COMPATIBILITY.md) — AA, AAOS, miroir, root.
+- [Sécurité et vie privée](docs/SECURITY.md) — permissions, données, réseau.
+- [Analyse du projet](docs/ANALYSIS.md) — pourquoi cette approche.
 
-## Feuille de route
+## Limites connues
 
-Voir [`docs/ROADMAP.md`](docs/ROADMAP.md).
+- L'app n'a pas été testée sur un véhicule réel ni sur un Pixel 8 Pro physique dans cette session.
+  Les tests couvrent le rendu et la logique, pas le comportement routier.
+- La météo dépend d'Open-Meteo (gratuit, sans clé) et du réseau.
+- Le média dépend de l'accès aux notifications et d'un lecteur compatible.
+- Le mode jour utilise des surfaces claires ; certains fonds très colorés restent à affiner.
+- Android Auto d'origine ne peut pas être remplacé (voir plus haut).
 
 ## Licence
 
-MIT. Projet personnel, non affilié à Google. « Android Auto » est une marque de Google LLC.
+Voir [LICENSE](LICENSE).

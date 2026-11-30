@@ -13,6 +13,10 @@ object DemoApps {
         AppEntry("demo.radio", "Radio", null, 0xFFFF8A3D),
         AppEntry("demo.messages", "Messages", null, 0xFF38D6C4),
         AppEntry("demo.video", "Vidéo", null, 0xFFFF4D4D),
-        AppEntry("demo.files", "Fichiers", null, 0xFFFFD166)
+        AppEntry("demo.files", "Fichiers", null, 0xFFFFD166),
+        AppEntry("demo.youtube", "YouTube", null, 0xFFFF3B3B),
+        AppEntry("demo.spotify", "Spotify", null, 0xFF2FD07A),
+        AppEntry("demo.waze", "Waze", null, 0xFF63D2FF),
+        AppEntry("demo.settings", "Réglages", null, 0xFF9AA7C7)
     )
 }

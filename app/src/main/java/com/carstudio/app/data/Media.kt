@@ -3,6 +3,7 @@ package com.carstudio.app.data
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -16,9 +17,19 @@ import com.carstudio.app.media.MediaListenerService
 data class MediaSnapshot(
     val title: String,
     val artist: String,
+    val album: String = "",
     val playing: Boolean,
-    val art: ImageBitmap?
-)
+    val art: ImageBitmap?,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val canSeek: Boolean = false,
+    val player: String = "",
+    val packageName: String? = null,
+    val updatedAt: Long = 0L
+) {
+    val progress: Float
+        get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+}
 
 object MediaRepository {
 
@@ -53,16 +64,42 @@ object MediaRepository {
             ?: return null
         val artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
-            ?: metadata.getString(MediaMetadata.METADATA_KEY_ALBUM)
             ?: ""
-        val art = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+        val album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+        val art: Bitmap? = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        val state = controller.playbackState
+        val packageName = controller.packageName
         return MediaSnapshot(
             title = title,
             artist = artist,
-            playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING,
-            art = art?.asImageBitmap()
+            album = album,
+            playing = state?.state == PlaybackState.STATE_PLAYING,
+            art = art?.asImageBitmap(),
+            positionMs = state?.position?.coerceAtLeast(0L) ?: 0L,
+            durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0L),
+            canSeek = state?.actions?.and(PlaybackState.ACTION_SEEK_TO) != 0L,
+            player = playerLabel(context, packageName),
+            packageName = packageName,
+            updatedAt = System.currentTimeMillis()
         )
+    }
+
+    private fun playerLabel(context: Context, packageName: String?): String {
+        if (packageName.isNullOrBlank()) return ""
+        return runCatching {
+            val pm = context.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+        }.getOrDefault("")
+    }
+
+    fun openAccessSettings(context: Context) {
+        runCatching {
+            context.startActivity(
+                android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 
     fun playPause(context: Context) {
@@ -80,5 +117,9 @@ object MediaRepository {
 
     fun previous(context: Context) {
         controller(context)?.transportControls?.skipToPrevious()
+    }
+
+    fun seekTo(context: Context, positionMs: Long) {
+        controller(context)?.transportControls?.seekTo(positionMs.coerceAtLeast(0L))
     }
 }

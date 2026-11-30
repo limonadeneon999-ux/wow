@@ -13,12 +13,27 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 @Serializable
+data class HourlyForecast(
+    val time: String,
+    val temperature: Float,
+    val code: Int
+) {
+    /** Heure locale extraite de l'ISO Open-Meteo : "2026-11-26T17:00" -> "17 h". */
+    val label: String
+        get() = time.substringAfter('T', "").take(2).toIntOrNull()
+            ?.let { "%02d h".format(it) } ?: "--"
+}
+
+@Serializable
 data class WeatherSnapshot(
     val city: String,
     val temperature: Float,
     val apparent: Float,
     val code: Int,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val hourly: List<HourlyForecast> = emptyList(),
+    val maxToday: Float? = null,
+    val minToday: Float? = null
 )
 
 object WeatherCodes {
@@ -35,6 +50,19 @@ object WeatherCodes {
         85, 86 -> "Averses de neige"
         95 -> "Orage"
         96, 99 -> "Orage de grêle"
+        else -> "Météo"
+    }
+
+    fun short(code: Int): String = when (code) {
+        0 -> "Dégagé"
+        1, 2 -> "Nuageux"
+        3 -> "Couvert"
+        45, 48 -> "Brouillard"
+        51, 53, 55, 56, 57 -> "Bruine"
+        61, 63, 65, 66, 67 -> "Pluie"
+        71, 73, 75, 77, 85, 86 -> "Neige"
+        80, 81, 82 -> "Averses"
+        95, 96, 99 -> "Orage"
         else -> "Météo"
     }
 
@@ -72,15 +100,47 @@ class WeatherRepository(context: Context) {
             val coords = geocode(city) ?: return@runCatching null
             val url = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=${coords.first}&longitude=${coords.second}" +
-                "&current=temperature_2m,apparent_temperature,weather_code&timezone=auto"
+                "&current=temperature_2m,apparent_temperature,weather_code" +
+                "&hourly=temperature_2m,weather_code" +
+                "&daily=temperature_2m_max,temperature_2m_min" +
+                "&forecast_days=2&timezone=auto"
             val body = get(url) ?: return@runCatching null
-            val current = JSONObject(body).getJSONObject("current")
+            val root = JSONObject(body)
+            val current = root.getJSONObject("current")
+            val nowHour = current.optString("time").take(13)
+
+            val hourlyJson = root.optJSONObject("hourly")
+            val hourly = mutableListOf<HourlyForecast>()
+            if (hourlyJson != null) {
+                val times = hourlyJson.getJSONArray("time")
+                val temps = hourlyJson.getJSONArray("temperature_2m")
+                val codes = hourlyJson.getJSONArray("weather_code")
+                for (i in 0 until times.length()) {
+                    val time = times.getString(i)
+                    if (time.take(13) >= nowHour) {
+                        hourly += HourlyForecast(
+                            time = time,
+                            temperature = temps.getDouble(i).toFloat(),
+                            code = codes.getInt(i)
+                        )
+                    }
+                    if (hourly.size == 6) break
+                }
+            }
+
+            val daily = root.optJSONObject("daily")
+            val maxToday = daily?.optJSONArray("temperature_2m_max")?.optDouble(0)?.toFloat()
+            val minToday = daily?.optJSONArray("temperature_2m_min")?.optDouble(0)?.toFloat()
+
             val snapshot = WeatherSnapshot(
                 city = city,
                 temperature = current.getDouble("temperature_2m").toFloat(),
                 apparent = current.getDouble("apparent_temperature").toFloat(),
                 code = current.getInt("weather_code"),
-                updatedAt = System.currentTimeMillis()
+                updatedAt = System.currentTimeMillis(),
+                hourly = hourly,
+                maxToday = maxToday?.takeIf { !it.isNaN() },
+                minToday = minToday?.takeIf { !it.isNaN() }
             )
             prefs.edit()
                 .putString(KEY_CACHE, json.encodeToString(WeatherSnapshot.serializer(), snapshot))
