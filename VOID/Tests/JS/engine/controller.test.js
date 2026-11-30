@@ -61,6 +61,26 @@ function startEngine(dom, overrides = {}) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const waitFor = async (predicate, timeout = 5000) => {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await wait(20);
+  }
+  return Boolean(predicate());
+};
+
+// Drive the idle-chunk walk to completion instead of sleeping and hoping the
+// runner was fast enough. The engine's own timers also do this in a browser.
+const drainWalk = async (engine, timeout = 8000) => {
+  const deadline = Date.now() + timeout;
+  while (engine.walker && Date.now() < deadline) {
+    engine.walkPage();
+    await wait(5);
+  }
+  return !engine.walker;
+};
+
 test('classic banner page: ads hidden, article intact', async () => {
   const dom = await open('classic.html');
   const { engine } = startEngine(dom);
@@ -283,7 +303,7 @@ test('an ad deep in a long page is reached by progressive walks', async () => {
   assert.ok(engine.stats().inspected < 130, 'first pass stays inside its budget');
   // jsdom has no requestIdleCallback, so VOID falls back to a short timer; a
   // real browser finishes the walk in a few idle periods.
-  await wait(1500);
+  assert.ok(await drainWalk(engine), 'the walk reaches the end of the document');
   assert.equal(document.getElementById('deep-ad').getAttribute('data-void-hidden'), '1');
   assert.equal(engine.stats().scheduler.scans, 0, 'walking does not fight the mutation scheduler');
 
@@ -294,7 +314,7 @@ test('an ad deep in a long page is reached by progressive walks', async () => {
 test('engine reports what it did, with reasons', async () => {
   const dom = await open('classic.html');
   const { engine, events } = startEngine(dom);
-  await wait(150);
+  assert.ok(await waitFor(() => events.length >= 2), 'the engine reports what it hid');
 
   assert.ok(events.length >= 2);
   for (const event of events) {
@@ -323,7 +343,7 @@ test('aggressiveness threshold changes what is hidden', async () => {
     cosmeticRules,
   });
   strict.start();
-  await wait(80);
+  assert.ok(await drainWalk(strict));
   assert.equal(document.getElementById('promo').getAttribute('data-void-hidden'), '1');
   strict.stop();
   dom.window.close();
@@ -341,7 +361,7 @@ test('aggressiveness threshold changes what is hidden', async () => {
     cosmeticRules,
   });
   conservative.start();
-  await wait(80);
+  assert.ok(await drainWalk(conservative));
   assert.equal(document2.getElementById('promo').getAttribute('data-void-hidden'), null);
   conservative.stop();
   dom2.window.close();
