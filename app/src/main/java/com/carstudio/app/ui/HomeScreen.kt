@@ -549,7 +549,7 @@ private fun MediaText(
             Text(
                 media?.artist?.takeIf { it.isNotBlank() }
                     ?: if (hasAccess) "Lance une app de musique pour démarrer"
-                    else "Autorise l'accès aux notifications dans les Réglages",
+                    else "Autorise l'accès aux notifications",
                 style = MaterialTheme.typography.bodySmall,
                 color = onSurface.copy(alpha = 0.55f),
                 maxLines = 1,
