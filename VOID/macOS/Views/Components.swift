@@ -29,6 +29,8 @@ struct SectionTitle: View {
             .font(.system(size: 10.5, weight: .semibold))
             .tracking(1.1)
             .foregroundStyle(.secondary)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityLabel(text)
     }
 }
 
@@ -64,6 +66,9 @@ struct StatTile: View {
             RoundedRectangle(cornerRadius: 13, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
         )
+        // VoiceOver should read one sentence per tile, not four fragments.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(caption.map { "\(title): \(value). \($0)" } ?? "\(title): \(value)")
     }
 }
 
@@ -102,6 +107,19 @@ struct StatusRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(status.spokenName). \(title). \(detail)")
+    }
+}
+
+extension DiagnosticCheck.Status {
+    /// Status is conveyed by colour and icon; VoiceOver needs the words.
+    var spokenName: String {
+        switch self {
+        case .pass: return "OK"
+        case .warning: return "Warning"
+        case .failure: return "Failure"
         }
     }
 }

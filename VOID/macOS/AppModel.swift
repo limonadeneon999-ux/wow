@@ -22,6 +22,13 @@ final class AppModel: ObservableObject {
 
     private let environment = VoidEnvironment.shared
     private var timer: Timer?
+    // Diagnostics hash every rule pack on first read; recomputing them on every
+    // tick would burn CPU for a report that has not changed.
+    private var diagnosticsSignature = ""
+
+    /// How often the dashboard re-reads the on-disk snapshot. The store is
+    /// append-only and the UI does not need sub-second freshness.
+    private static let refreshInterval: TimeInterval = 10
 
     var activePack: InstalledRulePack? {
         packs.first { $0.isActive }
@@ -43,10 +50,10 @@ final class AppModel: ObservableObject {
 
     func startMonitoring() {
         guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: Self.refreshInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refreshFromDisk() }
         }
-        timer?.tolerance = 1
+        timer?.tolerance = 3
     }
 
     func stopMonitoring() {
@@ -65,7 +72,20 @@ final class AppModel: ObservableObject {
         snapshot = environment.stats.currentSnapshot()
         settings = environment.settings.current()
         packs = environment.rulePacks.installedPacks()
-        diagnostics = environment.diagnostics()
+
+        // Pack validation is cached by the store, so this signature is cheap and
+        // the diagnostics report is only rebuilt when its inputs changed.
+        let signature = [
+            packs.first(where: { $0.isActive })?.version ?? "-",
+            String(settings.protectionEnabled),
+            settings.aggressiveness.rawValue,
+            String(settings.customRules.hashValue),
+            String(snapshot.lastEventAt?.timeIntervalSince1970 ?? 0),
+        ].joined(separator: "|")
+        if signature != diagnosticsSignature {
+            diagnostics = environment.diagnostics()
+            diagnosticsSignature = signature
+        }
         lastRefresh = Date()
     }
 

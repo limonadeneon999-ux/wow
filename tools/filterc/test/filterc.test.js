@@ -146,3 +146,27 @@ test('every emitted rule is structurally valid for Safari', () => {
     assert.ok(rule.condition.urlFilter || rule.condition.regexFilter);
   }
 });
+
+test('compiling the same sources twice produces identical bytes', async () => {
+  const { compileConfig } = await import('../src/compile.js');
+  const { readFile } = await import('node:fs/promises');
+  const path = await import('node:path');
+
+  const root = process.cwd();
+  const config = JSON.parse(await readFile(path.join(root, 'VOID/Filters/filters.config.json'), 'utf8'));
+  const options = {
+    sources: config.sources.filter((source) => !source.remote),
+    budgets: config.budgets,
+    generatedAt: new Date(0).toISOString(),
+    root,
+  };
+
+  const first = await compileConfig(options);
+  const second = await compileConfig(options);
+
+  for (const name of ['void-content-blocker.json', 'void-dnr.json']) {
+    assert.equal(first.files[name], second.files[name], `${name} is not deterministic`);
+  }
+  assert.deepEqual(first.manifest, second.manifest);
+  assert.ok(first.manifest.ruleCounts.contentBlocker > 0);
+});

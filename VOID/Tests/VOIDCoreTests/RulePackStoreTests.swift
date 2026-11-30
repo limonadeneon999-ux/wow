@@ -275,4 +275,26 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(report.worstStatus, .failure)
         XCTAssertEqual(report.checks.first?.status, .failure)
     }
+
+    func testPackValidationIsCachedUntilTheFilesChange() throws {
+        let request = makePack()
+        let pack = try store.install(request)
+
+        let first = try XCTUnwrap(store.installedPacks().first)
+        XCTAssertEqual(first.version, pack.version)
+        XCTAssertTrue(first.isValid)
+
+        // Rewrite the content blocker file with a rule the validator rejects:
+        // the cache must notice the change and re-validate.
+        let broken = try JSONEncoder().encode([
+            ContentBlockerRule(
+                trigger: .init(urlFilter: "([unclosed"),
+                action: .init(type: .block)
+            ),
+        ])
+        try broken.write(to: pack.directory.appendingPathComponent("content-blocker.json"))
+
+        let second = try XCTUnwrap(store.installedPacks().first)
+        XCTAssertFalse(second.isValid, "a changed pack must be validated again")
+    }
 }

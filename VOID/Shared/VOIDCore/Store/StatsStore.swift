@@ -27,16 +27,20 @@ public final class StatsStore: @unchecked Sendable {
     }
 
     /// Record events, update the snapshot and append them to the event log.
+    ///
+    /// The lock covers the write as well: two concurrent batches writing
+    /// snapshots out of order would silently lose the older one's totals.
     public func record(_ events: [BlockEvent]) {
         guard !events.isEmpty else { return }
         lock.lock()
+        defer { lock.unlock() }
         for event in events {
             apply(event, to: &snapshot)
         }
-        let updated = snapshot
-        lock.unlock()
-
-        persist(events: events, snapshot: updated)
+        // One sort per batch instead of one per event: a batch can carry 200
+        // events and the site list holds up to 500 entries.
+        snapshot.sites.sort { $0.total > $1.total }
+        persist(events: events, snapshot: snapshot)
     }
 
     public func clear() {
@@ -96,7 +100,6 @@ public final class StatsStore: @unchecked Sendable {
 
         snapshot.firstEventAt = min(snapshot.firstEventAt ?? event.timestamp, event.timestamp)
         snapshot.lastEventAt = max(snapshot.lastEventAt ?? event.timestamp, event.timestamp)
-        snapshot.sites.sort { $0.total > $1.total }
     }
 
     private func persist(events: [BlockEvent], snapshot: StatsSnapshot) {

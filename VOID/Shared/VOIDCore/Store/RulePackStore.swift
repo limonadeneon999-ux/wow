@@ -40,6 +40,11 @@ public final class RulePackStore: @unchecked Sendable {
 
     private let root: URL
     private let lock = NSLock()
+    // Validation hashes every rule file, so repeated reads of an unchanged pack
+    // must not repeat it. The stamp covers size and modification date of the
+    // three files that make up a pack.
+    private let cacheLock = NSLock()
+    private var packCache: [String: (stamp: String, pack: InstalledRulePack)] = [:]
 
     public init(root: URL) {
         self.root = root.appendingPathComponent("RulePacks", isDirectory: true)
@@ -181,6 +186,15 @@ public final class RulePackStore: @unchecked Sendable {
     // MARK: - Loading
 
     public func loadPack(at directory: URL) -> InstalledRulePack? {
+        let key = directory.path
+        let stamp = Self.stamp(for: directory)
+        cacheLock.lock()
+        let cached = packCache[key]
+        cacheLock.unlock()
+        if let cached, cached.stamp == stamp {
+            return cached.pack
+        }
+
         let manifestURL = directory.appendingPathComponent("manifest.json")
         let cbURL = directory.appendingPathComponent("content-blocker.json")
         let dnrURL = directory.appendingPathComponent("dnr.json")
@@ -196,7 +210,7 @@ public final class RulePackStore: @unchecked Sendable {
         let attributes = try? FileManager.default.attributesOfItem(atPath: directory.path)
         let installedAt = (attributes?[.creationDate] as? Date) ?? Date(timeIntervalSince1970: 0)
 
-        return InstalledRulePack(
+        let pack = InstalledRulePack(
             version: directory.lastPathComponent,
             manifest: manifest,
             directory: directory,
@@ -204,6 +218,20 @@ public final class RulePackStore: @unchecked Sendable {
             isValid: validation.isValid,
             validationIssues: validation.issues
         )
+        cacheLock.lock()
+        packCache[key] = (stamp, pack)
+        cacheLock.unlock()
+        return pack
+    }
+
+    private static func stamp(for directory: URL) -> String {
+        ["manifest.json", "content-blocker.json", "dnr.json"].map { name -> String in
+            let path = directory.appendingPathComponent(name).path
+            let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+            let size = (attributes?[.size] as? Int) ?? -1
+            let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            return "\(name):\(size):\(modified)"
+        }.joined(separator: "|")
     }
 
     public func contentBlockerData(for pack: InstalledRulePack) -> Data? {

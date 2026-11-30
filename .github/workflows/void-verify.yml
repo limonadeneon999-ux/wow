@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - feature/void-safari-adblocker
+      - feature/void-2.0-engineering
       - main
     paths:
       - "VOID/**"
@@ -42,6 +43,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Verify compiled lists match their sources
+        run: npm run check:lists
+
       - name: Compile filter lists
         run: npm run build:lists
 
@@ -50,6 +54,19 @@ jobs:
 
       - name: Run all JavaScript and filter tests
         run: npm test
+
+      - name: Benchmark the scanning engines
+        run: |
+          set -euo pipefail
+          npm run bench -- --elements 3000 --runs 5 \
+            --max-scan-ms 400 --max-nested-ms 3000 | tee benchmark.json
+
+      - name: Upload the benchmark report
+        uses: actions/upload-artifact@v4
+        with:
+          name: void-benchmark
+          path: benchmark.json
+          retention-days: 14
 
       - name: Validate the Xcode project file
         run: |

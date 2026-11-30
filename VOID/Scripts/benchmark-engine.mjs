@@ -28,6 +28,53 @@ function argument(name, fallback) {
 const ELEMENTS = argument('elements', 3000);
 const RUNS = argument('runs', 5);
 
+function makeNestedPage(depth, breadth) {
+  const build = (level) => {
+    if (level === 0) return '<p>Leaf paragraph of editorial text that must stay visible.</p>';
+    let inner = '';
+    for (let i = 0; i < breadth; i += 1) inner += `<div class="level-${level}">${build(level - 1)}</div>`;
+    return inner;
+  };
+  return `<!DOCTYPE html><body><main>${build(depth)}<div class="ad-slot" id="deep-ad">ad</div></main></body>`;
+}
+
+/**
+ * Deep, narrow documents are the worst case for a per-element classifier: every
+ * container wraps the whole page. This scenario exists to keep that cost honest.
+ */
+async function measureNested() {
+  const samples = [];
+  let elements = 0;
+  let hidden = false;
+
+  for (let run = 0; run < RUNS; run += 1) {
+    const dom = new JSDOM(makeNestedPage(7, 3), { pretendToBeVisual: true, url: 'https://nested.example/' });
+    dom.window.Element.prototype.getBoundingClientRect = () => ({
+      width: 300, height: 250, top: 0, left: 0, right: 300, bottom: 250, x: 0, y: 0, toJSON() {},
+    });
+    const engine = new VoidEngine({
+      document: dom.window.document,
+      hostname: 'nested.example',
+      settings: { aggressiveness: 'balanced', cosmeticFilteringEnabled: true, heuristicDetectionEnabled: true },
+      cosmeticRules: [],
+    });
+    const started = performance.now();
+    engine.start();
+    const deadline = Date.now() + 20000;
+    while (engine.walker && Date.now() < deadline) {
+      engine.walkPage();
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    samples.push(performance.now() - started);
+    elements = dom.window.document.querySelectorAll('*').length;
+    hidden = dom.window.document.getElementById('deep-ad')?.getAttribute('data-void-hidden') === '1';
+    engine.stop();
+    dom.window.close();
+  }
+
+  return { samples, elements, hidden };
+}
+
 function makePage(count) {
   const blocks = [];
   for (let i = 0; i < count; i += 1) {
@@ -143,11 +190,14 @@ function measureClassifier() {
 }
 
 const scan = await measureScan();
+const nested = await measureNested();
 const classifier = measureClassifier();
 
 const scanStats = statistics(scan.samples);
 const classifierStats = statistics(classifier.samples);
 const perElement = (scanStats.median * 1000) / ELEMENTS;
+const maxScanMs = argument('max-scan-ms', 0);
+const maxNestedMs = argument('max-nested-ms', 0);
 const classificationsPerSecond = (classifier.iterations / classifierStats.median) * 1000;
 
 
@@ -173,6 +223,13 @@ const report = {
     maxMs: Number(scanStats.max.toFixed(2)),
     microsecondsPerElement: Number(perElement.toFixed(1)),
   },
+  nested: {
+    elements: nested.elements,
+    runs: RUNS,
+    deepAdHidden: nested.hidden,
+    medianMs: Number(statistics(nested.samples).median.toFixed(1)),
+    maxMs: Number(statistics(nested.samples).max.toFixed(1)),
+  },
   classifier: {
     iterationsPerRun: classifier.iterations,
     medianMs: Number(classifierStats.median.toFixed(2)),
@@ -182,3 +239,19 @@ const report = {
 };
 
 console.log(JSON.stringify(report, null, 2));
+
+// Optional ceilings for CI: generous enough for a slow shared runner, tight
+// enough to fail on an order-of-magnitude regression.
+const failures = [];
+if (maxScanMs && scanStats.median > maxScanMs) {
+  failures.push(`scan median ${scanStats.median.toFixed(1)} ms exceeds ${maxScanMs} ms`);
+}
+if (maxNestedMs && report.nested.medianMs > maxNestedMs) {
+  failures.push(`nested median ${report.nested.medianMs} ms exceeds ${maxNestedMs} ms`);
+}
+if (!nested.hidden) failures.push('the nested ad was not hidden');
+
+if (failures.length) {
+  console.error(`benchmark gate failed: ${failures.join('; ')}`);
+  process.exitCode = 1;
+}

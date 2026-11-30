@@ -89,4 +89,26 @@ final class StatsStoreTests: XCTestCase {
         XCTAssertEqual(week.count, 7)
         XCTAssertEqual(week.last?.total, 4)
     }
+
+    func testConcurrentBatchesDoNotLoseCounts() {
+        let store = StatsStore(directory: directory)
+        let batches = 8
+        let perBatch = 50
+        let group = DispatchGroup()
+
+        for _ in 0..<batches {
+            DispatchQueue.global().async(group: group) {
+                for index in 0..<perBatch {
+                    store.record([BlockEvent(domain: "site\(index % 5).example", kind: .network)])
+                }
+            }
+        }
+        group.wait()
+
+        let snapshot = store.currentSnapshot()
+        XCTAssertEqual(snapshot.network, batches * perBatch)
+        XCTAssertEqual(snapshot.total, batches * perBatch)
+        XCTAssertEqual(snapshot.sites.count, 5)
+        XCTAssertTrue(snapshot.sites[0].total >= snapshot.sites[1].total, "sites stay sorted by volume")
+    }
 }

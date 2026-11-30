@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - feature/void-safari-adblocker
+      - feature/void-2.0-engineering
       - main
     paths:
       - "VOID/**"

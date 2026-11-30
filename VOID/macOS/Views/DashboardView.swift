@@ -37,6 +37,7 @@ struct DashboardView: View {
                     .font(.system(size: 52, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
+                    .accessibilityLabel("Blocked so far: \(model.totalBlocked.voidFormatted)")
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 3) {
@@ -119,6 +120,11 @@ struct DashboardView: View {
                     }
                 }
                 .frame(height: 150)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Blocked per day, last seven days")
+                .accessibilityValue(
+                    week.map { "\(String($0.day.suffix(5))): \($0.total.voidFormatted)" }.joined(separator: ", ")
+                )
             }
         }
     }
