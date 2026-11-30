@@ -213,6 +213,24 @@ test('spa page: injected ad removed, later route left alone', async () => {
   dom.window.close();
 });
 
+test('stopping the engine restores what it hid', async () => {
+  const dom = await open('classic.html');
+  const { engine } = startEngine(dom);
+  const document = dom.window.document;
+
+  const banner = document.querySelector('.ad-banner');
+  assert.equal(banner.getAttribute('data-void-hidden'), '1', 'hidden while running');
+  assert.equal(banner.style.getPropertyValue('display'), 'none');
+
+  engine.stop();
+
+  assert.equal(banner.getAttribute('data-void-hidden'), null, 'attribute cleared on stop');
+  assert.equal(banner.style.getPropertyValue('display'), '', 'inline display cleared on stop');
+  assert.equal(document.querySelectorAll('[data-void-hidden="1"]').length, 0);
+
+  dom.window.close();
+});
+
 test('paused site: engine can be stopped and hides nothing afterwards', async () => {
   const dom = await open('classic.html');
   const { engine } = startEngine(dom);

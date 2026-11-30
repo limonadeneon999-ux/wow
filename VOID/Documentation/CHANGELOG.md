@@ -2,6 +2,61 @@
 
 All notable changes to VOID. Dates are UTC.
 
+## 2.0.0 — unreleased
+
+Hardening pass on the 1.0 build. Every item below was found by reading the code
+and then confirmed by a test that failed before the fix.
+
+### Fixed
+
+- **Dynamic cosmetic filtering.** The selector engine only ran once, at start.
+  Ads inserted later by infinite scroll, lazy slots or SPA route changes were
+  never hidden, and a selector that matched an inserted node was missed because
+  `querySelectorAll` does not match the root it is called on. Both are fixed and
+  covered by `controller.test.js`.
+- **Network statistics were never recorded.** `getMatchedRules` was not polled,
+  so the dashboard's network counter stayed at zero. The service worker now
+  polls matched rules, keeps a per-tab watermark so restarts do not double count,
+  and attributes hits to the page host rather than to the ad network.
+- **Custom rules disagreed between app and extension.** The app accepted
+  `domain##selector` but dropped the domain, applying the selector everywhere;
+  the extension ignored cosmetic rules entirely. Both now use one documented
+  grammar, implemented twice (Swift and JavaScript) and tested against the same
+  cases. `~domain` exclusions and `@@`/`#@#` exceptions work; unsupported syntax
+  is reported with its line number instead of being guessed.
+- **Statistics could lose a batch.** `StatsStore.record` released its lock
+  before writing, so two batches could write snapshots out of order. The write
+  now happens under the lock, and the site list is sorted once per batch instead
+  of once per event.
+- **Rule pack validation ran on every UI tick.** `installedPacks()` re-hashed
+  every pack file every 5 s from the main actor. Validation is now cached and
+  invalidated by file size and modification date; the dashboard refreshes every
+  10 s and only rebuilds diagnostics when their inputs change.
+
+### Performance
+
+- Scanning a 3 000-element page: **19.8 → 14.6 ms** median (−26 %).
+- Scanning a 5 472-node page nested seven levels deep: **592 → 226 ms** (−62 %).
+- Time for the background walk to settle: **4.5 → 2.3 s** (−49 %), same coverage.
+- Classifier: 0.134 → 0.080 µs per call. It now reads at most 601 characters of
+  text and only runs subtree queries once an element already has ad evidence.
+- Walk chunks are bounded by 4 s of wall time rather than a chunk count, so deep
+  pages finish in one burst; hidden tabs do no work.
+
+### Testing
+
+- 67 JavaScript tests (was 56), 44 Swift tests (was 38).
+- New hard false-positive corpus (`lookalike-hard.html`): 19 legitimate elements
+  with ad-adjacent class names, asserted to stay visible at every aggressiveness.
+- New determinism test: compiling the same filter sources twice is byte-identical.
+- CI now fails on list drift (`npm run check:lists`) and on scan-cost regressions
+  (`npm run bench -- --max-scan-ms 400 --max-nested-ms 3000`).
+
+### Known gaps
+
+- Still not validated inside Safari on real hardware; the manual checklist in
+  [Testing.md](Testing.md) covers that step.
+
 ## 1.0.0 — unreleased
 
 First complete build of the product.

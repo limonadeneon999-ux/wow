@@ -124,6 +124,31 @@ export class VoidEngine {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers = [];
     this.document.removeEventListener?.('scroll', this.scrollHandler);
+    this.restore();
+  }
+
+  /**
+   * Undo every change made to the page.
+   *
+   * Pausing a site has to mean "this page looks like it would without VOID".
+   * Without this, a pause left the ads hidden until the user reloaded, which
+   * reads as a broken switch.
+   */
+  restore() {
+    const document = this.document;
+    if (!document?.querySelectorAll) return;
+
+    for (const element of document.querySelectorAll('[data-void-hidden="1"]')) {
+      element.removeAttribute('data-void-hidden');
+      element.style?.removeProperty?.('display');
+    }
+    for (const element of document.querySelectorAll('[data-void-collapsed="1"]')) {
+      element.removeAttribute('data-void-collapsed');
+      element.style?.removeProperty?.('display');
+    }
+
+    this.judged = new WeakMap();
+    this.selectorIndex = null;
   }
 
   /**

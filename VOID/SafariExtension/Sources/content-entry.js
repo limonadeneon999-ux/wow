@@ -114,6 +114,8 @@ browser.runtime.onMessage.addListener((message) => {
   return undefined;
 });
 
+// A batch can still be queued when the user navigates away or hides the tab.
+// Without these two hooks the last second of activity is lost on every page.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) flushEvents();
 });

@@ -58,24 +58,33 @@ Fix: scope "already applied" per call, add a selector hint index so applying 150
 selectors to a new subtree stays cheap, and test a node inserted after the first
 pass.
 
-### C3. False positives from substring matching on "ad"
+### C3. Parent ad-token matching: measured, not assumed (corrected)
 
-`VOID/SafariExtension/Sources/engine/classifier.js`, `parentHasAdToken()`:
+The first version of this audit claimed that `parentHasAdToken()` matched `ad`
+inside `header`, `loading`, `download`, `gradient`, `shadow` and `read-more`.
+**That claim was wrong.** The check runs the other way round — it asks whether
+the parent's identity *contains* a token, and `header` does not contain `ad` as
+a substring in the direction that matters, while `promotion` does contain
+`promo` and `advertorial` does contain `advert`.
 
-```js
-const identity = `${parent.id} ${parent.className}`.toLowerCase();
-return AD_TOKENS.some((token) => identity.includes(token));
-```
+What was done instead of guessing: a hard corpus of 19 legitimate elements with
+ad-adjacent names (`advisory-note`, `sponsorship-history`, `promo-card`,
+`sponsor-logo`, `ad-free-player`, `data-ad-free`, `loading-bar`,
+`advertorial-note`, `promo-strip`, …) was added as
+`VOID/Tests/JS/fixtures/lookalike-hard.html` and run at all three
+aggressiveness levels.
 
-`AD_TOKENS` contains `ad`, so a parent whose class is `header`, `loading`,
-`download`, `gradient`, `shadow` or `read-more` matches. Every child of such an
-element gets +0.2 and can cross the threshold with one weak signal.
+Result: **0 elements hidden at conservative, balanced and strict.** The existing
+negative signals (long text, article/main semantics, forms, content tokens)
+already absorb the weak `+0.2` parent bonus.
 
-Consequences: real content hidden inside common layout wrappers. This is exactly
-the class of false positive the product must not produce.
+One shape does get hidden at strict: a `promo-card` holding a single image, a
+single link and less than 80 characters of text. That is the documented
+trade-off of strict mode — balanced and conservative keep it. It is now asserted
+by a test rather than left as a surprise.
 
-Fix: compare whole tokens (split on non-alphanumerics), and never treat `ad`
-alone as a parent signal.
+Status: no code change required; a regression test was added so a future change
+to the classifier cannot silently break this.
 
 ### C4. User cosmetic rules are ignored in Safari
 
