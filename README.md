@@ -44,6 +44,11 @@ c'est un vrai launcher. Voir [`docs/DEVICE_COMPATIBILITY.md`](docs/DEVICE_COMPAT
 |---|---|---|
 | ![Portrait](docs/screenshots/matrix_portrait_dock.jpg) | ![Ultra-large](docs/screenshots/matrix_ultrawide_dock.jpg) | ![Compact](docs/screenshots/matrix_compact_dock.jpg) |
 
+Captures prises sur émulateur (Pixel 6, Android 11 et 14) par la CI, à chaque changement d'interface :
+
+| ![Android 11](docs/screenshots/emulator_api_30.jpg) | ![Android 14](docs/screenshots/emulator_api_34.jpg) |
+|---|---|
+
 | Réglages | Applications | Mode jour |
 |---|---|---|
 | ![Réglages](docs/screenshots/settings.jpg) | ![Applications](docs/screenshots/app_picker.jpg) | ![Jour](docs/screenshots/home_day.jpg) |
