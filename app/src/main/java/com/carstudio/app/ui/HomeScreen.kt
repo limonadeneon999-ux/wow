@@ -490,7 +490,7 @@ private fun MediaPanel(state: CarState, modifier: Modifier = Modifier) {
 
     BoxWithConstraints(modifier) {
         val narrow = maxWidth < 520.dp
-        val artSize = if (narrow) 76.dp else (maxHeight - 40.dp).coerceIn(72.dp, 168.dp)
+        val artSize = if (narrow) 96.dp else (maxHeight - 40.dp).coerceIn(72.dp, 168.dp)
         val compactHeight = maxHeight < 190.dp
         GlassCard(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp)) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -950,16 +950,16 @@ private fun DockBar(state: CarState, onOpenApps: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             GlassCard(contentPadding = PaddingValues(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
-                    DockItem(Icons.Rounded.Navigation, "Navigation", true, compact) {
+                    DockItem(Icons.Rounded.Navigation, "Navigation", "Nav.", true, compact) {
                         if (!state.launchFirst(NAV_PACKAGES)) onOpenApps()
                     }
-                    DockItem(Icons.Rounded.MusicNote, "Musique", false, compact) {
+                    DockItem(Icons.Rounded.MusicNote, "Musique", "Musique", false, compact) {
                         if (!state.launchFirst(MUSIC_PACKAGES)) onOpenApps()
                     }
-                    DockItem(Icons.Rounded.Phone, "Téléphone", false, compact) {
+                    DockItem(Icons.Rounded.Phone, "Téléphone", "Appel", false, compact) {
                         if (!state.dial()) onOpenApps()
                     }
-                    DockItem(Icons.Rounded.Apps, "Toutes les apps", false, compact, onOpenApps)
+                    DockItem(Icons.Rounded.Apps, "Toutes les apps", "Apps", false, compact, onOpenApps)
                 }
             }
         }
@@ -970,6 +970,7 @@ private fun DockBar(state: CarState, onOpenApps: () -> Unit) {
 private fun DockItem(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
+    shortLabel: String,
     active: Boolean,
     compact: Boolean,
     onClick: () -> Unit
@@ -990,11 +991,22 @@ private fun DockItem(
         .clickable(onClick = onClick)
         .height(56.dp)
     if (compact) {
-        Box(base.width(58.dp), contentAlignment = Alignment.Center) {
+        Column(
+            base.width(64.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
             Icon(
                 icon, contentDescription = label,
-                tint = if (active) MaterialTheme.colorScheme.primary else onSurface.copy(alpha = 0.6f),
-                modifier = Modifier.size(22.dp)
+                tint = if (active) MaterialTheme.colorScheme.primary else onSurface.copy(alpha = 0.65f),
+                modifier = Modifier.size(19.dp)
+            )
+            Text(
+                shortLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = if (active) MaterialTheme.colorScheme.primary
+                else onSurface.copy(alpha = 0.55f),
+                maxLines = 1
             )
         }
     } else {
