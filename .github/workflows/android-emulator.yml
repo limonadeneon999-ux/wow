@@ -78,7 +78,8 @@ jobs:
             adb shell wm dismiss-keyguard || true
             ./gradlew connectedDebugAndroidTest --no-daemon --max-workers=2
             mkdir -p artifacts
-            adb pull /sdcard/Android/data/com.carstudio.app/files/home.png               artifacts/emulator_home_api_${{ matrix.api }}.png || true
+            # Gradle desinstalle l'app apres les tests : on la reinstalle pour la capture.
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -W -n com.carstudio.app/.MainActivity
             sleep 8
             adb exec-out screencap -p > artifacts/emulator_api_${{ matrix.api }}.png
