@@ -124,15 +124,6 @@ function broadcast(message) {
   });
 }
 
-async function notifyTabsOfState() {
-  broadcast({
-    type: MESSAGE.state,
-    settings: state.settings,
-    paused: false,
-    cosmeticRules: await cosmeticRules(),
-  });
-}
-
 async function handleMessage(message, sender) {
   await ensureState();
   const domain = message?.domain || hostOf(sender?.tab?.url) || hostOf(sender?.url) || '';
@@ -220,6 +211,8 @@ async function handleMessage(message, sender) {
 
     case 'void:clear-stats': {
       state.stats = { network: 0, cosmetic: 0, heuristic: 0, tracker: 0, days: {}, sites: {}, firstEventAt: null, lastEventAt: null };
+      state.networkStats.matched = 0;
+      state.networkStats.watermarks = {};
       lastTabCounts = new Map();
       await persist();
       await updateBadge();
@@ -253,50 +246,67 @@ function forwardToApp(domain, events) {
 }
 
 /**
- * Attribute DNR matches to sites. Counts are deltas per tab so a repeated poll
- * cannot inflate the statistics.
+ * Attribute DNR matches to sites.
+ *
+ * Timestamped entries are filtered against a persisted per-tab watermark, so a
+ * service-worker restart cannot re-count history. Versions that return entries
+ * without timestamps fall back to cumulative deltas for the lifetime of the
+ * worker.
  */
 async function pollNetworkStats() {
   await ensureState();
   if (state.settings.protectionEnabled === false || state.settings.networkFilteringEnabled === false) return;
 
-  const result = await collectMatchedRules();
+  const watermarks = state.networkStats.watermarks || {};
+  const result = await collectMatchedRules(watermarks);
   state.networkStats.supported = result.supported;
   state.networkStats.lastPollAt = new Date().toISOString();
+  state.networkStats.timestamped = result.timestamped;
   if (result.error) state.networkStats.error = result.error;
+
   if (!result.supported) {
     await persist();
     return;
   }
 
-  let changed = false;
+  let changed = 0;
+  let newestHost = null;
+  let newestDelta = 0;
+
   for (const match of result.matches) {
-    const previous = lastTabCounts.get(match.tabId) || 0;
-    const delta = Math.max(0, match.count - previous);
-    lastTabCounts.set(match.tabId, match.count);
+    const delta = result.timestamped
+      ? match.count
+      : Math.max(0, match.count - (lastTabCounts.get(match.tabId) || 0));
+    if (!result.timestamped) lastTabCounts.set(match.tabId, match.count);
+    if (match.latest) watermarks[String(match.tabId)] = match.latest;
     if (!delta) continue;
 
-    let host = match.host;
-    if (!host) {
-      try {
-        const tab = await browser.tabs.get(match.tabId);
-        host = hostOf(tab?.url) || '';
-      } catch {
-        host = '';
-      }
+    // Attribute to the page, not to the ad network: "top sites" must mean
+    // "sites you visit", and a blocked host is not a site you visited.
+    let host = '';
+    try {
+      const tab = await browser.tabs.get(match.tabId);
+      host = hostOf(tab?.url) || '';
+    } catch {
+      host = '';
     }
+    if (!host) host = match.host || '';
     if (!host) continue;
 
-    applyEvents(state, [{ kind: 'network', count: delta }], host);
+    applyEvents(state, [{ kind: 'network', count: delta, resourceHost: match.host }], host);
     state.networkStats.matched += delta;
-    changed = true;
+    changed += delta;
+    if (delta > newestDelta) {
+      newestDelta = delta;
+      newestHost = host;
+    }
   }
 
+  state.networkStats.watermarks = watermarks;
+  await persist();
   if (changed) {
-    await persist();
     await updateBadge();
-    const domain = [...state.stats.sites.entries()].sort((a, b) => (b[1].lastSeen || '').localeCompare(a[1].lastSeen || ''))[0]?.[0];
-    if (domain) forwardToApp(domain, [{ kind: 'network', count: 1 }]);
+    if (newestHost) forwardToApp(newestHost, [{ kind: 'network', count: newestDelta }]);
   }
 }
 
@@ -326,12 +336,15 @@ if (browser.alarms) {
   browser.alarms.create(ALARM_NAME, { periodInMinutes: 1 });
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name !== ALARM_NAME) return;
-    pollNetworkStats().catch(() => {});
+    return pollNetworkStats().catch(() => {});
   });
 }
 
 if (browser.tabs && browser.tabs.onRemoved) {
-  browser.tabs.onRemoved.addListener((tabId) => lastTabCounts.delete(tabId));
+  browser.tabs.onRemoved.addListener((tabId) => {
+    lastTabCounts.delete(tabId);
+    if (state?.networkStats?.watermarks) delete state.networkStats.watermarks[String(tabId)];
+  });
 }
 
 ensureState().then(() => updateBadge());

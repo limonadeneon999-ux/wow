@@ -15,7 +15,16 @@ const resources = path.join(here, '../../../SafariExtension/Resources');
  */
 function createBrowser() {
   const store = new Map();
-  const calls = { sessionRules: [], rulesets: [], badge: [], messages: [], native: [], listeners: [] };
+  const calls = {
+    sessionRules: [],
+    rulesets: [],
+    badge: [],
+    messages: [],
+    native: [],
+    listeners: [],
+    alarmListeners: [],
+    matchedRules: [],
+  };
 
   const browser = {
     storage: {
@@ -59,7 +68,7 @@ function createBrowser() {
     },
     alarms: {
       create: () => {},
-      onAlarm: { addListener: () => {} },
+      onAlarm: { addListener: (listener) => calls.alarmListeners.push(listener) },
     },
     declarativeNetRequest: {
       getSessionRules: async () => calls.sessionRules.at(-1)?.addRules ?? [],
@@ -69,12 +78,7 @@ function createBrowser() {
       updateEnabledRulesets: async (options) => {
         calls.rulesets.push(options);
       },
-      getMatchedRules: async () => ({
-        rulesMatchedInfo: [
-          { tabId: 1, rule: { ruleId: 1 } },
-          { tabId: 1, rule: { ruleId: 1 } },
-        ],
-      }),
+      getMatchedRules: async () => ({ rulesMatchedInfo: calls.matchedRules }),
     },
   };
 
@@ -214,6 +218,60 @@ test('a wedged app cannot block the bridge', async () => {
   assert.equal(result.ok, false);
   assert.equal(result.reason, 'timeout');
   assert.ok(Date.now() - started < 500, 'the timeout wins over a promise that never settles');
+});
+
+test('network matches are attributed, persisted and never counted twice', async () => {
+  await send({ type: 'void:clear-stats' });
+  calls.matchedRules = [
+    { tabId: 1, rule: { ruleId: 1 }, timeStamp: '2026-11-30T10:00:00.000Z' },
+    { tabId: 1, rule: { ruleId: 1 }, timeStamp: '2026-11-30T10:00:01.000Z' },
+    { tabId: 1, rule: { ruleId: 2 }, timeStamp: '2026-11-30T10:00:02.000Z' },
+  ];
+
+  const poll = calls.alarmListeners[0];
+  assert.ok(poll, 'the maintenance alarm is registered');
+  await poll({ name: 'void-maintenance' });
+
+  const afterFirst = await send({ type: 'void:get-stats' });
+  assert.equal(afterFirst.stats.network, 3, 'three matches counted');
+  assert.equal(afterFirst.networkStats.supported, true);
+  assert.equal(afterFirst.networkStats.timestamped, true);
+  assert.equal(afterFirst.networkStats.watermarks['1'], '2026-11-30T10:00:02.000Z');
+
+  // The same entries come back on the next poll: nothing may be re-counted.
+  await poll({ name: 'void-maintenance' });
+  const afterSecond = await send({ type: 'void:get-stats' });
+  assert.equal(afterSecond.stats.network, 3, 'watermark prevents double counting');
+
+  // One new match is counted exactly once.
+  calls.matchedRules = [
+    ...calls.matchedRules,
+    { tabId: 1, rule: { ruleId: 1 }, timeStamp: '2026-11-30T10:05:00.000Z' },
+  ];
+  await poll({ name: 'void-maintenance' });
+  const afterThird = await send({ type: 'void:get-stats' });
+  assert.equal(afterThird.stats.network, 4);
+  assert.equal(afterThird.stats.sites['news.example'].total, 4, 'attributed to the tab host');
+
+  const persisted = store.get('void.state.v1');
+  assert.equal(persisted.stats.network, 4, 'statistics reach storage, not just memory');
+});
+
+test('without timestamps the poll falls back to per-tab deltas', async () => {
+  await send({ type: 'void:clear-stats' });
+  calls.matchedRules = [
+    { tabId: 1, rule: { ruleId: 1 } },
+    { tabId: 1, rule: { ruleId: 1 } },
+  ];
+  const poll = calls.alarmListeners[0];
+  await poll({ name: 'void-maintenance' });
+  const first = await send({ type: 'void:get-stats' });
+  assert.equal(first.networkStats.timestamped, false);
+
+  const before = first.stats.network;
+  await poll({ name: 'void-maintenance' });
+  const second = await send({ type: 'void:get-stats' });
+  assert.equal(second.stats.network, before, 'unchanged cumulative count adds nothing');
 });
 
 test('unknown messages are rejected without throwing', async () => {

@@ -23,7 +23,14 @@ export function emptyState() {
       firstEventAt: null,
       lastEventAt: null,
     },
-    networkStats: { supported: null, lastPollAt: null, matched: 0, activeVersion: null },
+    networkStats: {
+      supported: null,
+      lastPollAt: null,
+      matched: 0,
+      activeVersion: null,
+      timestamped: null,
+      watermarks: {},
+    },
     activePackVersion: null,
     lastUpdated: null,
   };
