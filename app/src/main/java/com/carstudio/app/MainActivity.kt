@@ -18,9 +18,12 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
+        // Permet aux tests instrumentés et à la CI de capturer un écran précis :
+        //   adb shell am start -n com.carstudio.app/.MainActivity -e screen settings
+        val initialScreen = intent?.getStringExtra("screen") ?: "home"
         setContent {
             val state = remember { CarState(applicationContext) }
-            CarStudioApp(state)
+            CarStudioApp(state, initialScreen = initialScreen)
         }
     }
 }

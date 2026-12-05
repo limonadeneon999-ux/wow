@@ -297,7 +297,7 @@ private fun settingsSections(
             },
             SettingItem(
                 "Mode clair ou sombre",
-                "Auto respecte la palette : Ivoire et Jour restent clairs, les palettes sombres restent sombres. Jour et Nuit forcent le mode.",
+                "S'applique quand le mode global est sur Auto : Auto garde l'intention de la palette, Jour et Nuit forcent ce mode.",
                 "clair sombre jour nuit mode auto"
             ) {
                 SettingCard("Mode clair ou sombre", "Auto garde l'intention de la palette.") {
@@ -821,10 +821,10 @@ private fun settingsSections(
             },
             SettingItem(
                 "Jour / nuit",
-                "Auto suit l'heure et la luminosité. Jour force le thème clair, nuit force le sombre.",
+                "Force le mode clair ou sombre partout, quelle que soit la palette. Auto laisse chaque palette décider (Ivoire et Jour restent clairs).",
                 "nuit jour sombre clair thème"
             ) {
-                SettingCard("Jour / nuit", "Auto suit l'heure et la luminosité.") {
+                SettingCard("Jour / nuit", "Prioritaire sur le mode de la palette.") {
                     ChoiceRow(
                         listOf("auto" to "Auto", "day" to "Jour", "night" to "Nuit"),
                         s.nightMode

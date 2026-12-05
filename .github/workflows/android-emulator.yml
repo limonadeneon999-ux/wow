@@ -88,9 +88,19 @@ jobs:
             adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
             adb shell input keyevent KEYCODE_BACK || true
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell am start -W -n com.carstudio.app/.MainActivity
-            sleep 10
-            adb exec-out screencap -p > artifacts/emulator_api_${{ matrix.api }}.png
+            for screen in home settings apps; do
+              adb shell am force-stop com.carstudio.app
+              adb shell am start -W -n com.carstudio.app/.MainActivity -e screen $screen > /dev/null
+              sleep 7
+              adb exec-out screencap -p > artifacts/emulator_api_${{ matrix.api }}_$screen.png
+            done
+            # Portrait : c'est la ou les anciennes mises en page cassaient.
+            adb shell settings put system user_rotation 0
+            adb shell am force-stop com.carstudio.app
+            adb shell am start -W -n com.carstudio.app/.MainActivity -e screen settings > /dev/null
+            sleep 7
+            adb exec-out screencap -p > artifacts/emulator_api_${{ matrix.api }}_settings_portrait.png
+            adb shell settings put system user_rotation 1
 
       - name: Rapports
         if: always()
