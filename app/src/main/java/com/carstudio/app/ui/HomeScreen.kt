@@ -3,13 +3,17 @@ package com.carstudio.app.ui
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +33,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryFull
@@ -129,23 +136,153 @@ fun HomeScreen(state: CarState, onOpenSettings: () -> Unit, onOpenApps: () -> Un
     }
     val clock = rememberClock(settings.theme.clockStyle == "analog")
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val portrait = maxHeight > maxWidth
-        val compact = maxWidth < 700.dp
-        val padding = if (compact) 16.dp else 24.dp
-        Column(Modifier.fillMaxSize().padding(horizontal = padding, vertical = 16.dp)) {
-            Header(
-                clock = clock,
-                state = state,
-                compact = compact,
-                onOpenSettings = onOpenSettings
-            )
-            Spacer(Modifier.height(if (compact) 10.dp else 14.dp))
-            when {
-                portrait -> PortraitLayout(state, favorites, clock, onOpenApps, compact, Modifier.weight(1f))
-                settings.layout == "split" -> SplitLayout(state, favorites, onOpenApps, compact, Modifier.weight(1f))
-                settings.layout == "focus" -> FocusLayout(state, favorites, clock, onOpenApps, compact, Modifier.weight(1f))
-                else -> DashboardLayout(state, favorites, onOpenApps, compact, Modifier.weight(1f))
+    var lastTouch by remember { mutableStateOf(System.currentTimeMillis()) }
+    var asleep by remember { mutableStateOf(false) }
+    val idleMinutes = settings.screensaverMinutes
+    LaunchedEffect(lastTouch, idleMinutes, asleep) {
+        if (idleMinutes <= 0 || asleep) return@LaunchedEffect
+        delay(idleMinutes * 60_000L)
+        asleep = true
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        lastTouch = System.currentTimeMillis()
+                    }
+                }
+            }
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val portrait = maxHeight > maxWidth
+            val compact = maxWidth < 700.dp
+            val padding = if (compact) 16.dp else 24.dp
+            Column(Modifier.fillMaxSize().padding(horizontal = padding, vertical = 16.dp)) {
+                Header(
+                    clock = clock,
+                    state = state,
+                    compact = compact,
+                    onOpenSettings = onOpenSettings
+                )
+                Spacer(Modifier.height(if (compact) 10.dp else 14.dp))
+                when {
+                    portrait -> PortraitLayout(state, favorites, clock, onOpenApps, compact, Modifier.weight(1f))
+                    settings.layout == "split" -> SplitLayout(state, favorites, onOpenApps, compact, Modifier.weight(1f))
+                    settings.layout == "focus" -> FocusLayout(state, favorites, clock, onOpenApps, compact, Modifier.weight(1f))
+                    else -> DashboardLayout(state, favorites, onOpenApps, compact, Modifier.weight(1f))
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = asleep,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            IdleScreen(state, clock) { asleep = false }
+        }
+    }
+}
+
+/**
+ * Écran de veille : horloge plein écran, météo et piste en cours, sans aucun
+ * bouton. Un simple contact ramène au tableau de bord.
+ */
+@Composable
+internal fun IdleScreen(state: CarState, clock: Calendar, onWake: () -> Unit = {}) {
+    val weather = rememberWeather(state)
+    val media = rememberMediaSnapshot(state.settings.mediaPackage)
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val primary = MaterialTheme.colorScheme.primary
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.97f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onWake
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        BoxWithConstraints {
+            val big = maxWidth > 900.dp
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = if (big) 96.dp else 32.dp, vertical = 40.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    greeting(clock).uppercase(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = primary,
+                    letterSpacing = 6.sp
+                )
+                Spacer(Modifier.height(if (big) 24.dp else 12.dp))
+                Text(
+                    formatTime(clock, state.settings.theme.clockStyle),
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = if (big) 190.sp else 104.sp,
+                        letterSpacing = (-4).sp
+                    ),
+                    color = onSurface
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    formatDate(clock),
+                    style = if (big) MaterialTheme.typography.headlineSmall
+                    else MaterialTheme.typography.titleMedium,
+                    color = onSurface.copy(alpha = 0.6f)
+                )
+                Spacer(Modifier.height(if (big) 40.dp else 20.dp))
+                if (weather != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        WeatherGlyph(weather.code, if (big) 30.dp else 22.dp)
+                        Text(
+                            "${weather.temperature.roundToInt()}°",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = onSurface
+                        )
+                        Text(
+                            WeatherCodes.label(weather.code),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = onSurface.copy(alpha = 0.6f)
+                        )
+                    }
+                }
+                if (media != null) {
+                    Spacer(Modifier.height(if (big) 28.dp else 16.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.MusicNote, null,
+                            tint = primary.copy(alpha = 0.8f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            media.title + if (media.artist.isNotBlank()) " · ${media.artist}" else "",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = onSurface.copy(alpha = 0.55f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(Modifier.height(if (big) 56.dp else 28.dp))
+                Text(
+                    "Touche l'écran pour revenir",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = onSurface.copy(alpha = 0.3f)
+                )
             }
         }
     }

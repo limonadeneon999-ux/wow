@@ -663,6 +663,25 @@ private fun settingsSections(
                 ) { value -> state.update { it.copy(showActions = value) } }
             },
             SettingItem(
+                "Écran de veille",
+                "Après un temps sans contact, l'écran devient une horloge plein cadre avec la météo et la piste en cours. Un contact ramène au tableau de bord. Très reposant la nuit, et moins de pixels allumés.",
+                "veille économiseur écran horloge nuit repos"
+            ) {
+                SettingCard("Écran de veille", "Horloge plein écran après inactivité.") {
+                    ChoiceRow(
+                        listOf(
+                            "0" to "Jamais",
+                            "2" to "2 min",
+                            "5" to "5 min",
+                            "10" to "10 min"
+                        ),
+                        s.screensaverMinutes.toString()
+                    ) { value ->
+                        state.update { it.copy(screensaverMinutes = value.toIntOrNull() ?: 0) }
+                    }
+                }
+            },
+            SettingItem(
                 "Mode démo",
                 "Affiche des apps factices pour juger le rendu sans voiture. À désactiver pour retrouver tes vraies apps.",
                 "démo test aperçu"

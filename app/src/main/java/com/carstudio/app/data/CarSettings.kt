@@ -20,6 +20,7 @@ data class CarSettings(
     val leftHanded: Boolean = false,
     val nightMode: String = "auto",
     val ambient: Boolean = true,
+    val screensaverMinutes: Int = 0,
     val weatherCity: String = "Paris",
     val weatherRefreshMinutes: Int = 60,
     val weatherWifiOnly: Boolean = true,

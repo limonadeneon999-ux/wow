@@ -71,7 +71,9 @@ Toutes ces images sont générées par les tests, à partir du vrai code Compose
 - **Horloge** lisible à distance, chiffres tabulaires, date en français, salutation selon l'heure.
 - **Widget média réel** : pochette, titre, artiste, progression, lecture/pause, précédent/suivant,
   lecture d'une position précise. Source : `MediaSession` du téléphone.
-- **Widget météo réel** : température, ressenti, min/max, prévisions horaires, icônes dessinées.
+- **Widget météo réel** : température, ressenti, min/max, prévisions horaires puis trois jours, icônes dessinées.
+- **Écran de veille** : après inactivité, une horloge plein cadre avec la météo et la piste en cours ; un contact ramène au tableau de bord.
+- **Lecteur préféré** : quand Spotify et YouTube Music tournent en même temps, Car Studio pilote celui que tu choisis.
   Source Open-Meteo, cache local, rafraîchissement réglable, option Wi-Fi uniquement.
 - **Toutes les apps installées** : icône réelle (couleur dominante extraite), nom ; appui long pour
   épingler aux favoris ; grille qui s'adapte au nombre d'apps.

@@ -1,6 +1,7 @@
 package com.carstudio.app
 
 import com.carstudio.app.ui.AppPickerScreen
+import com.carstudio.app.ui.IdleScreen
 import com.carstudio.app.ui.SettingsScreen
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +24,9 @@ class PhonePortraitScreensTest : ScreenshotBase() {
 
     @Test
     fun picker() = screenShot("phone_picker") { AppPickerScreen(it, onClose = {}) }
+
+    @Test
+    fun idle() = screenShot("phone_idle") { IdleScreen(it, java.util.Calendar.getInstance()) }
 }
 
 /** Pixel 8 Pro horizontal : 915 × 412 dp. */
@@ -47,4 +51,7 @@ class CarScreensTest : ScreenshotBase() {
 
     @Test
     fun picker() = screenShot("car_picker") { AppPickerScreen(it, onClose = {}) }
+
+    @Test
+    fun idle() = screenShot("car_idle") { IdleScreen(it, java.util.Calendar.getInstance()) }
 }
