@@ -49,15 +49,34 @@ object MediaRepository {
         }
     }.getOrDefault(false)
 
-    fun controller(context: Context): MediaController? = runCatching {
+    fun sessions(context: Context): List<MediaController> = runCatching {
         val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
-        val sessions = manager.getActiveSessions(component(context))
-        sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-            ?: sessions.firstOrNull { it.metadata != null }
-    }.getOrNull()
+        manager.getActiveSessions(component(context))
+    }.getOrDefault(emptyList())
 
-    fun snapshot(context: Context): MediaSnapshot? {
-        val controller = controller(context) ?: return null
+    /**
+     * Lecteur à piloter : celui choisi dans les réglages s'il existe encore,
+     * sinon la session en lecture, sinon la première qui a des métadonnées.
+     */
+    fun controller(context: Context, preferred: String = ""): MediaController? {
+        val sessions = sessions(context)
+        if (preferred.isNotBlank()) {
+            sessions.firstOrNull { it.packageName == preferred && it.metadata != null }?.let { return it }
+        }
+        return sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: sessions.firstOrNull { it.metadata != null }
+    }
+
+    /** Lecteurs actuellement visibles, pour la liste des réglages. */
+    fun players(context: Context): List<Pair<String, String>> = sessions(context)
+        .filter { it.metadata != null }
+        .map { it.packageName to playerLabel(context, it.packageName) }
+        .filter { it.second.isNotBlank() }
+        .distinctBy { it.first }
+        .sortedBy { it.second.lowercase() }
+
+    fun snapshot(context: Context, preferred: String = ""): MediaSnapshot? {
+        val controller = controller(context, preferred) ?: return null
         val metadata = controller.metadata ?: return null
         val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
@@ -102,8 +121,8 @@ object MediaRepository {
         }
     }
 
-    fun playPause(context: Context) {
-        val controller = controller(context) ?: return
+    fun playPause(context: Context, preferred: String = "") {
+        val controller = controller(context, preferred) ?: return
         if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) {
             controller.transportControls.pause()
         } else {
@@ -111,15 +130,15 @@ object MediaRepository {
         }
     }
 
-    fun next(context: Context) {
-        controller(context)?.transportControls?.skipToNext()
+    fun next(context: Context, preferred: String = "") {
+        controller(context, preferred)?.transportControls?.skipToNext()
     }
 
-    fun previous(context: Context) {
-        controller(context)?.transportControls?.skipToPrevious()
+    fun previous(context: Context, preferred: String = "") {
+        controller(context, preferred)?.transportControls?.skipToPrevious()
     }
 
-    fun seekTo(context: Context, positionMs: Long) {
-        controller(context)?.transportControls?.seekTo(positionMs.coerceAtLeast(0L))
+    fun seekTo(context: Context, positionMs: Long, preferred: String = "") {
+        controller(context, preferred)?.transportControls?.seekTo(positionMs.coerceAtLeast(0L))
     }
 }

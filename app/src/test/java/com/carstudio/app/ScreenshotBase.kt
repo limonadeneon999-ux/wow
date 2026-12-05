@@ -83,6 +83,11 @@ abstract class ScreenshotBase {
             {"city":"Paris","temperature":12.4,"apparent":10.1,"code":3,
              "updatedAt":${System.currentTimeMillis()},
              "maxToday":14.0,"minToday":7.0,
+             "daily":[
+               {"date":"2026-11-27","max":13.0,"min":6.0,"code":3},
+               {"date":"2026-11-28","max":11.0,"min":5.0,"code":61},
+               {"date":"2026-11-29","max":9.0,"min":4.0,"code":2}
+             ],
              "hourly":[
                {"time":"2026-11-26T15:00","temperature":14.0,"code":2},
                {"time":"2026-11-26T16:00","temperature":11.0,"code":3},

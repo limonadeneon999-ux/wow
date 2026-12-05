@@ -25,6 +25,24 @@ data class HourlyForecast(
 }
 
 @Serializable
+data class DailyForecast(
+    val date: String,
+    val max: Float,
+    val min: Float,
+    val code: Int
+) {
+    /** "2026-11-27" -> "ven. 27" (locale française, première lettre en minuscule). */
+    val label: String
+        get() = runCatching {
+            val parsed = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.FRANCE)
+                .parse(date) ?: return@runCatching date
+            java.text.SimpleDateFormat("EEE d", java.util.Locale.FRANCE)
+                .format(parsed)
+                .replace(".", "")
+        }.getOrDefault(date)
+}
+
+@Serializable
 data class WeatherSnapshot(
     val city: String,
     val temperature: Float,
@@ -33,7 +51,8 @@ data class WeatherSnapshot(
     val updatedAt: Long,
     val hourly: List<HourlyForecast> = emptyList(),
     val maxToday: Float? = null,
-    val minToday: Float? = null
+    val minToday: Float? = null,
+    val daily: List<DailyForecast> = emptyList()
 )
 
 object WeatherCodes {
@@ -102,8 +121,8 @@ class WeatherRepository(context: Context) {
                 "?latitude=${coords.first}&longitude=${coords.second}" +
                 "&current=temperature_2m,apparent_temperature,weather_code" +
                 "&hourly=temperature_2m,weather_code" +
-                "&daily=temperature_2m_max,temperature_2m_min" +
-                "&forecast_days=2&timezone=auto"
+                "&daily=temperature_2m_max,temperature_2m_min,weather_code" +
+                "&forecast_days=4&timezone=auto"
             val body = get(url) ?: return@runCatching null
             val root = JSONObject(body)
             val current = root.getJSONObject("current")
@@ -132,6 +151,24 @@ class WeatherRepository(context: Context) {
             val maxToday = daily?.optJSONArray("temperature_2m_max")?.optDouble(0)?.toFloat()
             val minToday = daily?.optJSONArray("temperature_2m_min")?.optDouble(0)?.toFloat()
 
+            val days = mutableListOf<DailyForecast>()
+            if (daily != null) {
+                val dates = daily.optJSONArray("time")
+                val maxes = daily.optJSONArray("temperature_2m_max")
+                val mins = daily.optJSONArray("temperature_2m_min")
+                val codes = daily.optJSONArray("weather_code")
+                if (dates != null && maxes != null && mins != null) {
+                    for (i in 1 until dates.length()) {
+                        days += DailyForecast(
+                            date = dates.getString(i),
+                            max = maxes.getDouble(i).toFloat(),
+                            min = mins.getDouble(i).toFloat(),
+                            code = codes?.optInt(i) ?: 0
+                        )
+                    }
+                }
+            }
+
             val snapshot = WeatherSnapshot(
                 city = city,
                 temperature = current.getDouble("temperature_2m").toFloat(),
@@ -140,7 +177,8 @@ class WeatherRepository(context: Context) {
                 updatedAt = System.currentTimeMillis(),
                 hourly = hourly,
                 maxToday = maxToday?.takeIf { !it.isNaN() },
-                minToday = minToday?.takeIf { !it.isNaN() }
+                minToday = minToday?.takeIf { !it.isNaN() },
+                daily = days
             )
             prefs.edit()
                 .putString(KEY_CACHE, json.encodeToString(WeatherSnapshot.serializer(), snapshot))

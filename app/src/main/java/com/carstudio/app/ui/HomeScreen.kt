@@ -204,12 +204,12 @@ private fun rememberWeather(state: CarState): WeatherSnapshot? {
 }
 
 @Composable
-private fun rememberMediaSnapshot(): MediaSnapshot? {
+private fun rememberMediaSnapshot(preferred: String = ""): MediaSnapshot? {
     val context = LocalContext.current
     var snapshot by remember { mutableStateOf<MediaSnapshot?>(null) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(preferred) {
         while (true) {
-            snapshot = withContext(Dispatchers.IO) { MediaRepository.snapshot(context) }
+            snapshot = withContext(Dispatchers.IO) { MediaRepository.snapshot(context, preferred) }
             delay(if (snapshot?.playing == true) 1000L else 2500L)
         }
     }
@@ -485,7 +485,8 @@ private fun HeroClock(clock: Calendar, state: CarState, modifier: Modifier = Mod
 @Composable
 private fun MediaPanel(state: CarState, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val media = rememberMediaSnapshot()
+    val preferredPlayer = state.settings.mediaPackage
+    val media = rememberMediaSnapshot(preferredPlayer)
     val hasAccess = remember { MediaRepository.hasAccess(context) }
 
     BoxWithConstraints(modifier) {
@@ -512,7 +513,7 @@ private fun MediaPanel(state: CarState, modifier: Modifier = Modifier) {
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
                         )
                     }
-                    MediaControls(media)
+                    MediaControls(media, preferredPlayer)
                 }
             }
         }
@@ -586,7 +587,7 @@ private fun ProgressBlock(media: MediaSnapshot?, state: CarState) {
             onValueChangeFinished = {
                 val target = drag
                 if (target != null && duration > 0) {
-                    MediaRepository.seekTo(context, (target * duration).toLong())
+                    MediaRepository.seekTo(context, (target * duration).toLong(), state.settings.mediaPackage)
                 }
                 drag = null
             },
@@ -607,12 +608,12 @@ private fun ProgressBlock(media: MediaSnapshot?, state: CarState) {
 }
 
 @Composable
-private fun MediaControls(media: MediaSnapshot?) {
+private fun MediaControls(media: MediaSnapshot?, preferred: String = "") {
     val context = LocalContext.current
     val enabled = media != null
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(
-            onClick = { MediaRepository.previous(context) },
+            onClick = { MediaRepository.previous(context, preferred) },
             enabled = enabled
         ) {
             Icon(Icons.Rounded.SkipPrevious, contentDescription = "Précédent")
@@ -626,7 +627,7 @@ private fun MediaControls(media: MediaSnapshot?) {
                     if (enabled) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
                 )
-                .clickable(enabled = enabled) { MediaRepository.playPause(context) },
+                .clickable(enabled = enabled) { MediaRepository.playPause(context, preferred) },
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -639,7 +640,7 @@ private fun MediaControls(media: MediaSnapshot?) {
         }
         Spacer(Modifier.width(6.dp))
         IconButton(
-            onClick = { MediaRepository.next(context) },
+            onClick = { MediaRepository.next(context, preferred) },
             enabled = enabled
         ) {
             Icon(Icons.Rounded.SkipNext, contentDescription = "Suivant")
@@ -701,89 +702,125 @@ private fun WeatherPanel(state: CarState, modifier: Modifier = Modifier) {
     val weather = rememberWeather(state)
     val onSurface = MaterialTheme.colorScheme.onSurface
     GlassCard(modifier, contentPadding = PaddingValues(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Rounded.Cloud, null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(Modifier.width(7.dp))
-            Text(
-                "MÉTÉO",
-                style = MaterialTheme.typography.labelSmall,
-                color = onSurface.copy(alpha = 0.6f),
-                letterSpacing = 2.sp
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                weather?.city ?: "—",
-                style = MaterialTheme.typography.labelSmall,
-                color = onSurface.copy(alpha = 0.4f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                if (weather != null) "${weather.temperature.roundToInt()}°" else "--°",
-                style = MaterialTheme.typography.displaySmall,
-                color = if (weather != null) onSurface else onSurface.copy(alpha = 0.45f)
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.padding(bottom = 6.dp)) {
-                Text(
-                    if (weather != null) WeatherCodes.label(weather.code) else "À connecter",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = onSurface.copy(alpha = 0.75f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        BoxWithConstraints {
+            val tight = maxHeight < 175.dp
+            val roomy = maxHeight > 190.dp && state.settings.weatherDaily
+            Column(Modifier.fillMaxSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.Cloud, null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(17.dp)
                 )
+                Spacer(Modifier.width(7.dp))
                 Text(
-                    if (weather?.maxToday != null && weather.minToday != null) {
-                        "max ${weather.maxToday.roundToInt()}° · min ${weather.minToday.roundToInt()}°"
-                    } else if (weather != null) {
-                        "ressenti ${weather.apparent.roundToInt()}°"
-                    } else {
-                        "Réglages → Météo"
-                    },
+                    "MÉTÉO",
                     style = MaterialTheme.typography.labelSmall,
-                    color = onSurface.copy(alpha = 0.42f),
+                    color = onSurface.copy(alpha = 0.6f),
+                    letterSpacing = 2.sp
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    weather?.city ?: "—",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onSurface.copy(alpha = 0.4f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-        Spacer(Modifier.weight(1f))
-        val hourly = weather?.hourly.orEmpty()
-        if (hourly.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                hourly.take(4).forEach { hour ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        WeatherGlyph(hour.code, 22.dp)
-                        Text(
-                            "${hour.temperature.roundToInt()}°",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = onSurface
-                        )
-                        Text(
-                            hour.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = onSurface.copy(alpha = 0.4f)
-                        )
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    if (weather != null) "${weather.temperature.roundToInt()}°" else "--°",
+                    style = if (tight) MaterialTheme.typography.headlineMedium
+                    else MaterialTheme.typography.displaySmall,
+                    color = if (weather != null) onSurface else onSurface.copy(alpha = 0.45f)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.padding(bottom = 6.dp)) {
+                    Text(
+                        if (weather != null) WeatherCodes.label(weather.code) else "À connecter",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = onSurface.copy(alpha = 0.75f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        if (weather?.maxToday != null && weather.minToday != null) {
+                            "max ${weather.maxToday.roundToInt()}° · min ${weather.minToday.roundToInt()}°"
+                        } else if (weather != null) {
+                            "ressenti ${weather.apparent.roundToInt()}°"
+                        } else {
+                            "Réglages → Météo"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = onSurface.copy(alpha = 0.42f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            val hourly = weather?.hourly.orEmpty()
+            if (hourly.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    hourly.take(4).forEach { hour ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            WeatherGlyph(hour.code, 22.dp)
+                            Text(
+                                "${hour.temperature.roundToInt()}°",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = onSurface
+                            )
+                            Text(
+                                hour.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = onSurface.copy(alpha = 0.4f)
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    weather?.let { "Mis à jour à ${SimpleDateFormat("HH:mm", Locale.FRANCE).format(it.updatedAt)}" }
+                        ?: "Actualise quand le réseau le permet",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onSurface.copy(alpha = 0.4f)
+                )
+            }
+            val days = weather?.daily.orEmpty()
+            if (roomy && days.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    days.take(3).forEach { day ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            WeatherGlyph(day.code, 16.dp)
+                            Text(
+                                day.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = onSurface.copy(alpha = 0.45f)
+                            )
+                            Text(
+                                "${day.max.roundToInt()}°",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = onSurface
+                            )
+                            Text(
+                                "${day.min.roundToInt()}°",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = onSurface.copy(alpha = 0.4f)
+                            )
+                        }
                     }
                 }
             }
-        } else {
-            Text(
-                weather?.let { "Mis à jour à ${SimpleDateFormat("HH:mm", Locale.FRANCE).format(it.updatedAt)}" }
-                    ?: "Actualise quand le réseau le permet",
-                style = MaterialTheme.typography.labelSmall,
-                color = onSurface.copy(alpha = 0.4f)
-            )
+            }
         }
     }
 }

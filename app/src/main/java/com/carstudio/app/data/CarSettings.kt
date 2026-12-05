@@ -23,7 +23,9 @@ data class CarSettings(
     val weatherCity: String = "Paris",
     val weatherRefreshMinutes: Int = 60,
     val weatherWifiOnly: Boolean = true,
+    val weatherDaily: Boolean = true,
     val mediaEnabled: Boolean = true,
+    val mediaPackage: String = "",
     val demoMode: Boolean = false,
     val hiddenApps: List<String> = emptyList()
 )

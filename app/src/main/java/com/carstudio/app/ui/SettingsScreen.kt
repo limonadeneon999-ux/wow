@@ -747,6 +747,17 @@ private fun settingsSections(
                     "Aucune mise à jour en données mobiles.",
                     s.weatherWifiOnly
                 ) { value -> state.update { it.copy(weatherWifiOnly = value) } }
+            },
+            SettingItem(
+                "Prévisions à venir",
+                "Ajoute trois jours de prévisions sous la météo du moment, quand la carte est assez haute pour les afficher.",
+                "prévisions jours demain semaine météo"
+            ) {
+                SwitchRow(
+                    "Prévisions à venir",
+                    "Trois jours sous la carte météo.",
+                    s.weatherDaily
+                ) { value -> state.update { it.copy(weatherDaily = value) } }
             }
         )
     )
@@ -779,6 +790,30 @@ private fun settingsSections(
                         )
                     }) {
                         Text(if (granted) "Vérifier l'autorisation" else "Ouvrir les réglages")
+                    }
+                }
+            },
+            SettingItem(
+                "Lecteur préféré",
+                "Quand deux lecteurs tournent en même temps (Spotify et YouTube Music, par exemple), Car Studio pilote celui choisi ici. « Automatique » suit celui qui joue.",
+                "lecteur spotify youtube music vlc préféré source"
+            ) {
+                val players = remember { MediaRepository.players(context) }
+                SettingCard(
+                    "Lecteur préféré",
+                    "Automatique = celui qui joue en ce moment."
+                ) {
+                    Chips(
+                        listOf("" to "Automatique") + players,
+                        s.mediaPackage
+                    ) { pkg -> state.update { it.copy(mediaPackage = pkg) } }
+                    if (players.isEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Aucun lecteur actif détecté. Lance une lecture, puis reviens ici.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        )
                     }
                 }
             }
