@@ -1,5 +1,6 @@
 package com.carstudio.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.carstudio.app.CarState
@@ -55,6 +58,14 @@ fun AppPickerScreen(state: CarState, onClose: () -> Unit) {
         else source.filter {
             it.label.contains(query, ignoreCase = true) ||
                 it.pkg.contains(query, ignoreCase = true)
+        }
+    }
+    var filter by remember { mutableStateOf("all") }
+    val visible = remember(apps, filter, settings.favorites, settings.hiddenApps) {
+        when (filter) {
+            "favoris" -> apps.filter { it.pkg in settings.favorites }
+            "masquees" -> apps.filter { it.pkg in settings.hiddenApps }
+            else -> apps
         }
     }
     val shape = iconShapeFor(settings.theme.iconShape, settings.theme.corner)
@@ -86,20 +97,16 @@ fun AppPickerScreen(state: CarState, onClose: () -> Unit) {
             placeholder = { Text("Rechercher une app…") }
         )
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "${apps.size} app" + if (apps.size > 1) "s" else "",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                "${settings.favorites.size} favori" + if (settings.favorites.size > 1) "s" else "",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip("all", "Toutes", "${apps.size}", filter) { filter = it }
+            FilterChip("favoris", "Favoris", "${settings.favorites.size}", filter) { filter = it }
+            FilterChip("masquees", "Masquées", "${settings.hiddenApps.size}", filter) { filter = it }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         // Deux colonnes dès qu'il y a de la largeur : on voit 12 apps sans défiler.
         LazyVerticalGrid(
             columns = GridCells.Fixed(if (wide) 2 else 1),
@@ -108,7 +115,21 @@ fun AppPickerScreen(state: CarState, onClose: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 12.dp)
         ) {
-            items(apps, key = { it.pkg }) { app ->
+            if (visible.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        when (filter) {
+                            "favoris" -> "Aucun favori pour l'instant : touche l'étoile d'une app."
+                            "masquees" -> "Aucune app masquée."
+                            else -> "Aucune app ne correspond à « $query »."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                        modifier = Modifier.padding(vertical = 16.dp)
+                    )
+                }
+            }
+            items(visible, key = { it.pkg }) { app ->
                 AppPickerRow(
                     app = app,
                     shape = shape,
@@ -121,6 +142,42 @@ fun AppPickerScreen(state: CarState, onClose: () -> Unit) {
             }
         }
         }
+    }
+}
+
+@Composable
+private fun FilterChip(
+    id: String,
+    label: String,
+    count: String,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    val active = id == selected
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(
+                if (active) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+            )
+            .clickable { onSelect(id) }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (active) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+        )
+        Text(
+            count,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (active) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f)
+            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+        )
     }
 }
 
