@@ -2,6 +2,7 @@ package com.carstudio.app.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,8 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -57,7 +59,9 @@ fun AppPickerScreen(state: CarState, onClose: () -> Unit) {
     }
     val shape = iconShapeFor(settings.theme.iconShape, settings.theme.corner)
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 18.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 840.dp
+        Column(Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Applications", style = MaterialTheme.typography.displaySmall)
@@ -96,9 +100,12 @@ fun AppPickerScreen(state: CarState, onClose: () -> Unit) {
             )
         }
         Spacer(Modifier.height(8.dp))
-        LazyColumn(
-            Modifier.weight(1f),
+        // Deux colonnes dès qu'il y a de la largeur : on voit 12 apps sans défiler.
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(if (wide) 2 else 1),
+            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 12.dp)
         ) {
             items(apps, key = { it.pkg }) { app ->
@@ -112,6 +119,7 @@ fun AppPickerScreen(state: CarState, onClose: () -> Unit) {
                     onHidden = { state.toggleHidden(app.pkg) }
                 )
             }
+        }
         }
     }
 }
@@ -148,9 +156,14 @@ private fun AppPickerRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    app.pkg,
+                    when {
+                        hidden -> "Masquée"
+                        favorite -> "Favori"
+                        else -> app.pkg
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = onSurface.copy(alpha = 0.35f),
+                    color = if (hidden || favorite) primary.copy(alpha = 0.8f)
+                    else onSurface.copy(alpha = 0.35f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

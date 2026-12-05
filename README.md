@@ -44,6 +44,13 @@ c'est un vrai launcher. Voir [`docs/DEVICE_COMPATIBILITY.md`](docs/DEVICE_COMPAT
 |---|---|---|
 | ![Portrait](docs/screenshots/matrix_portrait_dock.jpg) | ![Ultra-large](docs/screenshots/matrix_ultrawide_dock.jpg) | ![Compact](docs/screenshots/matrix_compact_dock.jpg) |
 
+Réglages et sélecteur d'applications, rendus aux trois tailles de référence :
+
+| Téléphone portrait | Téléphone paysage | Autoradio 1280 × 720 |
+|---|---|---|
+| ![Réglages](docs/screenshots/phone_settings.jpg) | ![Réglages paysage](docs/screenshots/phone_settings_land.jpg) | ![Réglages autoradio](docs/screenshots/car_settings.jpg) |
+| ![Apps](docs/screenshots/phone_picker.jpg) | ![Apps paysage](docs/screenshots/phone_picker_land.jpg) | ![Apps autoradio](docs/screenshots/car_picker.jpg) |
+
 Captures prises sur émulateur (Pixel 6, Android 11 et 14) par la CI, à chaque changement d'interface :
 
 | ![Android 11](docs/screenshots/emulator_api_30.jpg) | ![Android 14](docs/screenshots/emulator_api_34.jpg) |

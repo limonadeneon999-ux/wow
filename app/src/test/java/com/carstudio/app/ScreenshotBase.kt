@@ -37,6 +37,23 @@ abstract class ScreenshotBase {
         return state
     }
 
+    /** Rend un écran complet (réglages, sélecteur) dans le thème courant. */
+    protected fun screenShot(
+        name: String,
+        nightMode: String = "night",
+        content: @Composable (CarState) -> Unit
+    ) {
+        val state = newState()
+        render(name) {
+            CarTheme(state.settings.theme, nightMode) {
+                Box(Modifier.fillMaxSize()) {
+                    CarBackground(state.settings.theme, nightMode)
+                    content(state)
+                }
+            }
+        }
+    }
+
     protected fun screenshot(
         name: String,
         layout: String,

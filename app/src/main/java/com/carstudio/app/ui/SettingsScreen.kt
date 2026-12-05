@@ -9,11 +9,13 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items as gridItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
@@ -78,57 +80,67 @@ fun SettingsScreen(
         if (matches.isEmpty()) null else section.copy(items = matches)
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(top = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Réglages", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "Chaque option est expliquée. Touche un titre pour la relire.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                )
-            }
-            IconButton(onClick = onClose) {
-                Icon(Icons.Rounded.Close, contentDescription = "Fermer")
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = CircleShape,
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            placeholder = { Text("Rechercher un réglage…") }
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 28.dp)
-        ) {
-            if (query.isBlank()) {
-                item { PreviewCard(settings) }
-            }
-            visible.forEach { section ->
-                item { SectionTitle(section.title, section.hint) }
-                items(section.items) { item -> item.body() }
-            }
-            if (visible.isEmpty()) {
-                item {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
+        val wide = maxWidth >= 840.dp
+        // Un écran court (téléphone en paysage) n'a pas la place pour l'aperçu.
+        val short = maxHeight < 520.dp
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Réglages", style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        "Aucun réglage ne correspond à « $query ».",
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                        modifier = Modifier.padding(vertical = 20.dp)
+                        "Chaque option est expliquée. Touche un titre pour la relire.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                     )
+                }
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Fermer")
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = CircleShape,
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                placeholder = { Text("Rechercher un réglage…") }
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            // Grille en quinconce : pas de trous quand deux cartes n'ont pas la même hauteur.
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(if (wide) 2 else 1),
+                modifier = Modifier.weight(1f),
+                verticalItemSpacing = 10.dp,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(bottom = 28.dp)
+            ) {
+                if (query.isBlank() && !short) {
+                    item(span = StaggeredGridItemSpan.FullLine) { PreviewCard(settings) }
+                }
+                visible.forEach { section ->
+                    item(span = StaggeredGridItemSpan.FullLine) {
+                        SectionTitle(section.title, section.hint)
+                    }
+                    gridItems(section.items) { item -> item.body() }
+                }
+                if (visible.isEmpty()) {
+                    item(span = StaggeredGridItemSpan.FullLine) {
+                        Text(
+                            "Aucun réglage ne correspond à « $query ».",
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                            modifier = Modifier.padding(vertical = 20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1034,101 +1046,106 @@ private fun Step(number: Int, text: String) {
 @Composable
 private fun PreviewCard(s: CarSettings) {
     val shape = MaterialTheme.shapes.large
-    val colors = wallpaperColors(s.theme.wallpaper, s.theme)
-    val ink = if (s.theme.wallpaper == "daylight") Color(0xFF10131A) else Color.White
+    val cs = MaterialTheme.colorScheme
+    val iconShape = iconShapeFor(s.theme.iconShape, s.theme.corner)
+    val accent = Color(s.theme.accent)
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .height(150.dp)
+            .height(132.dp)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(colors.top, colors.bottom)))
-            .border(1.dp, Color.White.copy(alpha = 0.1f), shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(accent.copy(alpha = 0.20f), cs.surface.copy(alpha = 0.92f))
+                )
+            )
+            .border(1.dp, cs.outline.copy(alpha = 0.25f), shape)
             .padding(16.dp)
     ) {
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val compact = maxWidth < 560.dp
+        Row(
+            Modifier.fillMaxSize().widthIn(max = 820.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Column(Modifier.weight(1f)) {
-                Text("21:42", style = MaterialTheme.typography.headlineMedium, color = ink)
+                Text(
+                    "21:42",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = cs.onSurface
+                )
                 Text(
                     "Aperçu en direct",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ink.copy(alpha = 0.6f)
+                    color = cs.onSurface.copy(alpha = 0.6f)
                 )
-                Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    repeat(4) {
+            }
+            Column(
+                Modifier.weight(if (compact) 1.4f else 1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(cs.surface.copy(alpha = 0.75f))
+                        .border(1.dp, cs.outline.copy(alpha = 0.18f), MaterialTheme.shapes.medium)
+                        .padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(34.dp).clip(iconShape).background(accent.copy(alpha = 0.75f)))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
                         Box(
                             Modifier
-                                .size(32.dp)
-                                .clip(iconShapeFor(s.theme.iconShape, s.theme.corner))
-                                .background(Color(s.theme.accent).copy(alpha = 0.35f))
-                                .border(
-                                    1.dp,
-                                    Color(s.theme.accent).copy(alpha = 0.55f),
-                                    iconShapeFor(s.theme.iconShape, s.theme.corner)
-                                )
+                                .height(5.dp)
+                                .fillMaxWidth(0.85f)
+                                .clip(CircleShape)
+                                .background(cs.onSurface.copy(alpha = 0.55f))
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Box(
+                            Modifier
+                                .height(4.dp)
+                                .fillMaxWidth(0.55f)
+                                .clip(CircleShape)
+                                .background(cs.onSurface.copy(alpha = 0.3f))
                         )
                     }
                 }
             }
-            Column(
-                Modifier.width(150.dp).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(ink.copy(alpha = 0.10f))
-                        .border(1.dp, ink.copy(alpha = 0.08f), MaterialTheme.shapes.medium)
-                        .padding(8.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier
-                                .size(32.dp)
-                                .clip(iconShapeFor(s.theme.iconShape, s.theme.corner))
-                                .background(Color(s.theme.accent).copy(alpha = 0.55f))
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column {
+            if (!compact) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeat(4) {
                             Box(
                                 Modifier
-                                    .height(5.dp)
-                                    .fillMaxWidth(0.85f)
-                                    .clip(CircleShape)
-                                    .background(ink.copy(alpha = 0.55f))
-                            )
-                            Spacer(Modifier.height(5.dp))
-                            Box(
-                                Modifier
-                                    .height(4.dp)
-                                    .fillMaxWidth(0.55f)
-                                    .clip(CircleShape)
-                                    .background(ink.copy(alpha = 0.3f))
+                                    .size(30.dp)
+                                    .clip(iconShape)
+                                    .background(accent.copy(alpha = 0.30f))
+                                    .border(1.dp, accent.copy(alpha = 0.55f), iconShape)
                             )
                         }
                     }
-                }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(ink.copy(alpha = 0.06f))
-                        .padding(10.dp)
-                ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 260.dp)
+                            .height(38.dp)
+                            .clip(CircleShape)
+                            .background(cs.surface.copy(alpha = 0.75f))
+                            .border(1.dp, cs.outline.copy(alpha = 0.18f), CircleShape),
+                        horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        repeat(3) {
+                        repeat(4) {
                             Box(
                                 Modifier
-                                    .size(24.dp)
-                                    .clip(iconShapeFor(s.theme.iconShape, s.theme.corner))
-                                    .background(Color(s.theme.accent).copy(alpha = 0.35f))
+                                    .size(18.dp)
+                                    .clip(iconShape)
+                                    .background(accent.copy(alpha = 0.55f))
                             )
                         }
                     }
@@ -1139,16 +1156,18 @@ private fun PreviewCard(s: CarSettings) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun PresetChips(selected: String, onSelect: (ThemePreset) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Presets.all.forEach { preset ->
             val isSelected = preset.id == selected
             Column(
                 Modifier
-                    .width(132.dp)
+                    .width(124.dp)
                     .clip(MaterialTheme.shapes.medium)
                     .background(
                         if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
@@ -1188,14 +1207,16 @@ private fun PresetChips(selected: String, onSelect: (ThemePreset) -> Unit) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun Chips(
     options: List<Pair<String, String>>,
     selected: String,
     onSelect: (String) -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         options.forEach { (id, label) ->
             val isSelected = id == selected
