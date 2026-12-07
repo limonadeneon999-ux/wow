@@ -79,10 +79,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             if (_state.value.busy) return@launch
             _state.update { it.copy(busy = true) }
-            container.rulesRepository.setMode(mode)
             val apps = container.appRepository.load()
-            val rules = container.rulesRepository.rules.first()
-            val result = container.coordinator.applyRules(rules, apps)
+            val result = container.coordinator.mutate(apps) { it.copy(mode = mode) }
             _state.update { it.copy(busy = false, status = result.status) }
             notify(
                 if (result.success) "Mode de blocage : ${if (mode == BlockMode.REJECT) "rejet immédiat" else "silencieux"}"
@@ -97,9 +95,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             if (_state.value.busy) return@launch
             _state.update { it.copy(busy = true) }
             val apps = container.appRepository.load()
-            val rules = container.rulesRepository.rules.first()
             container.coordinator.syncInterfaces(force = true)
-            val result = container.coordinator.applyRules(rules, apps)
+            val result = container.coordinator.reconcile(apps)
             _state.update { it.copy(busy = false, status = result.status) }
             notify(
                 if (result.success) "${result.status.ruleCount} règles actives" else EngineErrors.message(result.error),
@@ -135,7 +132,6 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
             val result = container.coordinator.panic()
-            if (result.success) container.rulesRepository.setEnabled(false)
             _state.update { it.copy(busy = false, status = result.status) }
             notify(
                 if (result.success) "Règles CELLGUARD supprimées, accès rétabli" else EngineErrors.message(result.error),
@@ -147,7 +143,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun installEngine() {
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
-            val result = container.coordinator.installModule()
+            val result = container.coordinator.installModule(container.appRepository.load())
             _state.update { it.copy(busy = false, status = result.status) }
             notify(
                 if (result.success) "Moteur installé" else EngineErrors.message(result.error),

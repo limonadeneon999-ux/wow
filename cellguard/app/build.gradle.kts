@@ -10,10 +10,25 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-val signingPropsFile = rootProject.file("signing/keystore.properties")
-val signingProps = Properties().apply {
-    if (signingPropsFile.exists()) signingPropsFile.inputStream().use { load(it) }
+// Signing material is NEVER committed. It comes from environment variables
+// (CI secrets) or from a local, git-ignored signing/keystore.properties.
+val localSigningFile = rootProject.file("signing/keystore.properties")
+val localSigningProps = Properties().apply {
+    if (localSigningFile.exists()) localSigningFile.inputStream().use { load(it) }
 }
+
+fun signingValue(envName: String, propertyName: String): String? =
+    System.getenv(envName)?.takeIf { it.isNotBlank() }
+        ?: localSigningProps.getProperty(propertyName)?.takeIf { it.isNotBlank() }
+
+val signingStorePath = signingValue("CELLGUARD_KEYSTORE", "storeFile")
+val signingStorePassword = signingValue("CELLGUARD_KEYSTORE_PASSWORD", "storePassword")
+val signingKeyAlias = signingValue("CELLGUARD_KEY_ALIAS", "keyAlias")
+val signingKeyPassword = signingValue("CELLGUARD_KEY_PASSWORD", "keyPassword")
+val releaseKeystore = signingStorePath?.let { rootProject.file(it) }
+val hasReleaseSigning = releaseKeystore?.isFile == true &&
+    !signingStorePassword.isNullOrBlank() &&
+    !signingKeyAlias.isNullOrBlank()
 
 // Packages the Magisk module and exposes it as an APK asset so the app can
 // install the engine itself.
@@ -64,18 +79,18 @@ android {
         applicationId = "dev.cellguard.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         resourceConfigurations += listOf("fr")
     }
 
     signingConfigs {
-        if (signingPropsFile.exists()) {
+        if (hasReleaseSigning) {
             create("release") {
-                storeFile = rootProject.file(signingProps.getProperty("storeFile"))
-                storePassword = signingProps.getProperty("storePassword")
-                keyAlias = signingProps.getProperty("keyAlias")
-                keyPassword = signingProps.getProperty("keyPassword")
+                storeFile = releaseKeystore
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword ?: signingStorePassword
             }
         }
     }
@@ -85,7 +100,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // Never fall back to the debug key: an unsigned release is preferable
+            // to a release that could be replaced by anyone holding the AOSP key.
+            signingConfig = signingConfigs.findByName("release")
         }
         debug {
             applicationIdSuffix = ".debug"
@@ -134,7 +151,7 @@ androidComponents {
 val collectDist by tasks.registering(Copy::class) {
     dependsOn("assembleRelease", packageMagiskModule)
     from(layout.buildDirectory.file("outputs/apk/release/app-release.apk")) {
-        rename { "cellguard-1.0.0.apk" }
+        rename { "cellguard-1.0.1.apk" }
     }
     from(packageMagiskModule.flatMap { it.archive })
     into(rootProject.file("dist"))

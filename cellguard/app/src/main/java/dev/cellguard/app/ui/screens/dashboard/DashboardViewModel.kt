@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.cellguard.app.core.model.AppEntry
 import dev.cellguard.app.core.model.EngineStatus
 import dev.cellguard.app.core.model.NetInfo
+import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.model.RuleSet
 import dev.cellguard.app.core.model.UiMessage
 import dev.cellguard.app.core.util.EngineErrors
@@ -22,6 +23,7 @@ data class DashboardUiState(
     val rules: RuleSet = RuleSet(),
     val status: EngineStatus = EngineStatus(),
     val network: NetInfo = NetInfo(),
+    val protection: ProtectionState = ProtectionState.OFF,
     val rootAvailable: Boolean? = null,
     val busy: Boolean = false,
     val installing: Boolean = false,
@@ -30,7 +32,7 @@ data class DashboardUiState(
     val total: Int get() = apps.size
     val blockedCount: Int get() = apps.count { it.packageName in rules.blockedPackages }
     val allowedCount: Int get() = total - blockedCount
-    val protectionOn: Boolean get() = rules.enabled && status.enforced
+    val protectionOn: Boolean get() = protection == ProtectionState.ACTIVE
 }
 
 class DashboardViewModel(private val container: AppContainer) : ViewModel() {
@@ -58,6 +60,11 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             launch {
+                container.coordinator.protection.collect { protection ->
+                    _state.update { it.copy(protection = protection) }
+                }
+            }
+            launch {
                 container.packageEvents.collect { refresh() }
             }
             refresh()
@@ -73,8 +80,7 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
             var warning: String? = null
             if (root && status.moduleInstalled) {
                 container.coordinator.syncInterfaces(force = true)
-                val rules = container.rulesRepository.rules.first()
-                val result = container.coordinator.applyRules(rules, apps)
+                val result = container.coordinator.reconcile(apps)
                 status = result.status
                 if (!result.success) {
                     notify(EngineErrors.message(result.error), error = true)
@@ -101,12 +107,18 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
                 return@launch
             }
             _state.update { it.copy(busy = true) }
-            val apps = _state.value.apps
-            val rules = container.rulesRepository.rules.first()
-            val result = container.coordinator.setEnabled(enabled, rules, apps)
+            val apps = _state.value.apps.ifEmpty { container.appRepository.load() }
+            val result = container.coordinator.mutate(apps) { it.copy(enabled = enabled) }
             _state.update { it.copy(busy = false, status = result.status) }
             if (result.success) {
-                notify(if (enabled) "Protection activée" else "Protection désactivée")
+                notify(
+                    when {
+                        !enabled -> "Protection désactivée"
+                        result.state == ProtectionState.PENDING ->
+                            "Protection enregistrée : elle s'appliquera dès qu'un réseau cellulaire sera disponible"
+                        else -> "Protection activée et vérifiée"
+                    }
+                )
             } else {
                 notify(EngineErrors.message(result.error), error = true)
             }
@@ -118,14 +130,15 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
             if (_state.value.busy) return@launch
             _state.update { it.copy(busy = true) }
             val apps = _state.value.apps.ifEmpty { container.appRepository.load() }
-            val rules = container.rulesRepository.rules.first()
             container.coordinator.syncInterfaces(force = true)
-            val result = container.coordinator.applyRules(rules, apps)
+            val result = container.coordinator.reconcile(apps)
             _state.update { it.copy(busy = false, status = result.status, apps = apps) }
             when {
                 !result.success -> notify(EngineErrors.message(result.error), error = true)
                 result.warning == "no_cell_interface" ->
                     notify("Aucune interface cellulaire active : rien à appliquer pour l'instant")
+                result.state == ProtectionState.PENDING ->
+                    notify("Configuration enregistrée : en attente d'une interface cellulaire")
                 else -> notify("${result.status.ruleCount} règles vérifiées et actives")
             }
         }
@@ -135,10 +148,14 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             if (_state.value.installing) return@launch
             _state.update { it.copy(installing = true) }
-            val result = container.coordinator.installModule()
+            val apps = _state.value.apps.ifEmpty { container.appRepository.load() }
+            val result = container.coordinator.installModule(apps)
             _state.update { it.copy(installing = false, status = result.status) }
             if (result.success) {
-                notify("Moteur installé et démon démarré")
+                notify(
+                    if (result.state == ProtectionState.ACTIVE) "Moteur installé, protection active"
+                    else "Moteur installé, configuration préservée"
+                )
                 refresh()
             } else {
                 notify(EngineErrors.message(result.error), error = true)
@@ -150,7 +167,6 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
             val result = container.coordinator.panic()
-            if (result.success) container.rulesRepository.setEnabled(false)
             _state.update { it.copy(busy = false, status = result.status) }
             notify(
                 if (result.success) "Toutes les règles CELLGUARD ont été retirées"

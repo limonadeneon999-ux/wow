@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cellguard.app.core.model.EngineStatus
 import dev.cellguard.app.core.model.NetInfo
+import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.model.Transport
 import dev.cellguard.app.ui.components.CgButton
 import dev.cellguard.app.ui.components.CgCard
@@ -161,6 +162,15 @@ fun DashboardScreen(
                 }
             }
 
+            if (state.protection == ProtectionState.ERROR && state.status.lastError != null) {
+                item {
+                    InfoBanner(
+                        text = "Moteur : ${state.status.lastError}. Aucune modification n'est annoncée comme appliquée sans vérification.",
+                        tone = palette.danger,
+                    )
+                }
+            }
+
             if (state.network.vpnActive) {
                 item {
                     InfoBanner(
@@ -196,8 +206,14 @@ private fun HeroCard(
     onApply: () -> Unit,
 ) {
     val palette = LocalCgPalette.current
-    val active = state.protectionOn
-    val accent = if (active) CgAccents.Turquoise else palette.warning
+    val protection = state.protection
+    val active = protection == ProtectionState.ACTIVE
+    val accent = when (protection) {
+        ProtectionState.ACTIVE -> CgAccents.Turquoise
+        ProtectionState.PENDING -> palette.warning
+        ProtectionState.ERROR -> palette.danger
+        ProtectionState.OFF -> palette.textMuted
+    }
     val fraction = if (state.total == 0) 0f else state.blockedCount.toFloat() / state.total.toFloat()
     CgCard(padding = PaddingValues(0.dp)) {
         Box(
@@ -226,7 +242,12 @@ private fun HeroCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (active) "ACTIVE" else if (state.rules.enabled) "EN ATTENTE" else "INACTIVE",
+                            text = when (protection) {
+                                ProtectionState.ACTIVE -> "ACTIVE"
+                                ProtectionState.PENDING -> "EN ATTENTE"
+                                ProtectionState.ERROR -> "ERREUR"
+                                ProtectionState.OFF -> "INACTIVE"
+                            },
                             style = MaterialTheme.typography.displayMedium.copy(
                                 fontFamily = SpaceGrotesk,
                                 letterSpacing = 1.sp,
@@ -235,11 +256,15 @@ private fun HeroCard(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = when {
-                                !state.rules.enabled -> "Aucune restriction n'est appliquée"
-                                state.blockedCount == 0 -> "Aucune application bloquée pour l'instant"
-                                !active -> "${state.blockedCount} application${if (state.blockedCount > 1) "s" else ""} en attente d'application"
-                                else -> "${state.blockedCount} application${if (state.blockedCount > 1) "s" else ""} privée${if (state.blockedCount > 1) "s" else ""} de données mobiles"
+                            text = when (protection) {
+                                ProtectionState.OFF -> "Aucune restriction n'est appliquée"
+                                ProtectionState.ERROR -> "Application refusée · règles précédentes conservées"
+                                ProtectionState.PENDING ->
+                                    if (state.blockedCount == 0) "Aucune application bloquée pour l'instant"
+                                    else "${state.blockedCount} application${if (state.blockedCount > 1) "s" else ""} enregistrée${if (state.blockedCount > 1) "s" else ""} · en attente du réseau cellulaire"
+                                ProtectionState.ACTIVE ->
+                                    if (state.blockedCount == 0) "Aucune application bloquée pour l'instant"
+                                    else "${state.blockedCount} application${if (state.blockedCount > 1) "s" else ""} privée${if (state.blockedCount > 1) "s" else ""} de données mobiles"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textSecondary,

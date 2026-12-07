@@ -90,6 +90,8 @@ fun AppRow(
     locked: Boolean,
     selected: Boolean,
     selectionMode: Boolean,
+    /** Blocked by configuration, but not enforced in the kernel yet. */
+    pending: Boolean = false,
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -144,9 +146,17 @@ fun AppRow(
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    text = if (blocked) "Données mobiles bloquées" else "Données mobiles autorisées",
+                    text = when {
+                        !blocked -> "Données mobiles autorisées"
+                        pending -> "Blocage en attente du réseau cellulaire"
+                        else -> "Données mobiles bloquées"
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (blocked) palette.danger else palette.textSecondary,
+                    color = when {
+                        !blocked -> palette.textSecondary
+                        pending -> palette.warning
+                        else -> palette.danger
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

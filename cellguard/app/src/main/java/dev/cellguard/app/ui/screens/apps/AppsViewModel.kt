@@ -3,6 +3,7 @@ package dev.cellguard.app.ui.screens.apps
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.cellguard.app.core.model.AppEntry
+import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.model.RuleSet
 import dev.cellguard.app.core.model.UiMessage
 import dev.cellguard.app.core.util.AppFilter
@@ -27,6 +28,7 @@ data class AppsUiState(
     val apps: List<AppEntry> = emptyList(),
     val filtered: List<AppEntry> = emptyList(),
     val rules: RuleSet = RuleSet(),
+    val protection: ProtectionState = ProtectionState.OFF,
     val query: String = "",
     val filter: AppFilter = AppFilter.ALL,
     val scope: AppScope = AppScope.ALL,
@@ -73,6 +75,11 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             launch {
+                container.coordinator.protection.collect { protection ->
+                    _state.update { it.copy(protection = protection) }
+                }
+            }
+            launch {
                 container.packageEvents.collect { load() }
             }
             load()
@@ -111,9 +118,14 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
             _state.update { it.copy(busy = true) }
             val block = !allow
             val target = setOf(entry.packageName)
-            container.rulesRepository.setBlocked(target, blocked = block)
-            val rules = container.rulesRepository.rules.first()
-            val result = container.coordinator.applyRules(rules, _state.value.apps)
+            // Transactional: DataStore is only updated once the engine verified
+            // the new rules. A failure leaves the committed state untouched.
+            val result = container.coordinator.mutate(_state.value.apps) { rules ->
+                rules.copy(
+                    blockedPackages = if (block) rules.blockedPackages + target
+                    else rules.blockedPackages - target
+                )
+            }
             if (result.success) {
                 container.coordinator.record(
                     packageName = entry.packageName,
@@ -122,23 +134,26 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
                     detail = if (block) "Données mobiles bloquées" else "Données mobiles autorisées",
                     success = true,
                 )
+                val suffix = if (block && result.state == ProtectionState.PENDING) {
+                    " (en attente du réseau cellulaire)"
+                } else ""
                 _state.update {
                     it.copy(
                         busy = false,
                         undo = UndoAction(target, wasBlocked = block, label = entry.label),
                         message = UiMessage(
                             ++messageId,
-                            "${entry.label} : ${if (block) "données mobiles bloquées" else "données mobiles autorisées"}",
+                            "${entry.label} : ${if (block) "données mobiles bloquées" else "données mobiles autorisées"}$suffix",
                         ),
                     ).recompute()
                 }
             } else {
-                container.rulesRepository.setBlocked(target, blocked = !block)
                 container.coordinator.record(
                     packageName = entry.packageName,
                     label = entry.label,
                     action = if (block) "BLOCK" else "ALLOW",
-                    detail = EngineErrors.message(result.error),
+                    detail = EngineErrors.message(result.error) +
+                        if (result.restored) " · état précédent conservé" else " · RESTAURATION IMPOSSIBLE",
                     success = false,
                 )
                 _state.update {
@@ -159,9 +174,12 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
         val action = _state.value.undo ?: return
         viewModelScope.launch {
             _state.update { it.copy(busy = true, undo = null) }
-            container.rulesRepository.setBlocked(action.packages, blocked = !action.wasBlocked)
-            val rules = container.rulesRepository.rules.first()
-            val result = container.coordinator.applyRules(rules, _state.value.apps)
+            val result = container.coordinator.mutate(_state.value.apps) { rules ->
+                rules.copy(
+                    blockedPackages = if (!action.wasBlocked) rules.blockedPackages + action.packages
+                    else rules.blockedPackages - action.packages
+                )
+            }
             _state.update { it.copy(busy = false).recompute() }
             notify(
                 if (result.success) "Modification annulée" else EngineErrors.message(result.error),
@@ -212,9 +230,12 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
         val action = _state.value.pendingBulk ?: return
         _state.update { it.copy(pendingBulk = null, busy = true) }
         viewModelScope.launch {
-            container.rulesRepository.setBlocked(action.packages, blocked = action.block)
-            val rules = container.rulesRepository.rules.first()
-            val result = container.coordinator.applyRules(rules, _state.value.apps)
+            val result = container.coordinator.mutate(_state.value.apps) { rules ->
+                rules.copy(
+                    blockedPackages = if (action.block) rules.blockedPackages + action.packages
+                    else rules.blockedPackages - action.packages
+                )
+            }
             if (result.success) {
                 container.coordinator.record(
                     packageName = "bulk",

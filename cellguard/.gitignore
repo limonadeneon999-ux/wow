@@ -6,3 +6,9 @@ local.properties
 *.iml
 .kotlin/
 captures/
+
+# Signing material — never commit private keys
+signing/
+*.jks
+*.keystore
+keystore.properties

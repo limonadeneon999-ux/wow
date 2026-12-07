@@ -11,6 +11,7 @@ MODDIR=${CELLGUARD_MODDIR:-/data/adb/modules/cellguard}
 STATE=${CELLGUARD_STATE:-/data/adb/cellguard}
 CONF="$STATE/rules.conf"
 IFCONF="$STATE/interfaces.conf"
+PENDING="$STATE/rules.pending"
 SIGFILE="$STATE/applied.sig"
 SYSFS=${CELLGUARD_SYSFS:-/sys/class/net}
 REFRESH="$STATE/refresh"
@@ -18,7 +19,7 @@ LOG="$STATE/engine.log"
 LOCK="$STATE/.lock"
 PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
-VERSION="1.0.0"
+VERSION="1.0.1"
 LAST_ERROR=""
 WARNING=""
 
@@ -100,12 +101,13 @@ uid_is_app() {
 
 # Sets: CFG_ENABLED (0/1), CFG_MODE (reject|drop), CFG_UIDS (space separated)
 read_conf() {
+    conf=${1:-$CONF}
     CFG_ENABLED=0
     CFG_MODE=reject
     CFG_UIDS=""
     CFG_ERROR=""
-    [ -f "$CONF" ] || { CFG_ERROR="config_missing"; return 0; }
-    header=$(head -n 1 "$CONF" 2>/dev/null)
+    [ -f "$conf" ] || { CFG_ERROR="config_missing"; return 0; }
+    header=$(head -n 1 "$conf" 2>/dev/null)
     case "$header" in
         "CELLGUARD 1"*) : ;;
         *) CFG_ERROR="bad_header"; return 0 ;;
@@ -122,7 +124,7 @@ read_conf() {
                 fi
                 ;;
         esac
-    done < "$CONF"
+    done < "$conf"
     case "$CFG_ENABLED" in 0|1) : ;; *) CFG_ENABLED=0; CFG_ERROR="bad_enabled";; esac
     case "$CFG_MODE" in reject|drop) : ;; *) CFG_MODE=reject;; esac
     CFG_UIDS=$(echo $CFG_UIDS | tr ' ' '\n' | sort -n -u | tr '\n' ' ')
@@ -345,6 +347,10 @@ apply_family() {
     have=$(count_chain_rules "$ipt" "$target")
     if [ "$have" != "$expected" ]; then
         log "apply_family $fam: rule count mismatch have=$have expected=$expected"
+        # Put the previous chain back in front of traffic before giving up.
+        if [ -n "$act" ] && [ "$(count_chain_rules "$ipt" "$act")" -gt 0 ]; then
+            switch_jump "$ipt" "$fam" "$act" || log "apply_family $fam: restore jump failed"
+        fi
         return 1
     fi
     # Drop the previous chain now that the new one is live.
@@ -357,18 +363,24 @@ apply_family() {
 }
 
 apply_all() {
-    # $1 = "force" to bypass the unchanged check
+    # $1 = "force" to bypass the unchanged check, $2 = config file (default: validated)
     force=${1:-}
+    src_conf=${2:-$CONF}
     init_bins || {
         LAST_ERROR="no_iptables"
         log "iptables binaries unavailable"
         printf '%s\n' "$LAST_ERROR" > "$STATE/last_error" 2>/dev/null
         return 1
     }
-    read_conf
+    read_conf "$src_conf"
     read_interfaces
     LAST_ERROR=""
     WARNING=""
+    # A candidate left over by a crash was never validated: drop it. Applying the
+    # validated configuration below reconciles the kernel with what the app knows.
+    if [ "$src_conf" = "$CONF" ]; then
+        rm -f "$PENDING" 2>/dev/null
+    fi
 
     if [ -n "$CFG_ERROR" ]; then
         LAST_ERROR="config_$CFG_ERROR"
@@ -376,7 +388,9 @@ apply_all() {
         remove_family "$IPT4" 4
         remove_family "$IPT6" 6
         rm -f "$SIGFILE"
-        printf '%s\n' "$LAST_ERROR" > "$STATE/last_error" 2>/dev/null
+        if [ "$src_conf" = "$CONF" ]; then
+            printf '%s\n' "$LAST_ERROR" > "$STATE/last_error" 2>/dev/null
+        fi
         return 1
     fi
 
@@ -386,7 +400,10 @@ apply_all() {
             remove_family "$IPT6" 6
             log "engine disabled: rules removed"
         fi
-        rm -f "$SIGFILE" "$STATE/last_error"
+        rm -f "$SIGFILE"
+        if [ "$src_conf" = "$CONF" ]; then
+            rm -f "$STATE/last_error"
+        fi
         return 0
     fi
 
@@ -397,7 +414,7 @@ apply_all() {
         return 0
     fi
 
-    if [ "$force" != "force" ]; then
+    if [ "$src_conf" = "$CONF" ] && [ "$force" != "force" ]; then
         want="$CFG_MODE|$CFG_UIDS|$IFACES"
         have=""
         [ -f "$SIGFILE" ] && have=$(cat "$SIGFILE" 2>/dev/null)
@@ -414,12 +431,16 @@ apply_all() {
     if [ "$ok" = "1" ]; then
         echo "$CFG_MODE|$CFG_UIDS|$IFACES" > "$SIGFILE"
         now > "$STATE/last_apply"
-        rm -f "$STATE/last_error"
+        if [ "$src_conf" = "$CONF" ]; then
+            rm -f "$STATE/last_error"
+        fi
         log "applied uids=[$CFG_UIDS] ifaces=[$IFACES] mode=$CFG_MODE"
         return 0
     fi
     LAST_ERROR="apply_failed"
-    printf '%s\n' "$LAST_ERROR" > "$STATE/last_error" 2>/dev/null
+    if [ "$src_conf" = "$CONF" ]; then
+        printf '%s\n' "$LAST_ERROR" > "$STATE/last_error" 2>/dev/null
+    fi
     return 1
 }
 
@@ -493,6 +514,7 @@ status_out() {
         WARNING="no_cell_interface"
     fi
     echo "last_apply=$la"
+    if [ -f "$PENDING" ]; then echo "pending=1"; else echo "pending=0"; fi
     echo "last_error=$LAST_ERROR"
     echo "warnings=$WARNING"
     if [ -n "$CFG_ERROR" ]; then
@@ -519,18 +541,19 @@ cmd_apply() {
     return 1
 }
 
-cmd_sync() {
-    src=${1:-}
-    [ -n "$src" ] || { echo "RESULT=error"; echo "ERROR=missing_file"; return 1; }
+validate_config_file() {
+    # $1 = candidate file. Sets VALIDATE_ERROR on failure.
+    VALIDATE_ERROR=""
+    src=$1
+    [ -n "$src" ] || { VALIDATE_ERROR=missing_file; return 1; }
     case "$src" in
-        *"'"*) echo "RESULT=error"; echo "ERROR=bad_path"; return 1 ;;
+        *"'"*) VALIDATE_ERROR=bad_path; return 1 ;;
     esac
-    [ -f "$src" ] || { echo "RESULT=error"; echo "ERROR=file_not_found"; return 1; }
-    # Strict validation before the file can reach the engine.
+    [ -f "$src" ] || { VALIDATE_ERROR=file_not_found; return 1; }
     header=$(head -n 1 "$src" 2>/dev/null)
     case "$header" in
         "CELLGUARD 1"*) : ;;
-        *) echo "RESULT=error"; echo "ERROR=bad_header"; return 1 ;;
+        *) VALIDATE_ERROR=bad_header; return 1 ;;
     esac
     bad=0
     while IFS= read -r line || [ -n "$line" ]; do
@@ -544,13 +567,75 @@ cmd_sync() {
         esac
     done < "$src"
     if [ "$bad" = "1" ]; then
-        echo "RESULT=error"; echo "ERROR=invalid_config"; return 1
+        VALIDATE_ERROR=invalid_config
+        return 1
     fi
+    return 0
+}
+
+restore_validated() {
+    # Re-apply the last validated configuration after a rejected candidate.
+    if [ ! -f "$CONF" ]; then
+        remove_family "$IPT4" 4
+        remove_family "$IPT6" 6
+        rm -f "$SIGFILE"
+        return 0
+    fi
+    # The rebuild may fail while the previous chain is still live: what matters
+    # is the effective kernel state, not the exit code of the re-apply.
+    apply_all force "$CONF" >/dev/null 2>&1
+    n=$(echo ${CFG_UIDS:-} | wc -w)
+    i=$(echo ${IFACES:-} | wc -w)
+    exp=$((n * i))
+    rules_intact "$IPT4" 4 "$exp" && rules_intact "$IPT6" 6 "$exp"
+}
+
+cmd_sync() {
+    # Transactional configuration update:
+    #   1. validate the candidate
+    #   2. apply it from a staging file, rules.conf untouched
+    #   3. promote it to rules.conf only once the kernel accepted it
+    #   4. on any failure, drop the candidate and re-apply the validated config
+    src=${1:-}
+    validate_config_file "$src" || { echo "RESULT=error"; echo "ERROR=$VALIDATE_ERROR"; return 1; }
+    lock_acquire || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
     mkdir -p "$STATE"
-    cp "$src" "$CONF.tmp" 2>/dev/null || { echo "RESULT=error"; echo "ERROR=write_failed"; return 1; }
-    chmod 600 "$CONF.tmp" 2>/dev/null
-    mv "$CONF.tmp" "$CONF" 2>/dev/null || { echo "RESULT=error"; echo "ERROR=write_failed"; return 1; }
-    cmd_apply force
+    if [ "$src" != "$PENDING" ]; then
+        cp "$src" "$PENDING" 2>/dev/null || {
+            lock_release
+            echo "RESULT=error"; echo "ERROR=write_failed"; return 1
+        }
+    fi
+    chmod 600 "$PENDING" 2>/dev/null
+
+    if apply_all force "$PENDING"; then
+        LAST_ERROR=""
+        if ! mv "$PENDING" "$CONF" 2>/dev/null; then
+            LAST_ERROR="write_failed"
+            rm -f "$PENDING"
+            if restore_validated; then rb=ok; else rb=failed; fi
+            lock_release
+            status_out
+            echo "RESULT=error"; echo "ERROR=$LAST_ERROR"; echo "ROLLBACK=$rb"
+            return 1
+        fi
+        log "config committed uids=[$CFG_UIDS] ifaces=[$IFACES] mode=$CFG_MODE"
+        lock_release
+        status_out
+        echo "RESULT=ok"
+        return 0
+    fi
+
+    err=$LAST_ERROR
+    rm -f "$PENDING"
+    if restore_validated; then rb=ok; else rb=failed; fi
+    log "config rejected ($err) rollback=$rb"
+    lock_release
+    status_out
+    echo "RESULT=error"
+    echo "ERROR=$err"
+    echo "ROLLBACK=$rb"
+    return 1
 }
 
 cmd_interfaces() {
@@ -687,12 +772,16 @@ case "${1:-}" in
     interfaces) cmd_interfaces "${2:-}" ;;
     panic|disable) cmd_panic ;;
     enable)
+        mkdir -p "$STATE"
         if [ -f "$CONF" ]; then
-            sed 's/^enabled=0$/enabled=1/' "$CONF" > "$CONF.tmp" 2>/dev/null && mv "$CONF.tmp" "$CONF"
+            sed 's/^enabled=0$/enabled=1/' "$CONF" > "$STATE/rules.candidate" 2>/dev/null
         else
-            printf 'CELLGUARD 1\nenabled=1\nmode=reject\n' > "$CONF"
+            printf 'CELLGUARD 1\nenabled=1\nmode=reject\n' > "$STATE/rules.candidate"
         fi
-        cmd_apply force
+        cmd_sync "$STATE/rules.candidate"
+        rc=$?
+        rm -f "$STATE/rules.candidate"
+        exit $rc
         ;;
     daemon) cmd_daemon "${2:-}" ;;
     selftest) cmd_selftest ;;

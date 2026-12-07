@@ -5,21 +5,32 @@ set -u
 
 ZIP=${1:-}
 EXPECT=${2:-}
-MODPATH=/data/adb/modules/cellguard
-TMP=/data/adb/modules/cellguard.new
-OLD=/data/adb/modules/cellguard.old
-STATE=/data/adb/cellguard
+MODPATH=${CELLGUARD_MODDIR:-/data/adb/modules/cellguard}
+TMP="$MODPATH.new"
+OLD="$MODPATH.old"
+STATE=${CELLGUARD_STATE:-/data/adb/cellguard}
 
-fail() { echo "RESULT=error"; echo "ERROR=$1"; exit 1; }
+# On failure, bring the previously installed engine back up: an aborted update
+# must never leave the phone without a running daemon.
+restart_old() {
+    if [ -x "$MODPATH/bin/cellguardctl" ]; then
+        "$MODPATH/bin/cellguardctl" daemon start >/dev/null 2>&1
+    fi
+}
+
+fail() { echo "RESULT=error"; echo "ERROR=$1"; restart_old; exit 1; }
 
 [ -n "$ZIP" ] || fail missing_zip
 [ -n "$EXPECT" ] || fail missing_checksum
+# Absolute path only, no shell metacharacters. The SHA-256 below is the
+# integrity gate; the path check only prevents argument injection.
 case "$ZIP" in
-    /data/*) : ;;
+    /*) : ;;
     *) fail bad_path ;;
 esac
 case "$ZIP" in
-    *"'"*|*" "*) fail bad_path ;;
+    *"'"*|*" "*|*"
+"*) fail bad_path ;;
 esac
 [ -f "$ZIP" ] || fail zip_not_found
 
@@ -35,10 +46,11 @@ if [ -z "$SHA" ]; then
 fi
 [ "$SHA" = "$EXPECT" ] || fail checksum_mismatch
 
-# Stop the current engine before touching its files.
+# Stop the daemon only. The kernel rules stay installed during the swap so the
+# protection is never interrupted, and rules.conf / interfaces.conf are left
+# untouched: an update must not reset the user configuration.
 if [ -x "$MODPATH/bin/cellguardctl" ]; then
     "$MODPATH/bin/cellguardctl" daemon stop >/dev/null 2>&1
-    "$MODPATH/bin/cellguardctl" panic >/dev/null 2>&1
 fi
 sleep 1
 
@@ -58,7 +70,11 @@ chmod 755 "$TMP"/*.sh 2>/dev/null
 if [ -d "$MODPATH" ]; then
     mv "$MODPATH" "$OLD" || fail swap_failed
 fi
-mv "$TMP" "$MODPATH" || fail swap_failed
+if ! mv "$TMP" "$MODPATH"; then
+    # Put the previous module back and restart it.
+    [ -d "$OLD" ] && mv "$OLD" "$MODPATH" 2>/dev/null
+    fail swap_failed
+fi
 rm -rf "$OLD"
 
 rm -f "$MODPATH/disable" "$MODPATH/remove"
@@ -67,7 +83,12 @@ chmod 700 "$STATE"
 
 "$MODPATH/bin/cellguardctl" daemon start >/dev/null 2>&1
 "$MODPATH/bin/cellguardctl" apply force >/dev/null 2>&1
+STATUS=$("$MODPATH/bin/cellguardctl" status 2>/dev/null)
 
 echo "RESULT=ok"
 echo "MODULE=$MODPATH"
 echo "SHA256=$SHA"
+# Reported so the app can prove the user configuration survived the update.
+echo "STATE_ENABLED=$(echo "$STATUS" | grep '^enabled=' | head -n 1 | cut -d= -f2)"
+echo "STATE_MODE=$(echo "$STATUS" | grep '^mode=' | head -n 1 | cut -d= -f2)"
+echo "STATE_BLOCKED=$(echo "$STATUS" | grep '^blocked_uids=' | head -n 1 | cut -d= -f2)"

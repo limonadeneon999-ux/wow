@@ -1,6 +1,7 @@
 package dev.cellguard.app.core.engine
 
 import dev.cellguard.app.core.model.EngineStatus
+import dev.cellguard.app.core.model.RuleSet
 
 /**
  * Decides whether an engine reply proves that the requested rule set is really
@@ -14,17 +15,35 @@ object ApplyVerifier {
         blockedUids: Collection<Int>,
         status: EngineStatus,
         commandOk: Boolean,
+    ): Boolean = verify(enabled, blockedUids.distinct().size, status, commandOk)
+
+    fun verify(
+        enabled: Boolean,
+        blockedUidCount: Int,
+        status: EngineStatus,
+        commandOk: Boolean,
     ): Boolean {
         if (!commandOk) return false
         if (!enabled) return status.rulesV4 == 0 && status.rulesV6 == 0
         // Without a cellular interface the engine deliberately keeps the previous state.
         if (status.cellInterfaces.isEmpty()) return true
-        val uidCount = blockedUids.distinct().size
-        if (uidCount == 0) return status.rulesV4 == 0 && status.rulesV6 == 0
+        if (blockedUidCount == 0) return status.rulesV4 == 0 && status.rulesV6 == 0
 
-        val expected = uidCount * status.cellInterfaces.size
+        val expected = blockedUidCount * status.cellInterfaces.size
         val v4ok = !status.iptables || (status.jumpV4 && status.rulesV4 == expected)
         val v6ok = !status.ip6tables || (status.jumpV6 && status.rulesV6 == expected)
-        return status.blockedUidCount == uidCount && v4ok && v6ok && (status.jumpV4 || status.jumpV6)
+        return status.blockedUidCount == blockedUidCount && v4ok && v6ok && (status.jumpV4 || status.jumpV6)
     }
+
+    /**
+     * True when the engine status is coherent with a rule set: same enabled flag,
+     * same mode and same number of blocked UIDs. Used to prove that a rollback
+     * really restored the previous configuration in both sources.
+     */
+    fun configMatches(rules: RuleSet, uidCount: Int, status: EngineStatus): Boolean =
+        status.reachable &&
+            status.moduleInstalled &&
+            status.enabled == rules.enabled &&
+            status.mode == rules.mode &&
+            status.blockedUidCount == uidCount
 }

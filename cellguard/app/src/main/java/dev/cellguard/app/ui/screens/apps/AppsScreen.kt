@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.cellguard.app.core.model.AppEntry
+import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.util.AppFilter
 import dev.cellguard.app.core.util.AppScope
 import dev.cellguard.app.core.util.AppSort
@@ -126,6 +127,9 @@ fun AppsScreen(
                         }
                     },
                 )
+                if (state.rules.enabled && state.protection != ProtectionState.ACTIVE) {
+                    ProtectionBanner(state.protection)
+                }
                 SearchField(
                     value = state.query,
                     onValueChange = onQuery,
@@ -193,6 +197,7 @@ fun AppsScreen(
                     AppRow(
                         entry = entry,
                         blocked = entry.packageName in state.blocked,
+                        pending = state.protection == ProtectionState.PENDING,
                         locked = isProtected(entry),
                         selected = entry.packageName in state.selected,
                         selectionMode = state.selectionMode,
@@ -293,6 +298,38 @@ private fun ScopeItem(label: String, value: AppScope, selected: AppScope, onClic
         },
         onClick = { onClick(value) },
     )
+}
+
+@Composable
+private fun ProtectionBanner(state: ProtectionState) {
+    val palette = LocalCgPalette.current
+    val (text, tone) = when (state) {
+        ProtectionState.PENDING -> "Configuration enregistrée. Aucune interface cellulaire détectée : le blocage s'appliquera dès la connexion." to palette.warning
+        ProtectionState.ERROR -> "La dernière application a échoué. Les règles précédentes sont conservées ; consultez le diagnostic." to palette.danger
+        else -> return
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(tone.copy(alpha = 0.10f))
+            .border(1.dp, tone.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (state == ProtectionState.ERROR) CgIcons.Warning else CgIcons.CellSignal,
+            contentDescription = null,
+            tint = tone,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+        )
+    }
 }
 
 @Composable

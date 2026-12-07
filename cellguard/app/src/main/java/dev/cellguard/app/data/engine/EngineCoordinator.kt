@@ -1,26 +1,33 @@
 package dev.cellguard.app.data.engine
 
 import dev.cellguard.app.core.engine.ApplyVerifier
+import dev.cellguard.app.core.engine.ProtectionEvaluator
+import dev.cellguard.app.core.engine.RuleTransaction
 import dev.cellguard.app.core.model.AppEntry
 import dev.cellguard.app.core.model.ApplyResult
 import dev.cellguard.app.core.model.EngineStatus
 import dev.cellguard.app.core.model.JournalEntry
 import dev.cellguard.app.core.model.NetInfo
+import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.model.RuleSet
 import dev.cellguard.app.data.net.NetworkMonitor
 import dev.cellguard.app.data.repo.JournalRepository
 import dev.cellguard.app.data.repo.RulesRepository
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Coordinates the app and the root engine: pushes the cellular interface list,
- * applies the rules, verifies the result reported by the engine and journals
- * every outcome. No rule is ever reported as applied before verification.
+ * Single transactional path between the interface and the root engine.
+ *
+ * A rule change is applied to the engine from a staging configuration. The
+ * DataStore copy is written only once the kernel accepted and verified the rules;
+ * on failure the engine restores the previous configuration and the DataStore is
+ * left untouched. The protection state exposed to the UI is always derived from
+ * the verified engine status, never from the intent.
  */
 class EngineCoordinator(
     private val engine: EngineRepository,
@@ -37,13 +44,19 @@ class EngineCoordinator(
     private val _network = MutableStateFlow(NetInfo())
     val network: StateFlow<NetInfo> = _network.asStateFlow()
 
+    private val _protection = MutableStateFlow(ProtectionState.OFF)
+    val protection: StateFlow<ProtectionState> = _protection.asStateFlow()
+
     private var knownInterfaces: List<String>? = null
+    private var lastApplyFailed = false
 
     suspend fun isRootAvailable(): Boolean = engine.isRootAvailable()
 
     suspend fun refresh(): EngineStatus = mutex.withLock {
         val fresh = engine.status()
         _status.value = fresh
+        val rules = rulesRepository.current()
+        _protection.value = ProtectionEvaluator.evaluate(rules, fresh, lastApplyFailed)
         fresh
     }
 
@@ -53,57 +66,116 @@ class EngineCoordinator(
 
     /** Sends the ConnectivityManager view of cellular interfaces to the engine. */
     suspend fun syncInterfaces(force: Boolean = false): List<String> = mutex.withLock {
+        syncInterfacesLocked(force)
+    }
+
+    private suspend fun syncInterfacesLocked(force: Boolean = false): List<String> {
         val interfaces = networkMonitor.cellularInterfaces()
         if (force || interfaces != knownInterfaces) {
             engine.setInterfaces(interfaces)
             knownInterfaces = interfaces
         }
-        interfaces
+        return interfaces
     }
 
-    suspend fun applyRules(rules: RuleSet, apps: List<AppEntry>): ApplyResult = mutex.withLock {
-        val interfaces = networkMonitor.cellularInterfaces()
-        if (interfaces != knownInterfaces) {
-            engine.setInterfaces(interfaces)
-            knownInterfaces = interfaces
-        }
-        val uids = apps.filter { it.packageName in rules.blockedPackages }.map { it.uid }.distinct()
-        val command = engine.sync(rules, uids)
-        val status = command.status
-        _status.value = status
-
-        val verified = ApplyVerifier.verify(
-            enabled = rules.enabled,
-            blockedUids = uids,
-            status = status,
-            commandOk = command.result.ok,
-        )
-        val warning = when {
-            !command.result.ok -> null
-            rules.enabled && status.cellInterfaces.isEmpty() -> "no_cell_interface"
-            status.cellInterfaces.isEmpty() -> null
-            else -> null
-        }
-        if (!verified) {
-            record(
-                packageName = "engine",
-                label = "Moteur",
-                action = "APPLY",
-                detail = command.result.error ?: "Vérification échouée (${status.ruleCount} règles)",
-                success = false,
+    /**
+     * Applies a candidate configuration built from the committed one. Nothing is
+     * committed to DataStore unless the engine accepted and verified it.
+     */
+    suspend fun mutate(apps: List<AppEntry>, transform: (RuleSet) -> RuleSet): ApplyResult = mutex.withLock {
+        val previous = rulesRepository.current()
+        val next = transform(previous)
+        if (next == previous) {
+            return@withLock ApplyResult(
+                success = true,
+                error = null,
+                status = _status.value,
+                state = _protection.value,
             )
         }
-        ApplyResult(
-            success = verified,
-            error = command.result.error,
+        syncInterfacesLocked()
+        val previousUids = uidsFor(previous, apps)
+        val nextUids = uidsFor(next, apps)
+        val command = engine.sync(next, nextUids)
+        val decision = RuleTransaction.decide(
+            next = next,
+            nextUidCount = nextUids.size,
+            previous = previous,
+            previousUidCount = previousUids.size,
+            status = command.status,
+            commandOk = command.result.ok,
+            commandError = command.result.error,
+        )
+
+        if (decision.commit) {
+            rulesRepository.replace(next)
+            lastApplyFailed = false
+            _status.value = command.status
+            _protection.value = ProtectionEvaluator.evaluate(next, command.status, false)
+            return@withLock ApplyResult(
+                success = true,
+                error = null,
+                status = command.status,
+                warning = if (command.status.cellInterfaces.isEmpty()) "no_cell_interface" else null,
+                state = _protection.value,
+            )
+        }
+
+        // Rejected: the engine rolled back by itself. Prove it, and push the
+        // previous configuration back if anything still diverges.
+        var status = command.status
+        var restored = !decision.restore
+        if (!restored) {
+            val restore = engine.sync(previous, previousUids)
+            status = restore.status
+            restored = ApplyVerifier.verify(previous.enabled, previousUids.size, status, restore.result.ok)
+        }
+        lastApplyFailed = true
+        _status.value = status
+        _protection.value = ProtectionState.ERROR
+        record(
+            packageName = "engine",
+            label = "Moteur",
+            action = "APPLY",
+            detail = buildString {
+                append(decision.error ?: "verification_failed")
+                append(if (restored) " · état précédent restauré" else " · RESTAURATION IMPOSSIBLE")
+            },
+            success = false,
+        )
+        return@withLock ApplyResult(
+            success = false,
+            error = decision.error,
             status = status,
-            warning = warning,
+            state = ProtectionState.ERROR,
+            restored = restored,
         )
     }
 
-    suspend fun setEnabled(enabled: Boolean, rules: RuleSet, apps: List<AppEntry>): ApplyResult {
-        rulesRepository.setEnabled(enabled)
-        return applyRules(rules.copy(enabled = enabled), apps)
+    /**
+     * Re-applies the committed configuration. Used after a boot, a network change
+     * or a package change: it never introduces an unvalidated configuration.
+     */
+    suspend fun reconcile(apps: List<AppEntry>): ApplyResult = mutex.withLock {
+        reconcileLocked(apps)
+    }
+
+    private suspend fun reconcileLocked(apps: List<AppEntry>): ApplyResult {
+        syncInterfacesLocked()
+        val rules = rulesRepository.current()
+        val uids = uidsFor(rules, apps)
+        val command = engine.sync(rules, uids)
+        val verified = ApplyVerifier.verify(rules.enabled, uids.size, command.status, command.result.ok)
+        lastApplyFailed = !verified
+        _status.value = command.status
+        _protection.value = ProtectionEvaluator.evaluate(rules, command.status, !verified)
+        return ApplyResult(
+            success = verified,
+            error = command.result.error,
+            status = command.status,
+            warning = if (command.status.cellInterfaces.isEmpty()) "no_cell_interface" else null,
+            state = _protection.value,
+        )
     }
 
     suspend fun panic(): ApplyResult = mutex.withLock {
@@ -112,6 +184,13 @@ class EngineCoordinator(
         _status.value = status
         val verified = command.result.ok && status.rulesV4 == 0 && status.rulesV6 == 0 &&
             !status.jumpV4 && !status.jumpV6
+        if (verified) {
+            rulesRepository.replace(rulesRepository.current().copy(enabled = false))
+            lastApplyFailed = false
+            _protection.value = ProtectionState.OFF
+        } else {
+            _protection.value = ProtectionState.ERROR
+        }
         record(
             packageName = "engine",
             label = "Protection",
@@ -119,28 +198,46 @@ class EngineCoordinator(
             detail = if (verified) "Toutes les règles CELLGUARD ont été retirées" else "Nettoyage incomplet",
             success = verified,
         )
-        ApplyResult(verified, command.result.error, status)
+        ApplyResult(verified, command.result.error, status, state = _protection.value)
     }
 
-    suspend fun installModule(): ApplyResult = mutex.withLock {
+    suspend fun installModule(apps: List<AppEntry>): ApplyResult = mutex.withLock {
         val result = engine.installModule()
-        val status = engine.status()
-        _status.value = status
+        if (!result.ok) {
+            val status = engine.status()
+            _status.value = status
+            _protection.value = ProtectionEvaluator.evaluate(rulesRepository.current(), status, true)
+            record(
+                packageName = "engine",
+                label = "Moteur",
+                action = "INSTALL",
+                detail = result.error ?: "échec",
+                success = false,
+            )
+            return@withLock ApplyResult(false, result.error, status, state = _protection.value)
+        }
+        // The installer keeps the validated configuration: re-apply it now.
+        val applied = reconcileLocked(apps)
         record(
             packageName = "engine",
             label = "Moteur",
             action = "INSTALL",
-            detail = if (result.ok) "Module installé et démon démarré" else (result.error ?: "échec"),
-            success = result.ok,
+            detail = if (applied.success) {
+                "Module installé, configuration préservée (${applied.status.blockedUidCount} UID)"
+            } else {
+                "Module installé mais règles non appliquées"
+            },
+            success = applied.success,
         )
-        ApplyResult(result.ok, result.error, status)
+        applied
     }
 
     suspend fun restartDaemon(): ApplyResult = mutex.withLock {
         val command = engine.restartDaemon()
         val status = engine.status()
         _status.value = status
-        ApplyResult(command.result.ok, command.result.error, status)
+        _protection.value = ProtectionEvaluator.evaluate(rulesRepository.current(), status, lastApplyFailed)
+        ApplyResult(command.result.ok, command.result.error, status, state = _protection.value)
     }
 
     suspend fun selfTest(): Pair<Boolean, String> {
@@ -169,4 +266,7 @@ class EngineCoordinator(
             )
         )
     }
+
+    private fun uidsFor(rules: RuleSet, apps: List<AppEntry>): List<Int> =
+        apps.filter { it.packageName in rules.blockedPackages }.map { it.uid }.distinct()
 }

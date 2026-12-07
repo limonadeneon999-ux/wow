@@ -41,9 +41,19 @@ section() { printf '\n\033[1m%s\033[0m\n' "$1"; }
 
 reset_env() {
     python3 "$HERE/seed.py" "$FAKE_IPT_STATE" >/dev/null
-    rm -f "$CELLGUARD_STATE"/*.conf "$CELLGUARD_STATE"/applied.sig "$CELLGUARD_STATE"/refresh
+    rm -rf "$CELLGUARD_STATE"/*.conf "$CELLGUARD_STATE"/rules.pending "$CELLGUARD_STATE"/applied.sig "$CELLGUARD_STATE"/refresh
     printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\n' > "$CELLGUARD_STATE/rules.conf"
     printf 'rmnet_data0\n' > "$CELLGUARD_STATE/interfaces.conf"
+}
+
+
+make_module_zip() { # make_module_zip -> $WORK/mod.zip, scripts made host-runnable
+    rm -rf "$WORK/modsrc" "$WORK/mod.zip"
+    mkdir -p "$WORK/modsrc"
+    cp -r "$HERE/../magisk/." "$WORK/modsrc/"
+    sed -i '1s|.*|#!/usr/bin/env sh|' "$WORK/modsrc/bin/cellguardctl" "$WORK/modsrc/bin/cellguardd" "$WORK/modsrc/bin/cellguard-install.sh"
+    chmod 755 "$WORK/modsrc"/bin/*
+    ( cd "$WORK/modsrc" && python3 -m zipfile -c "$WORK/mod.zip" . >/dev/null )
 }
 
 sim() { # sim <uid> <iface>
@@ -254,6 +264,160 @@ check "no CELLGUARD chains (v4)" "0" "$(chains_of 4)"
 check "no CELLGUARD chains (v6)" "0" "$(chains_of 6)"
 check "netd rules preserved" "yes" "$(netd_intact)"
 check "state directory removed" "0" "$([ -d "$CELLGUARD_STATE" ] && echo 1 || echo 0)"
+
+# ---------------------------------------------------------------------------
+section "T15 - rejected configuration leaves engine and config untouched"
+reset_env
+"$CTL" apply force >/dev/null
+conf_before=$(cat "$CELLGUARD_STATE/rules.conf")
+kernel_before=$("$IPT" -S OUTPUT)
+printf 'CELLGUARD 1\nenabled=1\nblocked=999\n' > "$WORK/bad-sync.conf"
+OUT=$("$CTL" sync "$WORK/bad-sync.conf")
+check "invalid candidate rejected" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "reason is invalid_config" "invalid_config" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "rules.conf untouched" "$conf_before" "$(cat "$CELLGUARD_STATE/rules.conf")"
+check "kernel untouched" "$kernel_before" "$("$IPT" -S OUTPUT)"
+check "no candidate left behind" "0" "$(status_field pending)"
+
+# ---------------------------------------------------------------------------
+section "T16 - IPv4 chain failure rolls back to the previous configuration"
+reset_env
+"$CTL" apply force >/dev/null
+conf_before=$(cat "$CELLGUARD_STATE/rules.conf")
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\nblocked=10155\n' > "$WORK/cand3.conf"
+OUT=$(FAKE_FAIL=N:CELLGUARD4_A,N:CELLGUARD4_B,A:CELLGUARD4_A,A:CELLGUARD4_B "$CTL" sync "$WORK/cand3.conf")
+check "sync reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "rollback reported ok" "ok" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
+check "rules.conf keeps the previous config" "$conf_before" "$(cat "$CELLGUARD_STATE/rules.conf")"
+check "previous rules still installed" "2" "$(rules_of 4)"
+check "previous blocking still effective" "REJECT" "$(sim 10123 rmnet_data0)"
+check "candidate uid not blocked" "ACCEPT" "$(sim 10155 rmnet_data0)"
+check "no candidate left behind" "0" "$(status_field pending)"
+
+# ---------------------------------------------------------------------------
+section "T17 - IPv6 failure after a successful IPv4 pass restores both families"
+reset_env
+"$CTL" apply force >/dev/null
+conf_before=$(cat "$CELLGUARD_STATE/rules.conf")
+OUT=$(FAKE_FAIL=N:CELLGUARD6_A,N:CELLGUARD6_B,A:CELLGUARD6_A,A:CELLGUARD6_B "$CTL" sync "$WORK/cand3.conf")
+check "sync reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "rollback reported ok" "ok" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
+check "ipv4 restored to 2 rules" "2" "$(rules_of 4)"
+check "ipv6 restored to 2 rules" "2" "$(rules_of 6)"
+check "candidate uid not blocked (v4)" "ACCEPT" "$(sim 10155 rmnet_data0)"
+check "previous uid still blocked (v4)" "REJECT" "$(sim 10123 rmnet_data0)"
+check "config unchanged" "$conf_before" "$(cat "$CELLGUARD_STATE/rules.conf")"
+
+# ---------------------------------------------------------------------------
+section "T18 - jump switch failure keeps the previous chain in front of traffic"
+reset_env
+"$CTL" apply force >/dev/null
+OUT=$(FAKE_FAIL=I:OUTPUT "$CTL" sync "$WORK/cand3.conf")
+check "sync reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "rollback reported ok" "ok" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
+check "one jump only" "1" "$(count_jumps)"
+check "previous rule count still effective" "2" "$(rules_of 4)"
+check "candidate uid not blocked" "ACCEPT" "$(sim 10155 rmnet_data0)"
+check "previous uid blocked" "REJECT" "$(sim 10123 rmnet_data0)"
+
+# ---------------------------------------------------------------------------
+section "T19 - promotion failure never keeps unvalidated rules"
+reset_env
+"$CTL" apply force >/dev/null
+rm -f "$CELLGUARD_STATE/rules.conf"
+mkdir -p "$CELLGUARD_STATE/rules.conf"
+chmod 500 "$CELLGUARD_STATE/rules.conf"
+OUT=$("$CTL" sync "$WORK/cand3.conf")
+check "sync reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "reason is write_failed" "write_failed" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "unvalidated rules removed" "0" "$(count_jumps)"
+chmod 700 "$CELLGUARD_STATE/rules.conf"
+rm -rf "$CELLGUARD_STATE/rules.conf"
+reset_env
+
+# ---------------------------------------------------------------------------
+section "T20 - the daemon never applies an unvalidated candidate"
+reset_env
+"$CTL" apply force >/dev/null
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\nblocked=10155\n' > "$CELLGUARD_STATE/rules.pending"
+check "candidate visible in status" "1" "$(status_field pending)"
+CELLGUARD_INTERVAL=1 CELLGUARD_VERIFY_EVERY=1 "$CELLGUARD_MODDIR/bin/cellguardd" &
+DPID=$!
+sleep 5
+check "daemon ignored the candidate" "2" "$(rules_of 4)"
+check "candidate uid still allowed" "ACCEPT" "$(sim 10155 rmnet_data0)"
+check "candidate dropped by the daemon" "0" "$(status_field pending)"
+touch "$CELLGUARD_STATE/stop"
+sleep 2
+kill "$DPID" 2>/dev/null
+rm -f "$CELLGUARD_STATE/stop"
+
+# ---------------------------------------------------------------------------
+section "T21 - rapid successive updates converge"
+reset_env
+for n in 3 4 5 2 6; do
+    {
+        printf 'CELLGUARD 1\nenabled=1\nmode=reject\n'
+        i=1
+        while [ "$i" -le "$n" ]; do echo "blocked=1010$i"; i=$((i + 1)); done
+    } > "$WORK/rapid.conf"
+    "$CTL" sync "$WORK/rapid.conf" >/dev/null
+done
+check "final rule count matches last config" "6" "$(rules_of 4)"
+check "no orphan in the inactive chain" "0" "$(inactive_rules_of 4)"
+check "single jump after rapid updates" "1" "$(count_jumps)"
+check "rules.conf matches the last update" "6" "$(grep -c '^blocked=' "$CELLGUARD_STATE/rules.conf")"
+
+# ---------------------------------------------------------------------------
+section "T22 - configuration without cellular interface is pending, applied on return"
+reset_env
+: > "$CELLGUARD_STATE/interfaces.conf"
+rm -rf "$CELLGUARD_SYSFS"/*
+"$CTL" panic >/dev/null
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\n' > "$WORK/noif.conf"
+OUT=$("$CTL" sync "$WORK/noif.conf")
+check "sync accepted without interface" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "warning reported" "no_cell_interface" "$(echo "$OUT" | grep '^warnings=' | cut -d= -f2)"
+check "configuration committed" "2" "$(status_field blocked_uids)"
+check "no rules while no interface" "0" "$(count_jumps)"
+printf 'rmnet_data0\n' > "$CELLGUARD_STATE/interfaces.conf"
+"$CTL" apply force >/dev/null
+check "rules applied when the interface returns" "2" "$(rules_of 4)"
+check "blocking effective after return" "REJECT" "$(sim 10123 rmnet_data0)"
+
+# ---------------------------------------------------------------------------
+section "T23 - module update preserves the user configuration"
+reset_env
+"$CTL" apply force >/dev/null
+sed -i 's/^mode=reject/mode=drop/' "$CELLGUARD_STATE/rules.conf"
+"$CTL" apply force >/dev/null
+conf_before=$(cat "$CELLGUARD_STATE/rules.conf")
+make_module_zip
+SHA=$(sha256sum "$WORK/mod.zip" | cut -d' ' -f1)
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$SHA")
+check "update succeeds" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "rules.conf preserved" "$conf_before" "$(cat "$CELLGUARD_STATE/rules.conf")"
+check "enabled state preserved" "1" "$(echo "$OUT" | grep '^STATE_ENABLED=' | cut -d= -f2)"
+check "mode preserved" "drop" "$(echo "$OUT" | grep '^STATE_MODE=' | cut -d= -f2)"
+check "blocked count preserved" "2" "$(echo "$OUT" | grep '^STATE_BLOCKED=' | cut -d= -f2)"
+check "rules still applied after update" "2" "$(rules_of 4)"
+check "drop mode still effective" "DROP" "$(sim 10123 rmnet_data0)"
+check "no temporary module directory" "0" "$([ -d "$CELLGUARD_MODDIR.new" ] && echo 1 || echo 0)"
+"$CELLGUARD_MODDIR/bin/cellguardctl" daemon stop >/dev/null 2>&1
+
+# ---------------------------------------------------------------------------
+section "T24 - failed update keeps the working engine and its rules"
+reset_env
+"$CTL" apply force >/dev/null
+conf_before=$(cat "$CELLGUARD_STATE/rules.conf")
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "0000000000000000000000000000000000000000000000000000000000000000")
+check "bad checksum rejected" "checksum_mismatch" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "engine still installed" "yes" "$([ -x "$CELLGUARD_MODDIR/bin/cellguardctl" ] && echo yes || echo no)"
+check "configuration intact" "$conf_before" "$(cat "$CELLGUARD_STATE/rules.conf")"
+check "rules still applied" "2" "$(rules_of 4)"
+check "daemon restarted after failure" "yes" "$([ -f "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+"$CELLGUARD_MODDIR/bin/cellguardctl" daemon stop >/dev/null 2>&1
+
 
 # ---------------------------------------------------------------------------
 printf '\n==========================================\n'

@@ -34,6 +34,27 @@ def save(data):
         json.dump(root, fh)
 
 
+def should_fail(cmd, chain):
+    """Simulate kernel failures: FAKE_FAIL="N:CELLGUARD4_B,I:OUTPUT,ALL"."""
+    spec = os.environ.get("FAKE_FAIL", "")
+    if not spec:
+        return False
+    op = (cmd or "").lstrip("-").upper()
+    for item in spec.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        if item == "ALL":
+            return True
+        if ":" in item:
+            want_op, want_chain = item.split(":", 1)
+        else:
+            want_op, want_chain = item, "*"
+        if want_op.lstrip("-").upper() == op and want_chain in ("*", chain):
+            return True
+    return False
+
+
 def fail(msg, code=1):
     sys.stderr.write("%s: %s\n" % (os.path.basename(sys.argv[0]), msg))
     sys.exit(code)
@@ -141,6 +162,8 @@ def main():
         return
 
     cmd = flags.get("cmd")
+    if cmd and should_fail(cmd, chain):
+        fail("simulated kernel failure for %s %s" % (cmd, chain or ""))
     if flags.get("list") and not cmd:
         if chain:
             if chain not in t["chains"]:

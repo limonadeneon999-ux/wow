@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import dev.cellguard.app.core.model.BlockMode
 import dev.cellguard.app.core.model.RuleSet
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.rulesStore by preferencesDataStore(
@@ -34,22 +35,18 @@ class RulesRepository(private val context: Context) {
         )
     }
 
-    suspend fun setBlocked(packages: Collection<String>, blocked: Boolean) {
+    /** Snapshot of the committed configuration. */
+    suspend fun current(): RuleSet = rules.first()
+
+    /**
+     * Commits a configuration. This is the only writer: the coordinator calls it
+     * after the engine proved the rules are installed, and on rollback.
+     */
+    suspend fun replace(rules: RuleSet) {
         context.rulesStore.edit { prefs ->
-            val current = prefs[Keys.blocked] ?: emptySet()
-            prefs[Keys.blocked] = if (blocked) current + packages else current - packages.toSet()
+            prefs[Keys.enabled] = rules.enabled
+            prefs[Keys.mode] = rules.mode.wire
+            prefs[Keys.blocked] = rules.blockedPackages
         }
-    }
-
-    suspend fun replaceBlocked(packages: Set<String>) {
-        context.rulesStore.edit { it[Keys.blocked] = packages }
-    }
-
-    suspend fun setEnabled(enabled: Boolean) {
-        context.rulesStore.edit { it[Keys.enabled] = enabled }
-    }
-
-    suspend fun setMode(mode: BlockMode) {
-        context.rulesStore.edit { it[Keys.mode] = mode.wire }
     }
 }
