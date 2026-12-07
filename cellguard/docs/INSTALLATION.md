@@ -150,7 +150,10 @@ Tâches utiles :
 | `:app:packageMagiskModule` | `build/outputs/module/cellguard-module.zip` |
 | `:app:collectDist` | copie APK + ZIP dans `dist/` |
 
-Le ZIP du module est généré de façon déterministe (horodatage fixe, ordre trié)
+Le ZIP du module est généré de façon déterministe (horodatage fixe, ordre trié :
+deux builds donnent un fichier identique). L'APK, lui, n'est pas reproductible
+octet pour octet (horodatage de signature) : seules les empreintes publiées dans
+`dist/SHA256SUMS` font foi pour les fichiers livrés.
 puis embarqué dans les assets de l'APK : l'application peut toujours réinstaller
 exactement le moteur correspondant à sa version.
 

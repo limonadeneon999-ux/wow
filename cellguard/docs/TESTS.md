@@ -88,7 +88,9 @@ Couverture des scénarios :
 | Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
 | Contenu de l'APK | `assets/cellguard-module.zip` présent (9 719 octets) |
 | Contenu du ZIP module | 9 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh` |
-| Déterminisme du ZIP | horodatage fixe, ordre trié |
+| Déterminisme du ZIP | horodatage fixe, ordre trié : deux builds produisent un ZIP identique octet pour octet |
+| Clone frais du dépôt | `git clone` de la branche → `testDebugUnitTest` + `assembleRelease` + `collectDist` : BUILD SUCCESSFUL |
+| Reproductibilité de l'APK | taille identique, empreinte différente d'un build à l'autre (horodatage de signature) : l'empreinte publiée fait foi |
 
 ---
 
