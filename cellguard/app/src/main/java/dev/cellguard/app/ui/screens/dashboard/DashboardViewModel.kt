@@ -30,7 +30,7 @@ data class DashboardUiState(
     val total: Int get() = apps.size
     val blockedCount: Int get() = apps.count { it.packageName in rules.blockedPackages }
     val allowedCount: Int get() = total - blockedCount
-    val protectionOn: Boolean get() = rules.enabled && status.enabled
+    val protectionOn: Boolean get() = rules.enabled && status.enforced
 }
 
 class DashboardViewModel(private val container: AppContainer) : ViewModel() {
@@ -147,6 +147,7 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
             val result = container.coordinator.panic()
+            if (result.success) container.rulesRepository.setEnabled(false)
             _state.update { it.copy(busy = false, status = result.status) }
             notify(
                 if (result.success) "Toutes les règles CELLGUARD ont été retirées"

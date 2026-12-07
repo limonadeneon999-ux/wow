@@ -58,7 +58,18 @@ data class EngineStatus(
     val lastError: String? = null,
     val warnings: List<String> = emptyList(),
 ) {
-    val active: Boolean get() = enabled && moduleInstalled && daemonRunning && jumpV4 && jumpV6
+    /** True when the configured rules are actually enforced by the kernel. */
+    val enforced: Boolean
+        get() {
+            if (!enabled || !moduleInstalled) return false
+            if (blockedUidCount == 0) return true
+            val v4ok = !iptables || jumpV4
+            val v6ok = !ip6tables || jumpV6
+            return v4ok && v6ok && (jumpV4 || jumpV6)
+        }
+
+    /** True when rules are enforced and the persistence daemon is alive. */
+    val active: Boolean get() = enforced && daemonRunning
     val ruleCount: Int get() = rulesV4 + rulesV6
 }
 

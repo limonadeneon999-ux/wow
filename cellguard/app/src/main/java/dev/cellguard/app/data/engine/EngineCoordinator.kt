@@ -72,9 +72,12 @@ class EngineCoordinator(
         _status.value = status
 
         val expectedPerFamily = uids.size * status.cellInterfaces.size
-        val verified = command.result.ok && when {
+        val verified = when {
+            !command.result.ok -> false
             !rules.enabled -> status.rulesV4 == 0 && status.rulesV6 == 0
-            status.cellInterfaces.isEmpty() -> status.rulesV4 == 0 && status.rulesV6 == 0
+            // Without a cellular interface the engine keeps the previous state on purpose.
+            status.cellInterfaces.isEmpty() -> true
+            uids.isEmpty() -> status.rulesV4 == 0 && status.rulesV6 == 0
             else -> status.blockedUidCount == uids.size &&
                 status.rulesV4 == expectedPerFamily &&
                 status.rulesV6 == expectedPerFamily &&

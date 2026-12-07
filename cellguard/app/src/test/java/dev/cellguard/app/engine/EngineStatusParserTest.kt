@@ -58,7 +58,24 @@ class EngineStatusParserTest {
 
     @Test
     fun `dangling jump deactivates status`() {
-        val status = EngineStatusParser.parse("module=1\ndaemon=1\nenabled=1\njump_v4=1\njump_v6=0")
+        val status = EngineStatusParser.parse(
+            "module=1\ndaemon=1\nenabled=1\nblocked_uids=2\niptables=1\nip6tables=1\njump_v4=1\njump_v6=0"
+        )
+        assertFalse(status.enforced)
+        assertFalse(status.active)
+    }
+
+    @Test
+    fun `enabled engine without blocked uid is enforced`() {
+        val status = EngineStatusParser.parse("module=1\ndaemon=1\nenabled=1\nblocked_uids=0")
+        assertTrue(status.enforced)
+        assertTrue(status.active)
+    }
+
+    @Test
+    fun `disabled engine is never enforced`() {
+        val status = EngineStatusParser.parse("module=1\ndaemon=1\nenabled=0\nblocked_uids=0")
+        assertFalse(status.enforced)
         assertFalse(status.active)
     }
 

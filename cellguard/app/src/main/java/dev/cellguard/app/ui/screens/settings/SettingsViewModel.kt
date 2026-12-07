@@ -128,6 +128,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
             val result = container.coordinator.panic()
+            if (result.success) container.rulesRepository.setEnabled(false)
             _state.update { it.copy(busy = false, status = result.status) }
             notify(
                 if (result.success) "Règles CELLGUARD supprimées, accès rétabli" else EngineErrors.message(result.error),

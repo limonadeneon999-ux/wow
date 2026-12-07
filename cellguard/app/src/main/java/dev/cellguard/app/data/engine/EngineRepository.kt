@@ -32,6 +32,10 @@ class EngineRepository(
             "if [ -x $CTL ]; then $CTL status; else echo module=0; echo RESULT=error; echo ERROR=module_missing; fi"
         )
         if (result.timedOut) return EngineStatus(reachable = false, lastError = "timeout")
+        if (!result.ok) {
+            val reason = if (result.exitCode == -1) "spawn_failed" else "root_denied"
+            return EngineStatus(reachable = false, lastError = reason)
+        }
         val status = EngineStatusParser.parse(result.output)
         return status.copy(
             reachable = true,

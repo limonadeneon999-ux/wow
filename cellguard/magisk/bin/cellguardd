@@ -20,6 +20,7 @@ rm -f "$STOPFILE"
 
 echo $$ > "$PIDFILE" 2>/dev/null
 chmod 600 "$PIDFILE" 2>/dev/null
+date +%s > "$HEARTBEAT" 2>/dev/null
 
 cleanup() {
     rm -f "$PIDFILE" 2>/dev/null
@@ -60,7 +61,10 @@ while :; do
     fi
     tick=$((tick + 1))
 
-    date +%s > "$HEARTBEAT" 2>/dev/null
+    # Heartbeat is written at most once per minute to spare the flash.
+    if [ $((tick % 12)) -eq 1 ]; then
+        date +%s > "$HEARTBEAT" 2>/dev/null
+    fi
     sleep "$INTERVAL"
 done
 
