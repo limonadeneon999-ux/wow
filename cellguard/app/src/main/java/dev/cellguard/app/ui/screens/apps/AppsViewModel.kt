@@ -72,6 +72,9 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
                     }
                 }
             }
+            launch {
+                container.packageEvents.collect { load() }
+            }
             load()
         }
     }

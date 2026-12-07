@@ -13,12 +13,15 @@ class AppRepository(private val context: Context) {
 
     suspend fun load(): List<AppEntry> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
-        val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.getInstalledPackages(0)
-        }
+        val packages = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledPackages(0)
+            }
+        }.getOrDefault(emptyList())
+        if (packages.isEmpty()) return@withContext emptyList()
         val uidCounts = packages.mapNotNull { it.applicationInfo?.uid }.groupingBy { it }.eachCount()
         packages.mapNotNull { info ->
             val app = info.applicationInfo ?: return@mapNotNull null

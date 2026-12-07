@@ -72,7 +72,7 @@ cd engine-tests && ./run.sh
 
 ## Tests
 
-- Unitaires JVM : `app/src/test/java/dev/cellguard/app/...` (26 tests).
+- Unitaires JVM : `app/src/test/java/dev/cellguard/app/...` (35 tests).
 - Moteur : `engine-tests/run.sh` (81 assertions, faux `iptables`/`ip6tables`,
   variables `CELLGUARD_MODDIR`, `CELLGUARD_STATE`, `CELLGUARD_SYSFS`,
   `CELLGUARD_IPT4`, `CELLGUARD_IPT6`).

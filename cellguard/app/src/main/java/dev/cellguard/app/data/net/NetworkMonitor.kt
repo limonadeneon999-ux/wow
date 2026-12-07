@@ -1,6 +1,9 @@
 package dev.cellguard.app.data.net
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -9,6 +12,7 @@ import android.net.NetworkRequest
 import android.telephony.TelephonyManager
 import dev.cellguard.app.core.model.NetInfo
 import dev.cellguard.app.core.model.Transport
+import androidx.core.content.ContextCompat
 import java.net.Inet4Address
 import java.net.Inet6Address
 import kotlinx.coroutines.channels.awaitClose
@@ -23,7 +27,9 @@ class NetworkMonitor(private val context: Context) {
     private val telephony: TelephonyManager? =
         context.getSystemService(TelephonyManager::class.java)
 
-    fun snapshot(): NetInfo {
+    fun snapshot(): NetInfo = runCatching { readSnapshot() }.getOrDefault(NetInfo())
+
+    private fun readSnapshot(): NetInfo {
         val cm = connectivity ?: return NetInfo()
         val network = cm.activeNetwork ?: return NetInfo()
         val caps = cm.getNetworkCapabilities(network) ?: return NetInfo()
@@ -90,6 +96,13 @@ class NetworkMonitor(private val context: Context) {
     }.distinctUntilChanged()
 
     private fun cellularTech(): String? = runCatching {
+        // getDataNetworkType needs READ_BASIC_PHONE_STATE (normal, API 33+).
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_BASIC_PHONE_STATE,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return null
         @Suppress("DEPRECATION")
         when (telephony?.dataNetworkType) {
             TelephonyManager.NETWORK_TYPE_NR -> "5G"

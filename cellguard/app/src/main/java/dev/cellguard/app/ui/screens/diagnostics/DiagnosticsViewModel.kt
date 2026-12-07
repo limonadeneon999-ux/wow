@@ -77,7 +77,14 @@ class DiagnosticsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun reportText(): String = buildString {
+    /** Fetches a fresh engine dump and returns the full exportable report. */
+    suspend fun buildReport(): String {
+        val dump = container.coordinator.diagnostics()
+        _state.update { it.copy(dump = dump) }
+        return reportText(dump)
+    }
+
+    fun reportText(dump: String = _state.value.dump): String = buildString {
         appendLine("CELLGUARD — RAPPORT DE DIAGNOSTIC")
         appendLine("Date: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.FRANCE).format(java.util.Date())}")
         appendLine("Application: ${container.ownPackage}")
@@ -100,7 +107,7 @@ class DiagnosticsViewModel(private val container: AppContainer) : ViewModel() {
         appendLine("IPv4: ${n.ipv4 ?: "-"} / IPv6: ${n.ipv6 ?: "-"}")
         appendLine("VPN actif: ${n.vpnActive}")
         appendLine("--- DUMP MOTEUR ---")
-        appendLine(_state.value.dump)
+        appendLine(dump)
     }
 
     fun notify(text: String, error: Boolean = false) {

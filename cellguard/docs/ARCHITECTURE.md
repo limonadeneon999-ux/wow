@@ -233,7 +233,12 @@ sortant : tout est local.
 - R8/ProGuard activé en release ; export de fichiers via Storage Access Framework
   uniquement (pas de permission de stockage).
 - Aucune permission réseau : l'application n'a pas `INTERNET`. Seules
-  `QUERY_ALL_PACKAGES` et `ACCESS_NETWORK_STATE` sont demandées.
+  `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE` et `READ_BASIC_PHONE_STATE`
+  (permission normale, uniquement pour afficher 5G/LTE) sont demandées.
+- **Source de vérité** : l'APK détient la configuration voulue (DataStore) ; le
+  moteur conserve le dernier état appliqué dans `/data/adb/cellguard` pour
+  survivre au redémarrage. Au lancement, l'APK réconcilie les deux (il réécrit
+  la configuration du moteur).
 
 ---
 

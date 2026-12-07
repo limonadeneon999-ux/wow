@@ -1,5 +1,6 @@
 package dev.cellguard.app.data.engine
 
+import dev.cellguard.app.core.engine.ApplyVerifier
 import dev.cellguard.app.core.model.AppEntry
 import dev.cellguard.app.core.model.ApplyResult
 import dev.cellguard.app.core.model.EngineStatus
@@ -71,18 +72,12 @@ class EngineCoordinator(
         val status = command.status
         _status.value = status
 
-        val expectedPerFamily = uids.size * status.cellInterfaces.size
-        val verified = when {
-            !command.result.ok -> false
-            !rules.enabled -> status.rulesV4 == 0 && status.rulesV6 == 0
-            // Without a cellular interface the engine keeps the previous state on purpose.
-            status.cellInterfaces.isEmpty() -> true
-            uids.isEmpty() -> status.rulesV4 == 0 && status.rulesV6 == 0
-            else -> status.blockedUidCount == uids.size &&
-                status.rulesV4 == expectedPerFamily &&
-                status.rulesV6 == expectedPerFamily &&
-                status.jumpV4 && status.jumpV6
-        }
+        val verified = ApplyVerifier.verify(
+            enabled = rules.enabled,
+            blockedUids = uids,
+            status = status,
+            commandOk = command.result.ok,
+        )
         val warning = when {
             !command.result.ok -> null
             rules.enabled && status.cellInterfaces.isEmpty() -> "no_cell_interface"

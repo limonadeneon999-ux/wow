@@ -14,6 +14,9 @@ import dev.cellguard.app.data.root.RootShell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -39,8 +42,16 @@ class AppContainer(context: Context) {
         networkMonitor = networkMonitor,
     )
 
+    private val _packageEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Emitted when apps are installed, removed or updated. */
+    val packageEvents: SharedFlow<Unit> = _packageEvents.asSharedFlow()
+
     private val packageMonitor = PackageMonitor(appContext) {
-        applicationScope.launch { resyncAfterPackageChange() }
+        applicationScope.launch {
+            _packageEvents.emit(Unit)
+            resyncAfterPackageChange()
+        }
     }
 
     fun start() {

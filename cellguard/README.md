@@ -23,7 +23,7 @@ Ce dépôt contient une application complète, compilable et installable :
 | Application Android (Kotlin / Jetpack Compose / Material 3) | Compilée, APK signé produit |
 | Moteur de filtrage root (iptables / ip6tables) | Écrit, testé par harnais automatisé |
 | Module Magisk (installation, démarrage, désinstallation, action d'urgence) | Complet, ZIP produit |
-| Tests unitaires JVM | 26 tests, tous verts |
+| Tests unitaires JVM | 35 tests, tous verts |
 | Tests du moteur (harnais shell avec faux iptables) | 81 assertions, toutes vertes |
 | Tests sur appareil physique (Pixel 8 Pro / Android 17) | **Non réalisés** — aucun appareil accessible dans l'environnement de développement |
 

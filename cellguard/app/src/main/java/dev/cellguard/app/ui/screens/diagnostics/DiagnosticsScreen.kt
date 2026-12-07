@@ -67,7 +67,7 @@ fun DiagnosticsScreen(
     onRefresh: () -> Unit,
     onSelfTest: () -> Unit,
     onBuildDump: () -> Unit,
-    reportText: () -> String,
+    reportText: suspend () -> String,
     onExported: (Boolean) -> Unit,
     onDismissMessage: () -> Unit,
     onDismissSelfTest: () -> Unit,
@@ -257,9 +257,10 @@ fun DiagnosticsScreen(
                     text = "Exporter le diagnostic",
                     icon = CgIcons.Share,
                     onClick = {
-                        onBuildDump()
-                        pending = reportText()
-                        launcher.launch("cellguard-diagnostic.txt")
+                        scope.launch {
+                            pending = reportText()
+                            launcher.launch("cellguard-diagnostic.txt")
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )

@@ -21,15 +21,16 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **26 tests, 26 réussis, 0 échec** (BUILD SUCCESSFUL).
+Résultat : **35 tests, 35 réussis, 0 échec** (BUILD SUCCESSFUL).
 
 | Classe | Couverture |
 |---|---|
 | `UidValidatorTest` (4) | UID applicatifs, UID multi-utilisateur, rejet root/système/isolé, validation des noms d'interface |
 | `RuleConfigBuilderTest` (4) | en-tête et drapeaux, configuration désactivée, tri/déduplication/validation des UID, terminaison des lignes |
-| `EngineStatusParserTest` (6) | statut complet, module absent, jump manquant, moteur sans UID bloqué, moteur désactivé, parsing `RESULT`/`ERROR`, lignes invalides |
+| `EngineStatusParserTest` (8) | statut complet, module absent, jump manquant, moteur sans UID bloqué, moteur désactivé, parsing `RESULT`/`ERROR`, lignes invalides |
 | `AppQueryTest` (7) | tri alphabétique, recherche nom/package, filtres bloquées/autorisées, portée système/utilisateur, masquage des composants système, tris bloquées/autorisation d'abord, filtres combinés |
 | `CriticalAppsTest` (4) | protection téléphonie/System UI/réseau/IMS, auto-protection, applications normales modifiables, GMS sensible mais non protégé |
+| `ApplyVerifierTest` (9) | vérification post-application : comptage exact par UID et par interface, commande en échec, jump manquant, famille absente tolérée, état désactivé, zéro UID, aucune interface, nombre d'UID incohérent |
 
 Ce que ces tests garantissent : la génération du fichier de configuration est
 déterministe et sûre, le parsing du protocole moteur est tolérant et correct,
@@ -79,11 +80,12 @@ Couverture des scénarios :
 | Vérification | Résultat |
 |---|---|
 | `:app:compileDebugKotlin` | succès |
+| `:app:lintRelease` | succès (0 erreur) |
 | `:app:assembleRelease` (R8 + shrink) | succès, APK 2,83 Mo |
 | `:app:collectDist` | APK + ZIP copiés dans `dist/` |
 | Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD` |
 | `minSdkVersion` / `targetSdkVersion` | 30 / 37 |
-| Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE` (pas d'`INTERNET`) |
+| Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
 | Contenu de l'APK | `assets/cellguard-module.zip` présent (9 719 octets) |
 | Contenu du ZIP module | 9 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh` |
 | Déterminisme du ZIP | horodatage fixe, ordre trié |
@@ -181,7 +183,7 @@ adb shell su -c 'iptables -S OUTPUT'
 ## 6. Empreintes des fichiers livrés
 
 ```
-b08d6e0cc430cf4f50d618f3cbb1d4a392798edcba08dd87b78734cb03001e72  cellguard-1.0.0.apk
+dbac80796333211cceb9e104232ed15b7a41b089288e7122af22024f00130c4f  cellguard-1.0.0.apk
 771d027f5f255a566256d3da8947175fc181b6d37e61b870dc8a6e3474d86cbf  cellguard-module.zip
 ```
 

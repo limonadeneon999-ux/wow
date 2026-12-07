@@ -62,7 +62,7 @@ fun CellGuardRoot(container: AppContainer) {
                                 onRefresh = vm::refresh,
                                 onSelfTest = vm::runSelfTest,
                                 onBuildDump = vm::buildDump,
-                                reportText = vm::reportText,
+                                reportText = vm::buildReport,
                                 onExported = { ok ->
                                     vm.notify(if (ok) "Rapport exporté" else "Export annulé ou échoué", !ok)
                                 },

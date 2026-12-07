@@ -57,6 +57,9 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
                     _state.update { it.copy(network = network) }
                 }
             }
+            launch {
+                container.packageEvents.collect { refresh() }
+            }
             refresh()
         }
     }

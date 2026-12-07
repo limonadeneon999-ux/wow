@@ -94,7 +94,9 @@ fun AppsScreen(
             ) {
                 ScreenHeader(
                     title = "Applications",
-                    subtitle = "${state.filtered.size} affichée${if (state.filtered.size > 1) "s" else ""} · ${state.blocked.size} bloquée${if (state.blocked.size > 1) "s" else ""}",
+                    subtitle = "${state.filtered.size} affichée${if (state.filtered.size > 1) "s" else ""} · " +
+                        "${state.apps.count { it.packageName in state.blocked }} bloquée" +
+                        if (state.apps.count { it.packageName in state.blocked } > 1) "s" else "",
                     trailing = {
                         Box {
                             IconAction(CgIcons.MoreVert, "Options") { menuOpen = true }

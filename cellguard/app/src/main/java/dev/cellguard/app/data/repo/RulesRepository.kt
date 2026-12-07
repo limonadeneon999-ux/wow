@@ -5,13 +5,18 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import dev.cellguard.app.core.model.BlockMode
 import dev.cellguard.app.core.model.RuleSet
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.rulesStore by preferencesDataStore(name = "cellguard_rules")
+private val Context.rulesStore by preferencesDataStore(
+    name = "cellguard_rules",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 class RulesRepository(private val context: Context) {
 

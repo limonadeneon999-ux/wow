@@ -144,7 +144,7 @@ Tâches utiles :
 
 | Tâche | Résultat |
 |---|---|
-| `:app:testDebugUnitTest` | tests unitaires JVM (26) |
+| `:app:testDebugUnitTest` | tests unitaires JVM (35) |
 | `:app:assembleDebug` | APK debug (`dev.cellguard.app.debug`) |
 | `:app:assembleRelease` | APK release signé |
 | `:app:packageMagiskModule` | `build/outputs/module/cellguard-module.zip` |

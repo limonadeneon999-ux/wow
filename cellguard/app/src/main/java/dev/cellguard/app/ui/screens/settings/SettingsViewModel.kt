@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.cellguard.app.core.model.BlockMode
 import dev.cellguard.app.core.model.EngineStatus
+import dev.cellguard.app.core.model.RuleSet
 import dev.cellguard.app.core.model.ThemeMode
 import dev.cellguard.app.core.model.UiMessage
 import dev.cellguard.app.core.model.UserSettings
@@ -18,6 +19,7 @@ import kotlinx.coroutines.launch
 
 data class SettingsUiState(
     val settings: UserSettings = UserSettings(),
+    val rules: RuleSet = RuleSet(),
     val status: EngineStatus = EngineStatus(),
     val busy: Boolean = false,
     val message: UiMessage? = null,
@@ -41,6 +43,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             launch {
                 container.coordinator.status.collect { status ->
                     _state.update { it.copy(status = status) }
+                }
+            }
+            launch {
+                container.rulesRepository.rules.collect { rules ->
+                    _state.update { it.copy(rules = rules) }
                 }
             }
             container.coordinator.refresh()

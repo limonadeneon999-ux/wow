@@ -125,7 +125,7 @@ fun SettingsScreen(
                                 BlockMode.REJECT.wire to "Rejet",
                                 BlockMode.DROP.wire to "Silencieux",
                             ),
-                            selected = state.status.mode.wire,
+                            selected = state.rules.mode.wire,
                             onSelect = { wire -> onBlockMode(BlockMode.fromWire(wire)) },
                         )
                     }
