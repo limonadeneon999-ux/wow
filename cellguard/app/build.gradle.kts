@@ -1,4 +1,7 @@
+import java.nio.file.attribute.FileTime
 import java.util.Properties
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -12,9 +15,50 @@ val signingProps = Properties().apply {
     if (signingPropsFile.exists()) signingPropsFile.inputStream().use { load(it) }
 }
 
+// Packages the Magisk module and exposes it as an APK asset so the app can
+// install the engine itself.
+abstract class PackageModuleTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val assetsDir: DirectoryProperty
+
+    @get:OutputFile
+    abstract val archive: RegularFileProperty
+
+    @TaskAction
+    fun packageModule() {
+        val root = sourceDir.get().asFile
+        val files = root.walkTopDown()
+            .filter { it.isFile }
+            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+        listOf(assetsDir.get().asFile.resolve("cellguard-module.zip"), archive.get().asFile).forEach { target ->
+            target.parentFile?.mkdirs()
+            ZipOutputStream(target.outputStream().buffered()).use { zip ->
+                files.forEach { file ->
+                    val entry = ZipEntry(file.relativeTo(root).invariantSeparatorsPath)
+                    entry.lastModifiedTime = FileTime.fromMillis(315532800000L)
+                    zip.putNextEntry(entry)
+                    file.inputStream().use { input -> input.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+        }
+    }
+}
+
+val packageMagiskModule = tasks.register<PackageModuleTask>("packageMagiskModule") {
+    sourceDir.set(rootProject.file("magisk"))
+    assetsDir.set(layout.buildDirectory.dir("generated/moduleAssets"))
+    archive.set(layout.buildDirectory.file("outputs/module/cellguard-module.zip"))
+}
+
 android {
     namespace = "dev.cellguard.app"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "dev.cellguard.app"
@@ -22,7 +66,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
-        resourceConfigurations += listOf("en", "fr")
+        resourceConfigurations += listOf("fr")
     }
 
     signingConfigs {
@@ -57,7 +101,6 @@ android {
     kotlin {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
-            freeCompilerArgs.add("-Xjvm-default=all")
         }
     }
 
@@ -78,6 +121,23 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(packageMagiskModule, PackageModuleTask::assetsDir)
+    }
+}
+
+// Copies the installable artifacts into ../dist for release.
+val collectDist by tasks.registering(Copy::class) {
+    dependsOn("assembleRelease", packageMagiskModule)
+    from(layout.buildDirectory.file("outputs/apk/release/app-release.apk")) {
+        rename { "cellguard-1.0.0.apk" }
+    }
+    from(packageMagiskModule.flatMap { it.archive })
+    into(rootProject.file("dist"))
 }
 
 dependencies {
@@ -93,9 +153,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
-    implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("androidx.datastore:datastore-preferences:1.3.0")
-    implementation("androidx.documentfile:documentfile:1.1.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")

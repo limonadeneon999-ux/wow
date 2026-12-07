@@ -1,0 +1,31 @@
+package dev.cellguard.app.core.util
+
+object EngineErrors {
+    fun message(code: String?): String = when (code) {
+        null, "" -> "Opération réussie"
+        "module_missing" -> "Le moteur CELLGUARD n'est pas installé"
+        "invalid_config" -> "Configuration refusée par le moteur"
+        "bad_header", "config_bad_header" -> "Fichier de règles invalide"
+        "file_not_found" -> "Fichier de règles introuvable"
+        "bad_path" -> "Chemin refusé"
+        "write_failed" -> "Impossible d'écrire la configuration"
+        "no_iptables" -> "iptables indisponible sur cet appareil"
+        "apply_failed" -> "Échec de l'application des règles"
+        "busy" -> "Moteur occupé, réessayez"
+        "residual_rules" -> "Des règles CELLGUARD subsistent après le nettoyage"
+        "start_failed" -> "Le démon n'a pas démarré"
+        "checksum_mismatch" -> "Archive du module corrompue"
+        "zip_not_found", "missing_zip" -> "Archive du module introuvable"
+        "no_unzip" -> "Outil de décompression absent"
+        "bad_module" -> "Archive du module invalide"
+        "unzip_failed" -> "Extraction du module impossible"
+        "swap_failed" -> "Installation du module impossible"
+        "mkdir_failed" -> "Création du dossier impossible"
+        "timeout" -> "Le moteur ne répond pas (délai dépassé)"
+        "no_root" -> "Accès superutilisateur refusé"
+        "spawn_failed" -> "Impossible de lancer su"
+        "daemon_stopped" -> "Démon arrêté"
+        "bad_command", "bad_arg" -> "Commande refusée"
+        else -> "Erreur : $code"
+    }
+}

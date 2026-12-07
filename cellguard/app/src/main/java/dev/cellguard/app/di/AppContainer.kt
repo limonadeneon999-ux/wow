@@ -1,0 +1,77 @@
+package dev.cellguard.app.di
+
+import android.content.Context
+import dev.cellguard.app.core.model.Transport
+import dev.cellguard.app.data.engine.EngineCoordinator
+import dev.cellguard.app.data.engine.EngineRepository
+import dev.cellguard.app.data.net.NetworkMonitor
+import dev.cellguard.app.data.repo.AppRepository
+import dev.cellguard.app.data.repo.JournalRepository
+import dev.cellguard.app.data.repo.PackageMonitor
+import dev.cellguard.app.data.repo.RulesRepository
+import dev.cellguard.app.data.repo.SettingsRepository
+import dev.cellguard.app.data.root.RootShell
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+class AppContainer(context: Context) {
+
+    private val appContext = context.applicationContext
+    val ownPackage: String = appContext.packageName
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val rootShell = RootShell()
+    val engine = EngineRepository(appContext, rootShell)
+    val appRepository = AppRepository(appContext)
+    val rulesRepository = RulesRepository(appContext)
+    val settingsRepository = SettingsRepository(appContext)
+    val journalRepository = JournalRepository(appContext)
+    val networkMonitor = NetworkMonitor(appContext)
+
+    val coordinator = EngineCoordinator(
+        engine = engine,
+        rulesRepository = rulesRepository,
+        journalRepository = journalRepository,
+        networkMonitor = networkMonitor,
+    )
+
+    private val packageMonitor = PackageMonitor(appContext) {
+        applicationScope.launch { resyncAfterPackageChange() }
+    }
+
+    fun start() {
+        applicationScope.launch { journalRepository.load() }
+        applicationScope.launch {
+            networkMonitor.observe().collectLatest { info ->
+                coordinator.onNetworkChanged(info)
+                if (info.transport == Transport.CELLULAR) {
+                    coordinator.syncInterfaces()
+                }
+            }
+        }
+        packageMonitor.start()
+    }
+
+    private suspend fun resyncAfterPackageChange() {
+        val status = coordinator.refresh()
+        if (!status.moduleInstalled) return
+        val rules = rulesRepository.rules.first()
+        val apps = appRepository.load()
+        val result = coordinator.applyRules(rules, apps)
+        coordinator.record(
+            packageName = "engine",
+            label = "Applications",
+            action = "PACKAGES",
+            detail = if (result.success) {
+                "Changement de paquets détecté · ${result.status.blockedUidCount} UID synchronisés"
+            } else {
+                "Résynchronisation après changement de paquets impossible"
+            },
+            success = result.success,
+        )
+    }
+}

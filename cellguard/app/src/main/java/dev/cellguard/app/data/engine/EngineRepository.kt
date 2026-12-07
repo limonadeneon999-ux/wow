@@ -1,0 +1,118 @@
+package dev.cellguard.app.data.engine
+
+import android.content.Context
+import dev.cellguard.app.core.engine.EngineStatusParser
+import dev.cellguard.app.core.engine.RuleConfigBuilder
+import dev.cellguard.app.core.model.CommandResult
+import dev.cellguard.app.core.model.EngineCommand
+import dev.cellguard.app.core.model.EngineStatus
+import dev.cellguard.app.core.model.RuleSet
+import dev.cellguard.app.core.util.UidValidator
+import dev.cellguard.app.data.root.RootShell
+import java.io.File
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class EngineRepository(
+    private val context: Context,
+    private val shell: RootShell,
+) {
+    companion object {
+        const val MODULE_DIR = "/data/adb/modules/cellguard"
+        const val CTL = "$MODULE_DIR/bin/cellguardctl"
+        const val MODULE_ZIP_ASSET = "cellguard-module.zip"
+        private val SAFE_CACHE_FILE =
+            Regex("^/data/(?:user/\\d+|data)/[A-Za-z0-9._]+/cache/[A-Za-z0-9._-]{1,80}$")
+    }
+
+    suspend fun status(): EngineStatus {
+        val result = shell.exec(
+            "if [ -x $CTL ]; then $CTL status; else echo module=0; echo RESULT=error; echo ERROR=module_missing; fi"
+        )
+        if (result.timedOut) return EngineStatus(reachable = false, lastError = "timeout")
+        val status = EngineStatusParser.parse(result.output)
+        return status.copy(
+            reachable = true,
+            moduleInstalled = !result.output.contains("ERROR=module_missing"),
+        )
+    }
+
+    suspend fun isRootAvailable(): Boolean = shell.isAvailable()
+
+    suspend fun sync(rules: RuleSet, uids: Collection<Int>): EngineCommand = withContext(Dispatchers.IO) {
+        val file = File(context.cacheDir, "cellguard-rules.conf")
+        file.writeText(RuleConfigBuilder.build(rules.enabled, rules.mode, uids))
+        if (!SAFE_CACHE_FILE.matches(file.absolutePath)) return@withContext failure("bad_path")
+        execute("$CTL sync '${file.absolutePath}'")
+    }
+
+    suspend fun setInterfaces(interfaces: List<String>): EngineCommand {
+        val valid = interfaces.filter(UidValidator::isValidInterfaceName).distinct()
+        return execute("$CTL interfaces '${valid.joinToString(",")}'")
+    }
+
+    suspend fun apply(): EngineCommand = execute("$CTL apply")
+
+    suspend fun enable(): EngineCommand = execute("$CTL enable")
+
+    suspend fun panic(): EngineCommand = execute("$CTL panic")
+
+    suspend fun selfTest(): EngineCommand = execute("$CTL selftest")
+
+    suspend fun dump(): String = shell.exec("$CTL dump").output
+
+    suspend fun restartDaemon(): EngineCommand = execute("$CTL daemon restart")
+
+    suspend fun installModule(): CommandResult = withContext(Dispatchers.IO) {
+        val zip = File(context.cacheDir, "cellguard-module.zip")
+        context.assets.open(MODULE_ZIP_ASSET).use { input -> zip.outputStream().use { input.copyTo(it) } }
+        if (!SAFE_CACHE_FILE.matches(zip.absolutePath)) return@withContext CommandResult(false, "bad_path")
+        val digest = sha256(zip)
+        val script = File(context.cacheDir, "cellguard-install.sh")
+        ZipFile(zip).use { archive ->
+            val entry = archive.getEntry("bin/cellguard-install.sh")
+                ?: return@withContext CommandResult(false, "bad_module")
+            archive.getInputStream(entry).use { input -> script.outputStream().use { input.copyTo(it) } }
+        }
+        if (!SAFE_CACHE_FILE.matches(script.absolutePath)) return@withContext CommandResult(false, "bad_path")
+        val result = shell.exec("sh '${script.absolutePath}' '${zip.absolutePath}' '$digest'")
+        if (result.timedOut) CommandResult(false, "timeout") else EngineStatusParser.result(result.output)
+    }
+
+    private suspend fun execute(command: String): EngineCommand {
+        val result = shell.exec(command)
+        if (result.timedOut) {
+            return EngineCommand(
+                output = result.output,
+                status = EngineStatus(reachable = false, lastError = "timeout"),
+                result = CommandResult(false, "timeout"),
+            )
+        }
+        return EngineCommand(
+            output = result.output,
+            status = EngineStatusParser.parse(result.output),
+            result = EngineStatusParser.result(result.output),
+        )
+    }
+
+    private fun failure(code: String) = EngineCommand(
+        output = "",
+        status = EngineStatus(reachable = true, lastError = code),
+        result = CommandResult(false, code),
+    )
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+}
