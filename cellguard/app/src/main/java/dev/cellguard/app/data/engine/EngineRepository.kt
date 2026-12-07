@@ -1,6 +1,7 @@
 package dev.cellguard.app.data.engine
 
 import android.content.Context
+import dev.cellguard.app.core.engine.EngineDumpParser
 import dev.cellguard.app.core.engine.EngineStatusParser
 import dev.cellguard.app.core.engine.RuleConfigBuilder
 import dev.cellguard.app.core.model.CommandResult
@@ -66,6 +67,9 @@ class EngineRepository(
     suspend fun selfTest(): EngineCommand = execute("$CTL selftest")
 
     suspend fun dump(): String = shell.exec("$CTL dump").output
+
+    /** UIDs the engine is currently configured to block. */
+    suspend fun blockedUids(): List<Int> = EngineDumpParser.blockedUids(dump())
 
     suspend fun restartDaemon(): EngineCommand = execute("$CTL daemon restart")
 

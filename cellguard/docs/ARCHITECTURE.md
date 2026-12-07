@@ -97,12 +97,54 @@ réellement présents. Une modification n'est déclarée réussie que si :
 - `rules_v4 == rules_v6 == uids × interfaces` ;
 - les deux jumps sont présents (famille disponible).
 
-En cas d'échec, l'APK restaure l'état précédent dans DataStore et affiche
-l'erreur : l'interface ne ment jamais sur l'état du noyau.
+### 2.3.1 Mise à jour transactionnelle de la configuration
+
+`cellguardctl sync <fichier>` ne remplace **jamais** `rules.conf` avant d'avoir
+prouvé que le noyau a accepté la nouvelle configuration :
+
+1. validation stricte du candidat (en-tête, `enabled`, `mode`, UID applicatifs) ;
+2. copie du candidat dans `rules.pending` (fichier de staging en `0600`) ;
+3. application **depuis le staging** : `rules.conf` reste intact ;
+4. si le noyau accepte et que les compteurs correspondent →
+   `mv rules.pending rules.conf` (promotion atomique) ;
+5. sinon → suppression du staging, **ré-application de `rules.conf`** (retour à
+   l'état précédent), sortie `RESULT=error`, `ERROR=<cause>`, `ROLLBACK=ok|failed`.
+
+Cas couverts :
+
+| Panne | Comportement |
+|---|---|
+| IPv4 échoue | aucune règle modifiée ; l'ancienne chaîne reste devant le trafic |
+| IPv4 réussit, IPv6 échoue | la famille IPv6 est restaurée par ré-application ; les deux familles reviennent à l'état précédent |
+| bascule du jump échoue | l'ancienne chaîne est toujours référencée par `OUTPUT` |
+| `rules.conf` ne peut pas être écrit | les règles non validées sont **retirées** : le moteur ne garde jamais une configuration qu'il ne peut pas prouver |
+| candidat orphelin (crash) | le démon ne lit que `rules.conf` et supprime tout `rules.pending` au prochain `apply` |
+
+Le démon ne lit **que** `rules.conf` : une configuration rejetée ne peut donc
+jamais être ré-appliquée plus tard.
+
+En cas d'échec, l'APK restaure l'état précédent dans DataStore, vérifie que le
+moteur correspond bien à cet état (`configMatches`) et affiche l'erreur :
+l'interface ne ment jamais sur l'état du noyau.
+
+### 2.3.2 Trois états de protection
+
+L'interface n'affiche que des états dérivés du statut **vérifié** :
+
+| État | Condition | Affichage |
+|---|---|---|
+| `ACTIVE` | configuration appliquée, jumps et compteurs vérifiés | turquoise « ACTIVE » |
+| `PENDING` | configuration enregistrée, aucune interface cellulaire détectée, ou moteur pas encore aligné | ambre « EN ATTENTE » + explication |
+| `ERROR` | dernier apply refusé, moteur injoignable, module absent, aucun backend | rouge « ERREUR » + dernière erreur |
+| `OFF` | protection désactivée par l'utilisateur | gris « INACTIVE » |
+
+`PENDING` n'est jamais présenté comme actif : les lignes d'application bloquée
+affichent « Blocage en attente du réseau cellulaire » et un bandeau explique
+pourquoi.
 
 ### 2.4 Démon `cellguardd`
 
-Boucle de 5 s, volontairement légère :
+Boucle de 15 s, volontairement légère :
 
 - calcule une signature bon marché (liste `/sys/class/net`, `cksum` des fichiers
   de configuration) ;
@@ -181,18 +223,26 @@ dépendances une fois par processus et les injecte aux ViewModels via une factor
 ```
 Utilisateur touche l'interrupteur
   → AppsViewModel.toggle(entry, allow)
-      → RulesRepository.setBlocked()            (DataStore, source de vérité UI)
-      → EngineCoordinator.applyRules(rules, apps)
-          → NetworkMonitor.cellularInterfaces() (fraîcheur des interfaces)
-          → EngineRepository.sync()             (écrit rules.conf, appelle su)
-              → cellguardctl sync <fichier>
-          → parsing du statut + vérification stricte
+      → EngineCoordinator.mutate(apps) { rules -> rules +/− package }
+          → lecture de la configuration validée (DataStore)
+          → NetworkMonitor.cellularInterfaces()  (fraîcheur des interfaces)
+          → EngineRepository.sync(candidat)      (staging + su)
+              → cellguardctl sync <fichier>      (transaction, rollback moteur)
+          → RuleTransaction.decide(...)          (commit ou restauration)
+          → si vérifié : DataStore.replace(candidat)   ← seule écriture
+          → sinon : DataStore inchangé, moteur déjà revenu à l'état précédent
       → si succès : journal + bandeau avec « Annuler »
-      → si échec : rollback DataStore + message d'erreur
+      → si échec : message d'erreur + état précédent conservé
 ```
 
-Toute la chaîne est sérialisée par un `Mutex` : deux modifications rapides ne
-peuvent pas se chevaucher.
+DataStore n'est écrit **qu'après** vérification : il n'existe plus de fenêtre où
+l'interface annonce une règle que le moteur n'applique pas. Toute la chaîne est
+sérialisée par un `Mutex` : deux modifications rapides ne peuvent pas se
+chevaucher.
+
+Adoption au démarrage : si DataStore est vide alors que le moteur applique encore
+des règles (réinstallation, données effacées, migration de signature), l'app
+relit `cellguardctl dump` et reprend les UID bloqués au lieu de les effacer.
 
 ### 3.3 Détection réseau
 
@@ -279,8 +329,12 @@ Le moteur vérifie la disponibilité des binaires au démarrage et signale
 ## 6. Performances
 
 - Aucun service Android permanent, aucun wake-lock, aucun polling réseau côté APK.
-- Le démon dort 5 s entre deux itérations et n'écrit sur le disque que sur
-  changement d'état ou une fois par minute (heartbeat).
+- Le démon dort **15 s** entre deux itérations, ne calcule la signature des
+  fichiers de configuration qu'une fois par minute (mtime+taille, un seul fork)
+  et ne vérifie l'intégrité des règles que toutes les 90 s. Le heartbeat est
+  écrit une fois par minute. Les changements venant de l'application sont
+  appliqués immédiatement par l'application elle-même : le démon n'est qu'un
+  filet de sécurité.
 - Un apply inchangé coûte deux `iptables -S` et zéro écriture.
 - L'APK ne charge les icônes qu'à la demande, avec cache LRU (160 entrées).
-- Le build release fait ~2,8 Mo (R8 + ressources réduites).
+- Le build release fait ~2,85 Mo (R8 + ressources réduites).

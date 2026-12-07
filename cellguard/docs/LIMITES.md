@@ -129,7 +129,7 @@ Le démon `cellguardd` est un processus shell lancé par Magisk :
   la réparation automatique s'arrête jusqu'au prochain lancement de l'application
   ou redémarrage ;
 - il n'écrit sur le disque que sur changement d'état ou une fois par minute ;
-- il ne consomme pas de CPU entre deux cycles (sommeil de 5 s).
+- il ne consomme pas de CPU entre deux cycles (sommeil de 15 s, vérification d'intégrité toutes les 90 s).
 
 ---
 
@@ -142,3 +142,16 @@ Le démon `cellguardd` est un processus shell lancé par Magisk :
 - Filtrage du partage de connexion.
 - Prise en charge des UID des autres utilisateurs dans l'interface.
 - Sauvegarde/restauration de la configuration vers un fichier.
+
+---
+
+## Limite de mise à jour : changement de clé de signature (1.0.0 → 1.0.1)
+
+La clé de signature de la 1.0.0 a été publiée par erreur dans le dépôt et doit
+être considérée comme compromise. La 1.0.1 utilise une nouvelle identité.
+
+Conséquence : Android refuse d'installer la 1.0.1 par-dessus la 1.0.0
+(signatures différentes). Il faut désinstaller l'application puis réinstaller.
+Le module Magisk et `rules.conf` ne sont pas concernés : la protection continue
+pendant l'opération, et la 1.0.1 ré-adopte la configuration existante au premier
+lancement. Procédure : [SECURITY.md](SECURITY.md#4-procédure-de-migration-100--101).

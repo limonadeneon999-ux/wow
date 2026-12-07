@@ -21,7 +21,7 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **35 tests, 35 réussis, 0 échec** (BUILD SUCCESSFUL).
+Résultat : **57 tests, 57 réussis, 0 échec** (BUILD SUCCESSFUL).
 
 | Classe | Couverture |
 |---|---|
@@ -31,6 +31,9 @@ Résultat : **35 tests, 35 réussis, 0 échec** (BUILD SUCCESSFUL).
 | `AppQueryTest` (7) | tri alphabétique, recherche nom/package, filtres bloquées/autorisées, portée système/utilisateur, masquage des composants système, tris bloquées/autorisation d'abord, filtres combinés |
 | `CriticalAppsTest` (4) | protection téléphonie/System UI/réseau/IMS, auto-protection, applications normales modifiables, GMS sensible mais non protégé |
 | `ApplyVerifierTest` (9) | vérification post-application : comptage exact par UID et par interface, commande en échec, jump manquant, famille absente tolérée, état désactivé, zéro UID, aucune interface, nombre d'UID incohérent |
+| `RuleTransactionTest` (8) | décision transactionnelle : candidat vérifié → commit ; échec IPv4 ou IPv6 avec moteur déjà revenu à l'état précédent → pas de seconde poussée ; application partielle (IPv4 pris, IPv6 non) → restauration explicite demandée ; changement de mode non appliqué → restauration ; désactivation attendant zéro règle ; cohérence `enabled`/`mode`/nombre d'UID |
+| `ProtectionStateTest` (11) | trois états réels : `OFF` si désactivé, `ACTIVE` si règles vérifiées, `PENDING` sans interface cellulaire ou si le moteur n'a pas pris la configuration, `ERROR` après échec de vérification, moteur injoignable, module absent ou aucun backend pare-feu |
+| `EngineDumpParserTest` (3) | extraction des UID bloqués du `dump` (section config uniquement), absence de section, entrées malformées et doublons |
 
 Ce que ces tests garantissent : la génération du fichier de configuration est
 déterministe et sûre, le parsing du protocole moteur est tolérant et correct,
@@ -52,7 +55,11 @@ Harnais : `engine-tests/run.sh` + `engine-tests/seed.py`, avec de faux binaires
 cd cellguard/engine-tests && ./run.sh
 ```
 
-Résultat : **81 assertions, 81 réussies, 0 échec**.
+Résultat : **136 assertions, 136 réussies, 0 échec** (24 sections).
+
+Le faux `iptables` accepte une injection de panne (`FAKE_FAIL="N:CELLGUARD4_B,I:OUTPUT,…"`)
+qui permet de tester réellement les chemins d'échec : création de chaîne,
+écriture de règle, bascule du jump.
 
 Couverture des scénarios :
 
@@ -72,6 +79,16 @@ Couverture des scénarios :
 | T12 auto-test | support `--uid-owner` + `-o` détecté, chaîne de test supprimée |
 | T13 statut | `last_error`, `warnings`, compteurs d'UID et d'interfaces |
 | T14 désinstallation | aucune trace CELLGUARD, répertoire d'état supprimé |
+| T15 configuration refusée | `sync` invalide : `rules.conf` et table noyau **inchangés**, aucun candidat résiduel |
+| T16 panne IPv4 | `-N`/`-A` en échec : `RESULT=error`, `ROLLBACK=ok`, règles précédentes toujours effectives, UID du candidat toujours autorisé |
+| T17 panne IPv6 après succès IPv4 | les deux familles reviennent à l'état précédent (2 règles chacune), configuration inchangée |
+| T18 panne de bascule du jump | `-I OUTPUT` en échec : un seul jump, chaîne précédente toujours devant le trafic |
+| T19 échec de promotion | le noyau a accepté mais `rules.conf` n'a pas pu être écrit : les règles non validées sont **retirées**, `ERROR=write_failed` |
+| T20 candidat non validé | un `rules.pending` résiduel n'est jamais appliqué par le démon, qui le supprime et réapplique la configuration validée |
+| T21 mises à jour rapides | 5 `sync` successifs : état final = dernière configuration, aucun orphelin, un seul jump |
+| T22 absence d'interface | configuration acceptée et marquée `no_cell_interface`, aucune règle ; application dès le retour de l'interface |
+| T23 mise à jour du module | `rules.conf` identique octet pour octet, `enabled`/`mode`/nombre d'UID préservés, mode `drop` toujours effectif |
+| T24 mise à jour en échec | somme de contrôle refusée, ancien moteur et ses règles intacts, démon redémarré |
 
 ---
 
@@ -81,12 +98,13 @@ Couverture des scénarios :
 |---|---|
 | `:app:compileDebugKotlin` | succès |
 | `:app:lintRelease` | succès (0 erreur) |
-| `:app:assembleRelease` (R8 + shrink) | succès, APK 2,83 Mo |
+| `:app:assembleRelease` (R8 + shrink) | succès, APK 2,85 Mo |
 | `:app:collectDist` | APK + ZIP copiés dans `dist/` |
-| Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD` |
+| Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` (nouvelle clé 1.0.1) |
 | `minSdkVersion` / `targetSdkVersion` | 30 / 37 |
+| `versionCode` / `versionName` | 2 / 1.0.1 |
 | Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
-| Contenu de l'APK | `assets/cellguard-module.zip` présent (9 719 octets) |
+| Contenu de l'APK | `assets/cellguard-module.zip` présent et **identique octet pour octet** au ZIP livré |
 | Contenu du ZIP module | 9 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh` |
 | Déterminisme du ZIP | horodatage fixe, ordre trié : deux builds produisent un ZIP identique octet pour octet |
 | Clone frais du dépôt | `git clone` de la branche → `testDebugUnitTest` + `assembleRelease` + `collectDist` : BUILD SUCCESSFUL |
@@ -185,9 +203,13 @@ adb shell su -c 'iptables -S OUTPUT'
 ## 6. Empreintes des fichiers livrés
 
 ```
-37b052d5060f0d3bf5055d1c6697d655bf8a81cb4788fd2e76b178af8157e0ca  cellguard-1.0.0.apk
-771d027f5f255a566256d3da8947175fc181b6d37e61b870dc8a6e3474d86cbf  cellguard-module.zip
+4b42e6d14cfb1ca91431b7f77c2bf556337dbbb5bc0ed433d09491337b598031  cellguard-1.0.1.apk
+b367914c77e4ce7bab0178426464985d7e603ee49dffdb4f954efebd8fc7c53f  cellguard-module.zip
 ```
+
+Empreinte du certificat de signature :
+`6e69a381b65d925b967b22b782579eaca0a569f7c9223923d7b7291690fd92be` (à vérifier
+avec `apksigner verify --print-certs`).
 
 Fichier machine : [`dist/SHA256SUMS`](../dist/SHA256SUMS). Vérification :
 
@@ -207,4 +229,9 @@ cd cellguard/dist && sha256sum -c SHA256SUMS
   mais le comportement runtime d'Android 17 (netd, règles par défaut) n'a pas
   été observé.
 - **Consommation batterie réelle** non mesurée ; les choix sont documentés
-  (démon à 5 s, écritures limitées) mais non profilés sur appareil.
+  (démon à 15 s, vérification d'intégrité toutes les 90 s, heartbeat par minute,
+  écritures limitées) mais non profilés sur appareil.
+- **Le noyau Android n'est pas simulé fidèlement** : le faux `iptables` modélise
+  les chaînes, jumps et règles `owner`/`-o`, mais pas netd, les tables
+  `mangle`/`raw`, les priorités de `-I`, ni le comportement de `-j REJECT` sur
+  un vrai noyau. Les tests prouvent la logique du moteur, pas le noyau.

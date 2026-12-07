@@ -146,3 +146,16 @@ adb shell su -c '/data/adb/modules/cellguard/bin/cellguardctl daemon restart'
 
 Le moteur recrée son répertoire d'état avec une configuration vide (protection
 désactivée).
+
+---
+
+## Désinstaller l'application sans perdre la protection
+
+La configuration du pare-feu vit dans le module (`/data/adb/cellguard`), pas dans
+l'application. Désinstaller l'APK (`adb uninstall dev.cellguard.app`) **ne retire
+ni le module, ni les règles** : le filtrage continue.
+
+Pour réinstaller ensuite (y compris la migration 1.0.0 → 1.0.1), la nouvelle
+application relit la configuration du moteur au premier lancement et la reprend.
+Pour tout retirer réellement, il faut supprimer le module Magisk (ou lancer
+`cellguardctl panic` puis désactiver le module).

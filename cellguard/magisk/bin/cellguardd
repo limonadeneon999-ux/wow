@@ -12,8 +12,15 @@ PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
 SIGFILE="$STATE/applied.sig"
 STOPFILE="$STATE/stop"
-INTERVAL=${CELLGUARD_INTERVAL:-5}
-VERIFY_EVERY=${CELLGUARD_VERIFY_EVERY:-4}
+# Wake-up budget: one pass every 15 s, configuration signature every 4 passes
+# (1 min), integrity repair every 6 passes (90 s), heartbeat once a minute.
+# Every change coming from the app is applied immediately by the app itself, so
+# this loop is only a safety net.
+INTERVAL=${CELLGUARD_INTERVAL:-15}
+VERIFY_EVERY=${CELLGUARD_VERIFY_EVERY:-6}
+CONF_EVERY=${CELLGUARD_CONF_EVERY:-4}
+HB_TICKS=$((60 / INTERVAL))
+[ "$HB_TICKS" -lt 1 ] && HB_TICKS=1
 
 mkdir -p "$STATE" 2>/dev/null
 rm -f "$STOPFILE"
@@ -28,42 +35,46 @@ cleanup() {
 }
 trap cleanup TERM INT HUP
 
+# One fork per signature instead of three cksum processes: mtime+size is enough
+# to detect a rewrite, with a checksum fallback if stat is unavailable.
+file_sig() {
+    if [ ! -f "$1" ]; then
+        echo none
+        return
+    fi
+    stat -c '%y:%s' "$1" 2>/dev/null || cksum "$1" 2>/dev/null | cut -d' ' -f1
+}
+
 last_sig=""
 tick=0
+hb=0
 
 while :; do
     [ -f "$STOPFILE" ] && break
+    # The module was removed: stop instead of running without its engine.
+    [ -x "$CTL" ] || break
 
-    sig=$(ls "${CELLGUARD_SYSFS:-/sys/class/net}" 2>/dev/null | sort | tr '\n' ',')
-    conf_sig=""
-    if [ -f "$STATE/rules.conf" ]; then
-        conf_sig=$(cksum "$STATE/rules.conf" 2>/dev/null | cut -d' ' -f1)
+    sig=$(ls "${CELLGUARD_SYSFS:-/sys/class/net}" 2>/dev/null | tr '\n' ',')
+    if [ $((tick % CONF_EVERY)) -eq 0 ]; then
+        conf_sig="$(file_sig "$STATE/rules.conf")|$(file_sig "$STATE/interfaces.conf")|$(file_sig "$STATE/refresh")"
     fi
-    if [ -f "$STATE/interfaces.conf" ]; then
-        if_sig=$(cksum "$STATE/interfaces.conf" 2>/dev/null | cut -d' ' -f1)
-    else
-        if_sig=""
-    fi
-    refresh_sig=""
-    if [ -f "$STATE/refresh" ]; then
-        refresh_sig=$(cksum "$STATE/refresh" 2>/dev/null | cut -d' ' -f1)
-    fi
-    full="$sig|$conf_sig|$if_sig|$refresh_sig"
+    full="$sig|$conf_sig"
 
     if [ "$full" != "$last_sig" ]; then
         "$CTL" apply >/dev/null 2>&1
         last_sig="$full"
         tick=0
     elif [ "$tick" -ge "$VERIFY_EVERY" ]; then
-        # Periodic repair check: cheap when rules are intact.
+        # Periodic repair check: cheap when the rules are intact.
         "$CTL" apply >/dev/null 2>&1
         tick=0
     fi
     tick=$((tick + 1))
 
-    # Heartbeat is written at most once per minute to spare the flash.
-    if [ $((tick % 12)) -eq 1 ]; then
+    hb=$((hb + 1))
+    if [ "$hb" -ge "$HB_TICKS" ]; then
         date +%s > "$HEARTBEAT" 2>/dev/null
+        hb=0
     fi
     sleep "$INTERVAL"
 done

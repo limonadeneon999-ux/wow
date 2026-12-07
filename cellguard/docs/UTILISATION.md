@@ -91,3 +91,22 @@ Badges :
   rafraîchissement (tirer/relancer l'écran Applications).
 - En cas de doute après une modification système (autre module réseau), ouvrir
   le diagnostic et lancer **Auto-test**, puis **Appliquer les règles**.
+
+---
+
+## Comprendre l'état affiché
+
+L'accueil n'affiche jamais un état supposé : il reflète le résultat vérifié de la
+dernière application.
+
+| État | Signification | Ce que vous devez faire |
+|---|---|---|
+| **ACTIVE** (turquoise) | Les règles sont installées et contrôlées dans le noyau. | Rien. |
+| **EN ATTENTE** (ambre) | La configuration est enregistrée mais aucune interface cellulaire n'est disponible (Wi-Fi seul, mode avion, pas de SIM). | Rien : les règles s'appliqueront dès la connexion cellulaire. |
+| **ERREUR** (rouge) | Le moteur a refusé la dernière modification ; la configuration précédente a été conservée. | Ouvrir Diagnostic, lire la dernière erreur, relancer un auto-test. |
+| **INACTIVE** (gris) | Vous avez désactivé la protection. | Réactiver l'interrupteur pour protéger. |
+
+Dans la liste des applications, une application bloquée affiche
+« Blocage en attente du réseau cellulaire » tant que l'état global est
+`EN ATTENTE` : l'interrupteur décrit votre choix, le sous-titre décrit la
+réalité du filtrage.

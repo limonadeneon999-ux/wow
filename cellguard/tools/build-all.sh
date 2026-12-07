@@ -4,8 +4,18 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 : "${ANDROID_HOME:=/workspace/android-sdk}"
-export ANDROID_HOME
+: "${JAVA_HOME:=/usr/lib/jvm/java-21-openjdk-amd64}"
+export ANDROID_HOME JAVA_HOME
 GRADLE="${GRADLE:-/workspace/gradle-9.9.3/bin/gradle}"
+
+# Signing material is never committed: it comes from the environment or from a
+# git-ignored signing/keystore.properties. Refuse to build an unsigned release.
+if [ -z "${CELLGUARD_KEYSTORE:-}" ] && [ ! -f signing/keystore.properties ]; then
+    echo "ERROR: no signing material." >&2
+    echo "Set CELLGUARD_KEYSTORE, CELLGUARD_KEYSTORE_PASSWORD, CELLGUARD_KEY_ALIAS" >&2
+    echo "(and CELLGUARD_KEY_PASSWORD) or create signing/keystore.properties." >&2
+    exit 1
+fi
 
 echo "== Unit tests =="
 "$GRADLE" :app:testDebugUnitTest --no-daemon
@@ -16,5 +26,13 @@ echo "== Engine harness =="
 echo "== Release build =="
 "$GRADLE" :app:assembleRelease :app:collectDist --no-daemon
 
+echo "== Signature =="
+APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | head -1)
+if [ -n "$APKSIGNER" ]; then
+    "$APKSIGNER" verify --print-certs dist/cellguard-1.0.1.apk | grep -E "Signer #1 certificate (DN|SHA-256)"
+else
+    echo "apksigner not found, skipping signature report" >&2
+fi
+
 echo "== Checksums =="
-( cd dist && sha256sum cellguard-1.0.0.apk cellguard-module.zip > SHA256SUMS && cat SHA256SUMS )
+( cd dist && sha256sum cellguard-1.0.1.apk cellguard-module.zip > SHA256SUMS && cat SHA256SUMS )

@@ -41,10 +41,17 @@ cd engine-tests && ./run.sh
    Le moteur revalide tout ce que l'APK envoie.
 4. **Vérification obligatoire** : une modification n'est jamais annoncée réussie
    sans contrôle du nombre de règles et des jumps. Rollback en cas d'échec.
-5. **Aucune entrée utilisateur dans une commande shell** : uniquement des
+5. **Transaction** : `cellguardctl sync` applique un candidat (`rules.pending`)
+   et ne promeut `rules.conf` qu'après vérification noyau. DataStore n'est écrit
+   par l'app qu'après vérification (`EngineCoordinator.mutate`). Le démon ne lit
+   jamais un candidat.
+6. **Trois états** : `ACTIVE` / `PENDING` / `ERROR` calculés par
+   `ProtectionEvaluator` depuis le statut vérifié. `PENDING` n'est jamais
+   affiché comme actif.
+7. **Aucune entrée utilisateur dans une commande shell** : uniquement des
    constantes, des chemins vérifiés par regex, des noms d'interface validés et
    des entiers.
-6. **Jamais de blocage d'interface inconnue** : si aucune interface cellulaire
+8. **Jamais de blocage d'interface inconnue** : si aucune interface cellulaire
    n'est détectée, le moteur conserve l'état et signale `no_cell_interface`.
 
 ## Protocole APK ↔ moteur
@@ -56,7 +63,8 @@ cd engine-tests && ./run.sh
 - Sortie : `clé=valeur` + `RESULT=ok|error` (+ `ERROR=<code>`).
 - Clés de statut consommées par l'APK : `version`, `module`, `daemon`, `enabled`,
   `mode`, `cell_ifaces`, `blocked_uids`, `iptables`, `ip6tables`, `jump_v4`,
-  `jump_v6`, `rules_v4`, `rules_v6`, `last_apply`, `last_error`, `warnings`.
+  `jump_v6`, `rules_v4`, `rules_v6`, `pending`, `last_apply`, `last_error`,
+  `warnings`.
   **Toute modification de ces clés doit être répercutée dans
   `EngineStatusParser` et ses tests.**
 
@@ -72,17 +80,26 @@ cd engine-tests && ./run.sh
 
 ## Tests
 
-- Unitaires JVM : `app/src/test/java/dev/cellguard/app/...` (35 tests).
-- Moteur : `engine-tests/run.sh` (81 assertions, faux `iptables`/`ip6tables`,
+- Unitaires JVM : `app/src/test/java/dev/cellguard/app/...` (57 tests).
+- Moteur : `engine-tests/run.sh` (136 assertions, 24 sections, faux
+  `iptables`/`ip6tables` avec injection de panne `FAKE_FAIL="N:CHAIN,A:CHAIN,I:OUTPUT"`,
   variables `CELLGUARD_MODDIR`, `CELLGUARD_STATE`, `CELLGUARD_SYSFS`,
   `CELLGUARD_IPT4`, `CELLGUARD_IPT6`).
 - Aucun test sur appareil physique : ne jamais affirmer le contraire.
 
-## Signature
+## Signature (depuis 1.0.1)
 
-`signing/keystore.properties` + `signing/cellguard-release.jks` sont versionnés
-volontairement (mises à jour sans désinstallation). Voir
-`docs/INSTALLATION.md#signature` pour la justification et les risques.
+**Aucune clé privée n'est versionnée.** La clé 1.0.0 (`signing/cellguard-release.jks`,
+mot de passe `cellguard`) a été publiée par erreur et est **compromise** : elle ne
+doit jamais resservir. Voir `docs/SECURITY.md`.
+
+Le build lit `CELLGUARD_KEYSTORE`, `CELLGUARD_KEYSTORE_PASSWORD`,
+`CELLGUARD_KEY_ALIAS`, `CELLGUARD_KEY_PASSWORD` (ou `signing/keystore.properties`,
+ignoré par Git). `tools/build-all.sh` refuse de produire une release sans clé et
+vérifie l'empreinte du certificat avec `apksigner`.
+
+Certificat 1.0.1 :
+`6e69a381b65d925b967b22b782579eaca0a569f7c9223923d7b7291690fd92be`.
 
 ## Restes à faire (si un appareil devient disponible)
 

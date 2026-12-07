@@ -161,6 +161,7 @@ class EngineCoordinator(
     }
 
     private suspend fun reconcileLocked(apps: List<AppEntry>): ApplyResult {
+        adoptEngineConfigurationLocked(apps)
         syncInterfacesLocked()
         val rules = rulesRepository.current()
         val uids = uidsFor(rules, apps)
@@ -264,6 +265,36 @@ class EngineCoordinator(
                 detail = detail,
                 success = success,
             )
+        )
+    }
+
+    /**
+     * When the app has no configuration but the engine still enforces one (fresh
+     * install over a running module, wiped data, signature migration), adopt the
+     * engine configuration instead of wiping the rules the user had chosen.
+     */
+    private suspend fun adoptEngineConfigurationLocked(apps: List<AppEntry>) {
+        val current = rulesRepository.current()
+        if (current.blockedPackages.isNotEmpty()) return
+        val status = engine.status()
+        if (!status.reachable || !status.moduleInstalled || status.blockedUidCount == 0) return
+        val uids = engine.blockedUids().toSet()
+        if (uids.isEmpty()) return
+        val packages = apps.filter { it.uid in uids }.map { it.packageName }.toSet()
+        if (packages.isEmpty()) return
+        rulesRepository.replace(
+            current.copy(
+                enabled = status.enabled,
+                mode = status.mode,
+                blockedPackages = packages,
+            )
+        )
+        record(
+            packageName = "engine",
+            label = "Configuration",
+            action = "ADOPT",
+            detail = "${packages.size} application(s) reprises du moteur (${uids.size} UID)",
+            success = true,
         )
     }
 

@@ -18,15 +18,16 @@ L'application demande `QUERY_ALL_PACKAGES` (lister les applications) et
 ## 2. Installer l'application
 
 ```bash
-adb install -r dist/cellguard-1.0.0.apk
+adb install -r dist/cellguard-1.0.1.apk
 ```
 
-Ou copier l'APK sur le téléphone et l'ouvrir. Si une version précédente est
-installée avec une autre signature, désinstaller d'abord :
+Ou copier l'APK sur le téléphone et l'ouvrir.
 
-```bash
-adb uninstall dev.cellguard.app
-```
+**Migration depuis la 1.0.0** : la 1.0.0 est signée avec une clé compromise et la
+1.0.1 avec une nouvelle identité. Android refuse donc la mise à jour en place ; il
+faut désinstaller l'application puis installer la 1.0.1. Les règles ne sont pas
+perdues : elles vivent dans le module, et l'application les ré-adopte au premier
+lancement. Procédure détaillée : [SECURITY.md](SECURITY.md#4-procédure-de-migration-100--101).
 
 Au premier lancement, Magisk affiche une demande `su` : accorder l'accès
 **permanent** à CELLGUARD.
@@ -63,7 +64,7 @@ adb shell su -c '/data/adb/modules/cellguard/bin/cellguardctl status'
 Attendu :
 
 ```
-version=1.0.0
+version=1.0.1
 module=1
 daemon=1
 enabled=0
@@ -94,7 +95,7 @@ Puis dans l'application : **Réglages → Diagnostic complet**.
 ### Application
 
 ```bash
-adb install -r dist/cellguard-1.0.0.apk
+adb install -r dist/cellguard-1.0.1.apk
 ```
 
 Les données (règles, réglages, journal) sont conservées.
@@ -159,24 +160,36 @@ exactement le moteur correspondant à sa version.
 
 ### Signature
 
-`signing/keystore.properties` pointe vers `signing/cellguard-release.jks`
-(clé RSA 4096, validité 10 ans).
-
-> **Choix assumé** : la clé de signature est publiée dans ce dépôt privé afin que
-> toute reconstruction puisse mettre à jour l'application installée sans
-> désinstallation. Elle ne donne accès à aucun service. Conséquence : quiconque
-> possède ce dépôt peut signer une mise à jour que l'appareil acceptera comme
-> légitime — ne distribuer l'APK qu'à des utilisateurs qui vérifient les
-> empreintes SHA-256 publiées dans `dist/SHA256SUMS`.
-
-Pour utiliser votre propre clé :
+**Aucune clé privée n'est versionnée.** Le build lit la clé dans l'environnement
+ou dans un fichier local ignoré par Git :
 
 ```bash
-keytool -genkeypair -keystore signing/cellguard-release.jks -alias cellguard \
-        -keyalg RSA -keysize 4096 -validity 10000
+export CELLGUARD_KEYSTORE=/chemin/hors/depot/cellguard-release.jks
+export CELLGUARD_KEYSTORE_PASSWORD='…'
+export CELLGUARD_KEY_ALIAS=cellguard
+export CELLGUARD_KEY_PASSWORD='…'
 ```
 
-puis adapter `signing/keystore.properties`.
+ou `signing/keystore.properties` (même format, ajouté au `.gitignore`). Sans clé,
+`tools/build-all.sh` refuse de produire une release : il n'y a **aucun repli sur
+la clé de debug**.
+
+Générer une nouvelle identité :
+
+```bash
+keytool -genkeypair -keystore /chemin/hors/depot/cellguard-release.jks \
+        -alias cellguard -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Vérifier l'APK produit :
+
+```bash
+apksigner verify --print-certs dist/cellguard-1.0.1.apk
+# SHA-256 attendu : 6e69a381b65d925b967b22b782579eaca0a569f7c9223923d7b7291690fd92be
+```
+
+Historique : la clé de la 1.0.0 a été publiée par erreur et est considérée comme
+compromise. Voir [SECURITY.md](SECURITY.md).
 
 ---
 
