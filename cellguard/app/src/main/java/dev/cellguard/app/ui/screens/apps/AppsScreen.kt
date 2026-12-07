@@ -41,10 +41,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.cellguard.app.core.model.AppEntry
+import dev.cellguard.app.core.model.ProtectionIssue
 import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.util.AppFilter
 import dev.cellguard.app.core.util.AppScope
 import dev.cellguard.app.core.util.AppSort
+import dev.cellguard.app.ui.components.explain
 import dev.cellguard.app.ui.components.AppIcon
 import dev.cellguard.app.ui.components.AppRow
 import dev.cellguard.app.ui.components.CgButton
@@ -128,7 +130,7 @@ fun AppsScreen(
                     },
                 )
                 if (state.rules.enabled && state.protection != ProtectionState.ACTIVE) {
-                    ProtectionBanner(state.protection, state.lastError)
+                    ProtectionBanner(state.protection, state.protectionIssue, state.lastError)
                 }
                 SearchField(
                     value = state.query,
@@ -301,16 +303,18 @@ private fun ScopeItem(label: String, value: AppScope, selected: AppScope, onClic
 }
 
 @Composable
-private fun ProtectionBanner(state: ProtectionState, lastError: String?) {
+private fun ProtectionBanner(state: ProtectionState, issue: ProtectionIssue?, lastError: String?) {
     val palette = LocalCgPalette.current
     val (text, tone) = when (state) {
-        ProtectionState.PENDING -> "Configuration enregistrée. Aucune interface cellulaire détectée : le blocage s'appliquera dès la connexion." to palette.warning
+        ProtectionState.PENDING ->
+            (issue.explain() ?: "Configuration enregistrée : le moteur ne l'a pas encore appliquée.") to palette.warning
         ProtectionState.ERROR -> {
-            val message = if (lastError != null) {
-                "La dernière application a échoué. Les règles précédentes sont conservées ; consultez le diagnostic."
-            } else {
-                "Les règles du noyau ne correspondent pas à la configuration. CELLGUARD réessaie automatiquement ; consultez le diagnostic si cela persiste."
-            }
+            val message = issue.explain()
+                ?: if (lastError != null) {
+                    "La dernière application a échoué. Les règles précédentes sont conservées ; consultez le diagnostic."
+                } else {
+                    "Les règles du noyau ne correspondent pas à la configuration. Consultez le diagnostic."
+                }
             message to palette.danger
         }
         else -> return

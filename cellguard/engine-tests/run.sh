@@ -142,6 +142,22 @@ check "wifi still allowed" "ACCEPT" "$(sim 10123 wlan0)"
 check "rules shrink when interface disappears" "2" "$(rules_of 4)"
 
 # ---------------------------------------------------------------------------
+section "T4b - disabled configuration"
+reset_env
+printf 'CELLGUARD 1\nenabled=0\nmode=reject\n' > "$WORK/off.conf"
+OUT=$("$CTL" sync "$WORK/off.conf")
+check "disabled sync accepted" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "no rule for a disabled engine" "0" "$(rules_of 4)"
+check "no jump for a disabled engine" "0" "$(count_jumps)"
+check "disabled engine reports no effective UID" "0" "$(status_field blocked_uids)"
+printf 'CELLGUARD 1\nenabled=0\nmode=reject\nblocked=10123\n' > "$WORK/off-uids.conf"
+OUT=$("$CTL" sync "$WORK/off-uids.conf")
+check "disabled sync with stored UIDs accepted" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "stored UID is inert while disabled" "0" "$(status_field blocked_uids)"
+check "stored UID applies no rule" "0" "$(rules_of 4)"
+check "traffic allowed while disabled" "ACCEPT" "$(sim 10123 rmnet_data0)"
+
+# ---------------------------------------------------------------------------
 section "T5 - invalid configurations are rejected"
 reset_env
 printf 'CELLGUARD 1\nenabled=1\nblocked=1000\n' > "$WORK/bad1.conf"

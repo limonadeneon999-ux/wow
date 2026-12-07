@@ -1,6 +1,6 @@
 id=cellguard
 name=CELLGUARD Engine
-version=1.0.2
-versionCode=3
+version=1.0.3
+versionCode=4
 author=CELLGUARD
 description=Per-app cellular firewall. Blocks mobile-data access per UID with dedicated iptables/ip6tables chains, keeps Wi-Fi untouched, restores rules at boot and exposes a panic switch.

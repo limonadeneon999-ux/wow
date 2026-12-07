@@ -29,7 +29,7 @@ SHA-256 ne figure pas dans `dist/SHA256SUMS` ou dans la release GitHub.
 | Repli sur la clé debug | possible | supprimé : pas de clé, pas de build release |
 | Certificat (SHA-256) | `…` (compromis) | `6e69a381b65d925b967b22b782579eaca0a569f7c9223923d7b7291690fd92be` |
 
-Les versions **1.0.1 et ultérieures** (dont 1.0.2) partagent cette nouvelle
+Les versions **1.0.1 et ultérieures** (dont 1.0.3) partagent cette nouvelle
 identité : elles se mettent à jour les unes les autres sans désinstallation.
 
 L'ancien certificat n'est volontairement pas reproduit ici : il ne doit plus

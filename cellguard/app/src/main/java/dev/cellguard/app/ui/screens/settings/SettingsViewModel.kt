@@ -50,7 +50,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                     _state.update { it.copy(rules = rules) }
                 }
             }
-            container.coordinator.refresh()
+            container.coordinator.refresh(container.appRepository.load())
         }
     }
 
@@ -108,7 +108,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun restartDaemon() {
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
-            val result = container.coordinator.restartDaemon()
+            val result = container.coordinator.restartDaemon(container.appRepository.load())
             _state.update { it.copy(busy = false, status = result.status) }
             notify(
                 if (result.success) "Démon redémarré" else EngineErrors.message(result.error),

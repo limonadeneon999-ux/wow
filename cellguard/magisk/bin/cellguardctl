@@ -19,7 +19,7 @@ LOG="$STATE/engine.log"
 LOCK="$STATE/.lock"
 PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
-VERSION="1.0.1"
+VERSION="1.0.3"
 LAST_ERROR=""
 WARNING=""
 
@@ -474,7 +474,11 @@ status_out() {
     echo "enabled=$CFG_ENABLED"
     echo "mode=$CFG_MODE"
     echo "cell_ifaces=$IFACES"
-    echo "blocked_uids=$(echo $CFG_UIDS | wc -w)"
+    # Effective count: a disabled engine enforces no UID, even if the list is kept
+    # so that "enable" can restore it.
+    blocked_count=$(echo $CFG_UIDS | wc -w)
+    [ "$CFG_ENABLED" = "1" ] || blocked_count=0
+    echo "blocked_uids=$blocked_count"
     if [ -n "$IPT4" ]; then
         echo "iptables=1"
         act=$(active_chain "$IPT4" 4)

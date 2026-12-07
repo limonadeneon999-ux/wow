@@ -8,6 +8,8 @@ import dev.cellguard.app.core.model.ApplyResult
 import dev.cellguard.app.core.model.EngineStatus
 import dev.cellguard.app.core.model.JournalEntry
 import dev.cellguard.app.core.model.NetInfo
+import dev.cellguard.app.core.model.ProtectionEvaluation
+import dev.cellguard.app.core.model.ProtectionIssue
 import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.model.RuleSet
 import dev.cellguard.app.data.net.NetworkMonitor
@@ -47,17 +49,25 @@ class EngineCoordinator(
     private val _protection = MutableStateFlow(ProtectionState.OFF)
     val protection: StateFlow<ProtectionState> = _protection.asStateFlow()
 
+    private val _protectionIssue = MutableStateFlow<ProtectionIssue?>(null)
+    val protectionIssue: StateFlow<ProtectionIssue?> = _protectionIssue.asStateFlow()
+
     private var knownInterfaces: List<String>? = null
     private var lastApplyFailed = false
 
     suspend fun isRootAvailable(): Boolean = engine.isRootAvailable()
 
-    suspend fun refresh(): EngineStatus = mutex.withLock {
+    suspend fun refresh(apps: List<AppEntry>): EngineStatus = mutex.withLock {
         val fresh = engine.status()
         _status.value = fresh
         val rules = rulesRepository.current()
-        _protection.value = ProtectionEvaluator.evaluate(rules, fresh, lastApplyFailed)
+        publish(ProtectionEvaluator.evaluate(rules, fresh, apps, lastApplyFailed))
         fresh
+    }
+
+    private fun publish(evaluation: ProtectionEvaluation) {
+        _protection.value = evaluation.state
+        _protectionIssue.value = evaluation.issue
     }
 
     fun onNetworkChanged(info: NetInfo) {
@@ -111,7 +121,7 @@ class EngineCoordinator(
             rulesRepository.replace(next)
             lastApplyFailed = false
             _status.value = command.status
-            _protection.value = ProtectionEvaluator.evaluate(next, command.status, false, nextUids.size)
+            publish(ProtectionEvaluator.evaluate(next, command.status, apps, false))
             return@withLock ApplyResult(
                 success = true,
                 error = null,
@@ -132,7 +142,7 @@ class EngineCoordinator(
         }
         lastApplyFailed = true
         _status.value = status
-        _protection.value = ProtectionState.ERROR
+        publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.APPLY_FAILED))
         record(
             packageName = "engine",
             label = "Moteur",
@@ -169,7 +179,7 @@ class EngineCoordinator(
         val verified = ApplyVerifier.verify(rules.enabled, uids.size, command.status, command.result.ok)
         lastApplyFailed = !verified
         _status.value = command.status
-        _protection.value = ProtectionEvaluator.evaluate(rules, command.status, !verified, uids.size)
+        publish(ProtectionEvaluator.evaluate(rules, command.status, apps, !verified))
         return ApplyResult(
             success = verified,
             error = command.result.error,
@@ -188,9 +198,10 @@ class EngineCoordinator(
         if (verified) {
             rulesRepository.replace(rulesRepository.current().copy(enabled = false))
             lastApplyFailed = false
-            _protection.value = ProtectionState.OFF
+            // A disabled engine holds no UID: the saved list is not in force.
+            publish(ProtectionEvaluator.evaluate(rulesRepository.current(), status, emptyList(), false))
         } else {
-            _protection.value = ProtectionState.ERROR
+            publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.DISABLE_NOT_VERIFIED))
         }
         record(
             packageName = "engine",
@@ -207,7 +218,7 @@ class EngineCoordinator(
         if (!result.ok) {
             val status = engine.status()
             _status.value = status
-            _protection.value = ProtectionEvaluator.evaluate(rulesRepository.current(), status, true)
+            publish(ProtectionEvaluator.evaluate(rulesRepository.current(), status, apps, true))
             record(
                 packageName = "engine",
                 label = "Moteur",
@@ -233,11 +244,11 @@ class EngineCoordinator(
         applied
     }
 
-    suspend fun restartDaemon(): ApplyResult = mutex.withLock {
+    suspend fun restartDaemon(apps: List<AppEntry>): ApplyResult = mutex.withLock {
         val command = engine.restartDaemon()
         val status = engine.status()
         _status.value = status
-        _protection.value = ProtectionEvaluator.evaluate(rulesRepository.current(), status, lastApplyFailed)
+        publish(ProtectionEvaluator.evaluate(rulesRepository.current(), status, apps, lastApplyFailed))
         ApplyResult(command.result.ok, command.result.error, status, state = _protection.value)
     }
 
@@ -299,5 +310,5 @@ class EngineCoordinator(
     }
 
     private fun uidsFor(rules: RuleSet, apps: List<AppEntry>): List<Int> =
-        apps.filter { it.packageName in rules.blockedPackages }.map { it.uid }.distinct()
+        ProtectionEvaluator.expectedUids(rules, apps)
 }

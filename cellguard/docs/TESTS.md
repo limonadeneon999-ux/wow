@@ -21,7 +21,7 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **67 tests, 67 réussis, 0 échec** (BUILD SUCCESSFUL).
+Résultat : **77 tests, 77 réussis, 0 échec** (BUILD SUCCESSFUL).
 
 | Classe | Couverture |
 |---|---|
@@ -32,7 +32,7 @@ Résultat : **67 tests, 67 réussis, 0 échec** (BUILD SUCCESSFUL).
 | `CriticalAppsTest` (4) | protection téléphonie/System UI/réseau/IMS, auto-protection, applications normales modifiables, GMS sensible mais non protégé |
 | `ApplyVerifierTest` (9) | vérification post-application : comptage exact par UID et par interface, commande en échec, jump manquant, famille absente tolérée, état désactivé, zéro UID, aucune interface, nombre d'UID incohérent |
 | `RuleTransactionTest` (8) | décision transactionnelle : candidat vérifié → commit ; échec IPv4 avec moteur déjà revenu à l'état précédent → pas de seconde poussée ; jump IPv6 manquant ou application partielle → restauration explicite demandée ; changement de mode non appliqué → restauration ; désactivation attendant zéro règle ; cohérence `enabled`/`mode`/nombre d'UID **et** règles réellement installées |
-| `ProtectionStateTest` (20) | `ACTIVE` exige la preuve : jump présent **et** `rulesV4 == rulesV6 == UID bloqués × interfaces` ; IPv4 incomplet, IPv6 incomplet, jump absent, nombre de règles faux, nombre d'interfaces différent, écart de configuration moteur/app, règles résiduelles alors que rien n'est bloqué → `ERROR` ; aucune interface ou aucun UID côté moteur → `PENDING` ; moteur injoignable, module absent, aucun backend → `ERROR` ; famille unique vérifiée seule ; `OFF` si désactivé |
+| `ProtectionStateTest` (31) | `ACTIVE` exige : même mode, `blocked_uids == UID attendus`, jump présent et `rules == UID attendus × interfaces` par famille ; mode divergent (REJECT↔DROP), IPv4/IPv6 incomplet, jump absent, compte faux, UID faux, backend IPv4 ou IPv6 absent, règles résiduelles, désactivation non vérifiée, moteur injoignable → `ERROR` avec la bonne `ProtectionIssue` ; `OFF` seulement si `enabled=0`, zéro UID, zéro règle et aucun jump ; module absent ⇒ `OFF` si désactivé, `ERROR` si demandé ; UID partagés comptés une fois ; paquet désinstallé non attendu ; état restauré après redémarrage du démon |
 | `EngineDumpParserTest` (3) | extraction des UID bloqués du `dump` (section config uniquement), absence de section, entrées malformées et doublons |
 
 Ce que ces tests garantissent : la génération du fichier de configuration est
@@ -55,7 +55,7 @@ Harnais : `engine-tests/run.sh` + `engine-tests/seed.py`, avec de faux binaires
 cd cellguard/engine-tests && ./run.sh
 ```
 
-Résultat : **136 assertions, 136 réussies, 0 échec** (24 sections).
+Résultat : **144 assertions, 144 réussies, 0 échec** (25 sections).
 
 Le faux `iptables` accepte une injection de panne (`FAKE_FAIL="N:CELLGUARD4_B,I:OUTPUT,…"`)
 qui permet de tester réellement les chemins d'échec : création de chaîne,
@@ -102,7 +102,7 @@ Couverture des scénarios :
 | `:app:collectDist` | APK + ZIP copiés dans `dist/` |
 | Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` (nouvelle clé 1.0.1) |
 | `minSdkVersion` / `targetSdkVersion` | 30 / 37 |
-| `versionCode` / `versionName` | 3 / 1.0.2 |
+| `versionCode` / `versionName` | 4 / 1.0.3 |
 | Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
 | Contenu de l'APK | `assets/cellguard-module.zip` présent et **identique octet pour octet** au ZIP livré |
 | Contenu du ZIP module | 9 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh` |
@@ -203,15 +203,16 @@ adb shell su -c 'iptables -S OUTPUT'
 ## 6. Empreintes des fichiers livrés
 
 ```
-5fc9798eb2db4fd7d38c9127832ab131a68625ba54b313ff0fdd80ab26acabbd  cellguard-1.0.2.apk
-a22feea53e1447494be9ce26d924974df82513ae769b9a0195e78c81aa636dad  cellguard-module.zip
+0bfab2d9dc38f204b11dd79e63823cf693d8ff862096270271629b34a49594af  cellguard-1.0.3.apk
+45c53fa75aa3db041dce662fd7a378cf7c9b2af07f5bdd4910bdf946a1dffd29  cellguard-module.zip
 ```
 
 Empreintes des livraisons précédentes (toujours publiées) :
 
 ```
 4b42e6d14cfb1ca91431b7f77c2bf556337dbbb5bc0ed433d09491337b598031  cellguard-1.0.1.apk
-b367914c77e4ce7bab0178426464985d7e603ee49dffdb4f954efebd8fc7c53f  cellguard-1.0.1 module
+5fc9798eb2db4fd7d38c9127832ab131a68625ba54b313ff0fdd80ab26acabbd  cellguard-1.0.2.apk
+a22feea53e1447494be9ce26d924974df82513ae769b9a0195e78c81aa636dad  cellguard-1.0.2 module
 ```
 
 Empreinte du certificat de signature :
@@ -248,6 +249,33 @@ retirer `ACTIVE`.
 L'écart entre noyau et configuration est distingué d'un refus d'application dans
 l'interface : sans `lastError`, le message parle de règles incomplètes et de
 réparation automatique, pas d'un échec de la dernière modification.
+
+---
+
+## 6.2 Cohérence DataStore / moteur / noyau (1.0.3)
+
+L'audit de cohérence vérifie que l'écran ne peut pas annoncer un état que le
+noyau ne confirme pas. Chaque cas est couvert par un test unitaire :
+
+| Cas | Attendu | Test |
+|---|---|---|
+| REJECT demandé, DROP appliqué | `ERROR` · `MODE_MISMATCH` | `REJECT requested but DROP applied is ERROR` |
+| DROP demandé, REJECT appliqué | `ERROR` · `MODE_MISMATCH` | `DROP requested but REJECT applied is ERROR` |
+| Moteur désactivé mais règles présentes | `ERROR` · `DISABLE_NOT_VERIFIED` | `residual rules after a disable request are ERROR` |
+| Moteur encore actif après une demande de désactivation | `ERROR` · `DISABLE_NOT_VERIFIED` | `engine still enabled while protection is disabled is ERROR` |
+| Moteur injoignable pendant la désactivation | `ERROR` · `ENGINE_UNREACHABLE` | `unreachable engine while disabling is ERROR, not OFF` |
+| Nombre d'UID incorrect après actualisation | `ERROR` · `UID_MISMATCH` | `wrong UID count after a refresh is ERROR` |
+| Backend IPv4 absent | `ERROR` · `IPV4_BACKEND_MISSING` | `missing IPv4 backend is ERROR, never assumed safe` |
+| Backend IPv6 absent | `ERROR` · `IPV6_BACKEND_MISSING` | `missing IPv6 backend is ERROR, never assumed safe` |
+| Configuration entièrement cohérente | `ACTIVE` | `fully coherent configuration is ACTIVE` |
+| Reprise après redémarrage du démon | `ACTIVE` | `state is restored after a daemon restart` |
+| Redémarrage ayant perdu les règles | `ERROR` | `daemon restart that lost the rules is ERROR` |
+
+Côté moteur, deux scénarios ont été ajoutés au harnais (T4b) : une configuration
+désactivée est acceptée, ne pose ni règle ni jump, et un UID conservé dans le
+fichier n'est **pas** compté tant que `enabled=0` (`blocked_uids` reflète l'état
+effectif, pas la liste stockée). Le vrai redémarrage du démon est couvert par la
+section « daemon restart after failure » du harnais.
 
 ---
 

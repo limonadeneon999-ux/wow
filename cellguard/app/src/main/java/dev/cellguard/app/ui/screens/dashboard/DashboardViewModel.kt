@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.cellguard.app.core.model.AppEntry
 import dev.cellguard.app.core.model.EngineStatus
 import dev.cellguard.app.core.model.NetInfo
+import dev.cellguard.app.core.model.ProtectionIssue
 import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.model.RuleSet
 import dev.cellguard.app.core.model.UiMessage
@@ -24,6 +25,7 @@ data class DashboardUiState(
     val status: EngineStatus = EngineStatus(),
     val network: NetInfo = NetInfo(),
     val protection: ProtectionState = ProtectionState.OFF,
+    val protectionIssue: ProtectionIssue? = null,
     val rootAvailable: Boolean? = null,
     val busy: Boolean = false,
     val installing: Boolean = false,
@@ -65,6 +67,11 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             launch {
+                container.coordinator.protectionIssue.collect { issue ->
+                    _state.update { it.copy(protectionIssue = issue) }
+                }
+            }
+            launch {
                 container.packageEvents.collect { refresh() }
             }
             refresh()
@@ -76,7 +83,7 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
             _state.update { it.copy(loading = true) }
             val apps = container.appRepository.load()
             val root = container.coordinator.isRootAvailable()
-            var status = container.coordinator.refresh()
+            var status = container.coordinator.refresh(apps)
             var warning: String? = null
             if (root && status.moduleInstalled) {
                 container.coordinator.syncInterfaces(force = true)

@@ -7,6 +7,21 @@ d'éviter toute attente erronée.
 
 ## 1. Réseau
 
+### Backend manquant = protection partielle affichée en erreur
+Si `iptables` (IPv4) ou `ip6tables` (IPv6) est absent du système, la famille
+correspondante n'est **pas** filtrée. L'application refuse alors d'afficher
+`ACTIVE` et affiche `ERREUR` avec la cause exacte (`IPV4_BACKEND_MISSING` ou
+`IPV6_BACKEND_MISSING`). C'est volontaire : annoncer « protégé » alors qu'une
+famille passe librement serait faux. Sur Android 17 stock, les deux backends
+sont présents ; cette limite ne concerne que des systèmes modifiés.
+
+### UID effectifs
+`blocked_uids` renvoyé par le moteur compte les UID **effectivement appliqués** :
+une configuration désactivée rapporte `0`, même si le fichier conserve la liste
+pour que `cellguardctl enable` puisse la restaurer. L'application, elle, envoie
+zéro UID quand la protection est désactivée : le fichier du moteur et l'état
+affiché ne peuvent pas se contredire.
+
 ### VPN
 Le filtrage s'applique aux sockets créés par l'application bloquée, en
 correspondance avec l'interface de sortie cellulaire. Lorsqu'un VPN est actif,

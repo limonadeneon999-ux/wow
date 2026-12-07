@@ -43,7 +43,7 @@ class DiagnosticsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             val root = container.coordinator.isRootAvailable()
-            val status = container.coordinator.refresh()
+            val status = container.coordinator.refresh(container.appRepository.load())
             val interfaces = container.networkMonitor.cellularInterfaces()
             _state.update {
                 it.copy(

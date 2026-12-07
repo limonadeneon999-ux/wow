@@ -3,6 +3,7 @@ package dev.cellguard.app.ui.screens.apps
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.cellguard.app.core.model.AppEntry
+import dev.cellguard.app.core.model.ProtectionIssue
 import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.model.RuleSet
 import dev.cellguard.app.core.model.UiMessage
@@ -29,6 +30,7 @@ data class AppsUiState(
     val filtered: List<AppEntry> = emptyList(),
     val rules: RuleSet = RuleSet(),
     val protection: ProtectionState = ProtectionState.OFF,
+    val protectionIssue: ProtectionIssue? = null,
     /** Last engine error, to tell a refused apply from a kernel divergence. */
     val lastError: String? = null,
     val query: String = "",
@@ -79,6 +81,11 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
             launch {
                 container.coordinator.protection.collect { protection ->
                     _state.update { it.copy(protection = protection) }
+                }
+            }
+            launch {
+                container.coordinator.protectionIssue.collect { issue ->
+                    _state.update { it.copy(protectionIssue = issue) }
                 }
             }
             launch {

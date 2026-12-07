@@ -68,9 +68,9 @@ class AppContainer(context: Context) {
     }
 
     private suspend fun resyncAfterPackageChange() {
-        val status = coordinator.refresh()
-        if (!status.moduleInstalled) return
         val apps = appRepository.load()
+        val status = coordinator.refresh(apps)
+        if (!status.moduleInstalled) return
         val result = coordinator.reconcile(apps)
         coordinator.record(
             packageName = "engine",

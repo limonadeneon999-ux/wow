@@ -80,7 +80,7 @@ cd engine-tests && ./run.sh
 
 ## Tests
 
-- Unitaires JVM : `app/src/test/java/dev/cellguard/app/...` (67 tests).
+- Unitaires JVM : `app/src/test/java/dev/cellguard/app/...` (77 tests).
 - Moteur : `engine-tests/run.sh` (136 assertions, 24 sections, faux
   `iptables`/`ip6tables` avec injection de panne `FAKE_FAIL="N:CHAIN,A:CHAIN,I:OUTPUT"`,
   variables `CELLGUARD_MODDIR`, `CELLGUARD_STATE`, `CELLGUARD_SYSFS`,

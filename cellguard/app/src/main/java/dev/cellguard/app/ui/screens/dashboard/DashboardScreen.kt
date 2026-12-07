@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cellguard.app.core.model.EngineStatus
 import dev.cellguard.app.core.model.NetInfo
+import dev.cellguard.app.core.model.ProtectionIssue
 import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.model.Transport
 import dev.cellguard.app.ui.components.CgButton
@@ -48,6 +49,8 @@ import dev.cellguard.app.ui.components.ProtectionRing
 import dev.cellguard.app.ui.components.PulsingDot
 import dev.cellguard.app.ui.components.ScreenHeader
 import dev.cellguard.app.ui.components.SectionLabel
+import dev.cellguard.app.ui.components.explain
+import dev.cellguard.app.ui.components.shortLabel
 import dev.cellguard.app.ui.components.StatusPill
 import dev.cellguard.app.ui.icons.CgIcons
 import dev.cellguard.app.ui.theme.CgAccents
@@ -56,6 +59,13 @@ import dev.cellguard.app.ui.theme.SpaceGrotesk
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val COUNTER_ISSUES = setOf(
+    ProtectionIssue.RULES_INCOMPLETE,
+    ProtectionIssue.JUMP_MISSING,
+    ProtectionIssue.UID_MISMATCH,
+    ProtectionIssue.RESIDUAL_RULES,
+)
 
 @Composable
 fun DashboardScreen(
@@ -165,13 +175,16 @@ fun DashboardScreen(
             if (state.protection == ProtectionState.ERROR) {
                 item {
                     InfoBanner(
-                        text = if (state.status.lastError != null) {
-                            "Moteur : ${state.status.lastError}. Aucune modification n'est annoncée comme appliquée sans vérification."
-                        } else {
-                            "Le noyau ne correspond pas à la configuration : " +
-                                "${state.status.rulesV4} règle(s) IPv4 et ${state.status.rulesV6} IPv6 " +
-                                "pour ${state.status.blockedUidCount} UID sur ${state.status.cellInterfaces.size} interface(s). " +
-                                "CELLGUARD réessaie automatiquement."
+                        text = buildString {
+                            append(state.protectionIssue.explain() ?: "L'état des règles ne peut pas être vérifié.")
+                            if (state.protectionIssue in COUNTER_ISSUES) {
+                                append(
+                                    " Noyau : ${state.status.rulesV4} règle(s) IPv4, " +
+                                        "${state.status.rulesV6} IPv6, ${state.status.blockedUidCount} UID, " +
+                                        "${state.status.cellInterfaces.size} interface(s)."
+                                )
+                            }
+                            append(" Aucune modification n'est annoncée comme appliquée sans vérification.")
                         },
                         tone = palette.danger,
                     )
@@ -265,9 +278,7 @@ private fun HeroCard(
                         Text(
                             text = when (protection) {
                                 ProtectionState.OFF -> "Aucune restriction n'est appliquée"
-                                ProtectionState.ERROR ->
-                                    if (state.status.lastError != null) "Application refusée · règles précédentes conservées"
-                                    else "Règles incomplètes dans le noyau · réparation automatique"
+                                ProtectionState.ERROR -> state.protectionIssue.shortLabel()
                                 ProtectionState.PENDING ->
                                     if (state.blockedCount == 0) "Aucune application bloquée pour l'instant"
                                     else "${state.blockedCount} application${if (state.blockedCount > 1) "s" else ""} enregistrée${if (state.blockedCount > 1) "s" else ""} · en attente du réseau cellulaire"

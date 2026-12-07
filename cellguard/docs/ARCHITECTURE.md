@@ -127,16 +127,39 @@ En cas d'échec, l'APK restaure l'état précédent dans DataStore, vérifie que
 moteur correspond bien à cet état (`configMatches`) et affiche l'erreur :
 l'interface ne ment jamais sur l'état du noyau.
 
-### 2.3.2 Trois états de protection
+### 2.3.2 États de protection : chacun doit être prouvé
 
-L'interface n'affiche que des états dérivés du statut **vérifié** :
+L'interface n'affiche que des états dérivés du statut **vérifié**. La preuve
+repose sur trois sources croisées : la configuration enregistrée (DataStore), les
+applications installées (UID réels) et le noyau (règles comptées).
 
-| État | Condition | Affichage |
+`ProtectionEvaluator.expectedUids(rules, apps)` calcule les UID **distincts**
+réellement attendus : les applications installées dont le package est bloqué.
+C'est la même fonction qui construit la liste envoyée au moteur — les deux ne
+peuvent pas diverger. Une configuration désactivée ne demande **aucun** UID.
+
+| État | Condition (toutes obligatoires) | Affichage |
 |---|---|---|
-| `ACTIVE` | configuration appliquée ; pour chaque famille disponible : jump présent **et** `rules == UID bloqués × interfaces cellulaires` | turquoise « ACTIVE » |
-| `PENDING` | configuration enregistrée, aucune interface cellulaire détectée, ou moteur pas encore aligné (aucun UID côté moteur) | ambre « EN ATTENTE » + explication |
-| `ERROR` | dernier apply refusé, moteur injoignable, module absent, aucun backend, **ou écart entre le noyau et la configuration** (règles incomplètes, jump absent, nombre d'UID différent, règles résiduelles alors que rien n'est bloqué) | rouge « ERREUR » + dernière erreur |
-| `OFF` | protection désactivée par l'utilisateur | gris « INACTIVE » |
+| `ACTIVE` | moteur joignable et module installé ; `enabled=1` ; **même mode** que celui demandé ; au moins une interface cellulaire ; `blocked_uids == UID attendus` ; pour **chaque** famille : jump présent **et** `rules == UID attendus × interfaces` | turquoise « ACTIVE » |
+| `PENDING` | configuration enregistrée, mais le moteur ne l'a pas encore adoptée (`enabled=0`), ou aucune interface cellulaire | ambre « EN ATTENTE » + explication |
+| `ERROR` | dernier apply refusé, moteur injoignable, module absent alors que la protection est demandée, backend IPv4 **ou** IPv6 absent, mode divergent, nombre d'UID divergent, règles incomplètes, jump absent, règles résiduelles, ou désactivation non vérifiée | rouge « ERREUR » + explication précise |
+| `OFF` | moteur joignable ; `enabled=0` ; `blocked_uids == 0` ; zéro règle IPv4 et IPv6 ; aucun jump CELLGUARD | gris « INACTIVE » |
+
+Deux asymétries assumées, écrites ici pour ne pas les redécouvrir :
+
+- **Famille absente = `ERROR`, jamais « sûr ».** Si `iptables` manque, le trafic
+  IPv4 des applications bloquées ne serait pas filtré ; l'afficher `ACTIVE`
+  serait un mensonge. Une famille manquante n'est acceptée que pour `OFF`, où
+  elle prouve au contraire qu'aucune règle ne peut exister.
+- **`OFF` n'est pas « je n'ai pas regardé ».** Moteur injoignable, ou règles
+  résiduelles alors que la protection est désactivée ⇒ `ERROR`. Le module
+  absent, lui, donne `OFF` quand la protection est désactivée (rien n'est
+  installé) et `ERROR` quand elle est demandée.
+
+Chaque état `PENDING`/`ERROR` porte une `ProtectionIssue` (`MODE_MISMATCH`,
+`IPV6_BACKEND_MISSING`, `UID_MISMATCH`, `DISABLE_NOT_VERIFIED`, …) que
+l'interface traduit en une phrase. Le bandeau du tableau de bord ajoute les
+compteurs réels du noyau quand ils expliquent l'écart.
 
 `PENDING` n'est jamais présenté comme actif : les lignes d'application bloquée
 affichent « Blocage en attente du réseau cellulaire » et un bandeau explique
