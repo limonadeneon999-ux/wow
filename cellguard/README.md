@@ -8,9 +8,15 @@ Internet par le réseau cellulaire (4G/5G), mais **conserve son accès Wi-Fi**.
 Les autres applications ne sont jamais affectées et le téléphone garde son accès
 réseau normal.
 
-> Projet : `limonadeneon999-ux/wow`
-> Branche : `feature/cellguard-android-firewall`
-> Version : 1.0.0
+> **Dépôt** : <https://github.com/limonadeneon999-ux/wow>
+> **Branche** : [`feature/cellguard-android-firewall`](https://github.com/limonadeneon999-ux/wow/tree/feature/cellguard-android-firewall)
+> **Release** : [`cellguard-v1.0.0`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.0)
+> **Version** : 1.0.0
+
+Téléchargements directs :
+
+- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.0/cellguard-1.0.0.apk>
+- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.0/cellguard-module.zip>
 
 ---
 
@@ -235,6 +241,7 @@ La signature de release utilise `signing/keystore.properties` (voir
 | `dist/cellguard-1.0.0.apk` | Application signée (interface + installeur de module) |
 | `dist/cellguard-module.zip` | Module Magisk (moteur root) |
 | `dist/SHA256SUMS` | Empreintes SHA-256 des deux fichiers |
+| [Release GitHub](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.0) | Même APK et ZIP en pièces jointes téléchargeables |
 | `docs/` | Documentation complète |
 | `engine-tests/` | Harnais de test du moteur |
 | `app/src/test/` | Tests unitaires JVM |
