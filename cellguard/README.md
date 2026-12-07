@@ -1,0 +1,272 @@
+# CELLGUARD
+
+**Pare-feu cellulaire par application pour Android rooté (Magisk).**
+
+CELLGUARD permet de choisir, application par application, lesquelles ont le droit
+d'utiliser les **données mobiles**. Une application bloquée perd tout accès
+Internet par le réseau cellulaire (4G/5G), mais **conserve son accès Wi-Fi**.
+Les autres applications ne sont jamais affectées et le téléphone garde son accès
+réseau normal.
+
+> Projet : `limonadeneon999-ux/wow`
+> Branche : `feature/cellguard-android-firewall`
+> Version : 1.0.0
+
+---
+
+## 1. État du projet — à lire avant tout
+
+Ce dépôt contient une application complète, compilable et installable :
+
+| Élément | État |
+|---|---|
+| Application Android (Kotlin / Jetpack Compose / Material 3) | Compilée, APK signé produit |
+| Moteur de filtrage root (iptables / ip6tables) | Écrit, testé par harnais automatisé |
+| Module Magisk (installation, démarrage, désinstallation, action d'urgence) | Complet, ZIP produit |
+| Tests unitaires JVM | 26 tests, tous verts |
+| Tests du moteur (harnais shell avec faux iptables) | 81 assertions, toutes vertes |
+| Tests sur appareil physique (Pixel 8 Pro / Android 17) | **Non réalisés** — aucun appareil accessible dans l'environnement de développement |
+
+Aucune des affirmations ci-dessous ne prétend avoir été validée sur un téléphone
+réel. Les sections [Tests](docs/TESTS.md) et [Limites](docs/LIMITES.md) détaillent
+précisément ce qui a été vérifié et ce qui reste à valider sur matériel.
+
+---
+
+## 2. Fonctionnalités
+
+### Contrôle par application
+- Liste complète des applications installées : icône, nom, package, UID,
+  application système ou utilisateur, UID partagé.
+- Interrupteur individuel directement dans la liste, sans ouvrir de page de détails.
+- Recherche instantanée (nom ou package), filtres (toutes / bloquées / autorisées),
+  portée (utilisateur / système), tris (nom, bloquées d'abord, autorisées d'abord).
+- Sélection multiple (appui long), actions groupées avec confirmation,
+  « tout autoriser » / « tout bloquer ».
+- Annulation immédiate de la dernière modification depuis le bandeau de confirmation.
+- Protection des composants critiques (téléphonie, System UI, réseau, IMS,
+  CELLGUARD lui-même) : impossibles à bloquer par accident.
+
+### Moteur réseau
+- Filtrage au niveau noyau via des chaînes iptables/ip6tables **dédiées** :
+  `CELLGUARD4_A`, `CELLGUARD4_B`, `CELLGUARD6_A`, `CELLGUARD6_B`.
+- Correspondance `-m owner --uid-owner <uid>` **et** interface de sortie
+  cellulaire (`-o <iface>`) : le Wi-Fi n'est jamais concerné.
+- IPv4 **et** IPv6.
+- Bascule atomique entre deux chaînes (double buffer) : aucun trou de filtrage
+  pendant une mise à jour de règles.
+- Détection dynamique des interfaces cellulaires (ConnectivityManager côté app,
+  `/sys/class/net` côté moteur), prise en charge LTE/5G, double SIM, eSIM,
+  changement d'interface, mode avion.
+- Mode de blocage au choix : rejet immédiat (`REJECT`) ou silencieux (`DROP`).
+- Ne supprime jamais les règles d'Android, de netd ou d'un autre module ;
+  n'utilise aucun `-F` global ; ne touche pas à SELinux.
+
+### Persistance
+- Module Magisk : `post-fs-data.sh` + `service.sh` restaurent les règles à chaque
+  démarrage, après attente du démarrage complet et de la radio.
+- Démon `cellguardd` : ré-applique les règles sur changement d'interface et
+  répare automatiquement les règles si un autre composant les altère.
+- L'APK reste fonctionnel fermé : les règles vivent dans le noyau, pas dans le processus.
+- Surveillance des installations/désinstallations/mises à jour d'applications :
+  les UID sont recalculés et les règles resynchronisées.
+
+### Interface
+- Tableau de bord : état réel de la protection, anneau de progression, compteurs
+  autorisées/bloquées/total, réseau courant (technologie, interface, IPv4/IPv6,
+  opérateur), état du moteur, dernière synchronisation.
+- Journal d'activité horodaté (succès/échec, ancienne et nouvelle autorisation),
+  filtrable, exportable.
+- Écran de diagnostic : root, module, démon, iptables, ip6tables, jump, nombre de
+  règles, interfaces, erreurs, avertissements, dump brut, export de rapport.
+- Réglages : thème système/clair/sombre, couleurs dynamiques, mode de blocage,
+  protection système, affichage des composants système, confirmation des actions
+  groupées, redémarrage du démon, auto-test, arrêt d'urgence.
+- Design premium : palette turquoise / cyan / violet, typographies Space Grotesk
+  et Inter, animations discrètes, mode clair et sombre.
+
+### Sécurité et récupération
+- Toutes les commandes root sont des **modèles constants** ; aucune entrée
+  utilisateur n'est concaténée dans une commande shell.
+- Validation stricte des UID (10000–19999 par utilisateur) et des noms d'interface.
+- Vérification après application : une règle n'est jamais annoncée active sans
+  contrôle du nombre de règles et des jumps réellement présents.
+- Rollback : si l'application échoue, l'état enregistré est rétabli et une erreur
+  explicite est affichée.
+- Arrêt d'urgence à trois niveaux : bouton dans l'app, bouton d'action Magisk,
+  `uninstall.sh` du module.
+
+---
+
+## 3. Architecture en une page
+
+```
+┌──────────────────────────── APK CELLGUARD ────────────────────────────┐
+│  Compose UI ─ ViewModels ─ EngineCoordinator                          │
+│      │                       │                                        │
+│      │                       ├─ EngineRepository ── su ──┐            │
+│      ├─ RulesRepository (DataStore)                      │            │
+│      ├─ SettingsRepository (DataStore)                   │            │
+│      ├─ JournalRepository (JSONL)                        │            │
+│      ├─ AppRepository (PackageManager, UID)              │            │
+│      └─ NetworkMonitor (ConnectivityManager)             │            │
+└──────────────────────────────────────────────────────────┼────────────┘
+                                                           │
+┌────────────────────── MODULE MAGISK (root) ──────────────▼────────────┐
+│  /data/adb/modules/cellguard/bin/cellguardctl                        │
+│      • valide la configuration   • construit CELLGUARD4/6_A|B        │
+│      • bascule le jump OUTPUT    • vérifie, journalise, panique      │
+│  /data/adb/modules/cellguard/bin/cellguardd                          │
+│      • ré-applique sur changement d'interface, répare, heartbeat     │
+│  /data/adb/cellguard/{rules.conf,interfaces.conf,applied.sig,...}     │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+Décision d'architecture : **APK + module Magisk**, avec **un seul moteur**.
+L'APK ne manipule jamais iptables directement ; il décrit un état désiré
+(`rules.conf`) et délègue l'application, la vérification et la persistance au
+moteur root. Il n'y a donc pas deux moteurs concurrents.
+
+Détails complets : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## 4. Prérequis
+
+- Google Pixel 8 Pro (référence) ou autre appareil ARM64 rooté.
+- Android 12 (API 31) minimum ; **cible Android 17 (API 37)**.
+- Magisk 26+ (référence : Magisk 31.0), bootloader déverrouillé.
+- `iptables` et `ip6tables` présents (noyau Android standard).
+- Pour compiler : JDK 21, Android SDK platform 37 / build-tools 37, Gradle 9.
+
+---
+
+## 5. Installation
+
+### Méthode A — depuis l'application (recommandée)
+
+1. Installer `dist/cellguard-1.0.0.apk`.
+2. Ouvrir CELLGUARD, accorder l'accès superutilisateur à la demande Magisk.
+3. Sur l'accueil, appuyer sur **Installer maintenant** (carte « Installer le moteur »).
+   L'APK extrait son module embarqué, vérifie son empreinte SHA-256, l'installe
+   dans `/data/adb/modules/cellguard`, démarre le démon et applique les règles.
+4. Vérifier dans **Réglages → Diagnostic** que le module, le démon et les règles
+   sont opérationnels.
+
+### Méthode B — module via Magisk
+
+1. Installer `dist/cellguard-1.0.0.apk` (interface).
+2. Dans Magisk : **Modules → Installer depuis un fichier** →
+   `dist/cellguard-module.zip`, puis redémarrer.
+3. Ouvrir l'application : l'accueil doit afficher « Moteur opérationnel ».
+
+Guide détaillé (dont désinstallation et mise à jour) :
+[docs/INSTALLATION.md](docs/INSTALLATION.md).
+
+---
+
+## 6. Utilisation
+
+1. **Applications** : activer/désactiver l'interrupteur d'une application.
+   Vert = données mobiles autorisées, rouge = bloquées.
+2. L'accueil affiche en temps réel le nombre d'applications autorisées, bloquées
+   et le total, ainsi que l'état vérifié du moteur.
+3. **Activité** conserve l'historique des changements et de leurs résultats.
+4. **Réglages** permet de changer le thème, le mode de blocage, la protection
+   système, et d'accéder au diagnostic.
+
+### Vérification manuelle rapide (sur appareil)
+
+```
+1. Bloquer YouTube dans CELLGUARD.
+2. Désactiver le Wi-Fi, ouvrir YouTube  → aucune connexion cellulaire.
+3. Réactiver le Wi-Fi, ouvrir YouTube   → fonctionne normalement.
+4. Ouvrir Chrome (autorisé) en cellulaire → fonctionne normalement.
+```
+
+---
+
+## 7. Récupération d'urgence
+
+Trois moyens, du plus simple au plus radical :
+
+1. **Application** : accueil → bouton **Urgence** (ou Réglages → Désactiver toutes
+   les restrictions). Seules les chaînes CELLGUARD sont retirées.
+2. **Magisk** : bouton d'action du module (`action.sh`) → arrêt immédiat.
+3. **ADB / shell root** :
+   ```sh
+   su -c '/data/adb/modules/cellguard/bin/cellguardctl panic'
+   ```
+
+Détails et procédure de désinstallation complète :
+[docs/RECUPERATION.md](docs/RECUPERATION.md).
+
+---
+
+## 8. Compilation depuis les sources
+
+```bash
+cd cellguard
+export ANDROID_HOME=/chemin/vers/android-sdk
+./gradlew :app:assembleRelease :app:testDebugUnitTest :app:collectDist
+```
+
+ou avec le script fourni :
+
+```bash
+cd cellguard && ANDROID_HOME=/chemin/vers/android-sdk ./tools/build-all.sh
+```
+
+Sorties :
+- `app/build/outputs/apk/release/app-release.apk`
+- `app/build/outputs/module/cellguard-module.zip`
+- `dist/cellguard-1.0.0.apk`
+- `dist/cellguard-module.zip`
+
+La signature de release utilise `signing/keystore.properties` (voir
+[docs/INSTALLATION.md](docs/INSTALLATION.md#signature)).
+
+---
+
+## 9. Livrables et empreintes
+
+| Fichier | Rôle |
+|---|---|
+| `dist/cellguard-1.0.0.apk` | Application signée (interface + installeur de module) |
+| `dist/cellguard-module.zip` | Module Magisk (moteur root) |
+| `dist/SHA256SUMS` | Empreintes SHA-256 des deux fichiers |
+| `docs/` | Documentation complète |
+| `engine-tests/` | Harnais de test du moteur |
+| `app/src/test/` | Tests unitaires JVM |
+
+Les empreintes exactes sont dans [`dist/SHA256SUMS`](dist/SHA256SUMS) et
+reproduites dans [docs/TESTS.md](docs/TESTS.md).
+
+---
+
+## 10. Documentation
+
+| Document | Contenu |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Choix techniques, moteur, flux de données, sécurité |
+| [docs/INSTALLATION.md](docs/INSTALLATION.md) | Installation, mise à jour, signature, compilation |
+| [docs/UTILISATION.md](docs/UTILISATION.md) | Guide d'utilisation écran par écran |
+| [docs/RECUPERATION.md](docs/RECUPERATION.md) | Arrêt d'urgence, désinstallation, dépannage |
+| [docs/TESTS.md](docs/TESTS.md) | Rapport de tests honnête (faits / non faits) |
+| [docs/LIMITES.md](docs/LIMITES.md) | Limites connues et compatibilité |
+| [AGENTS.md](AGENTS.md) | Notes techniques pour les prochaines sessions de développement |
+
+---
+
+## 11. Limites principales
+
+- **VPN** : le trafic relayé par un VPN peut échapper au filtrage par UID.
+  L'application le signale dans le tableau de bord et le diagnostic.
+- **UID partagés** : plusieurs applications partageant un UID sont filtrées ensemble
+  (indiqué dans la liste et les détails).
+- **Private DNS / DoT** n'est pas filtré séparément : le blocage se fait par UID,
+  donc l'application bloquée perd bien tout accès.
+- **Tests sur appareil physique non réalisés** dans cet environnement.
+- Interface en français uniquement (pas d'internationalisation).
+
+Liste complète : [docs/LIMITES.md](docs/LIMITES.md).

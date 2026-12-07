@@ -1,0 +1,281 @@
+# CELLGUARD — Architecture technique
+
+## 1. Décision d'architecture
+
+Deux options étaient possibles :
+
+- **A. APK root pure** : l'application demande `su` et exécute iptables elle-même.
+- **B. APK + module Magisk** : l'APK est l'interface, le module porte le moteur.
+
+CELLGUARD combine les deux, avec une règle stricte : **un seul moteur**.
+
+| Besoin | APK seul | Module seul | Combinaison retenue |
+|---|---|---|---|
+| Application des règles | possible | possible | moteur root unique |
+| Persistance au boot | nécessite un service APK | native (`service.sh`) | module |
+| Survie à la fermeture de l'APK | dépend du processus | oui (noyau + démon) | module |
+| Interface riche | native | non | APK |
+| Mise à jour de l'interface | simple | non | APK |
+| Récupération d'urgence | app | bouton Magisk + script | les deux |
+
+L'APK **ne touche jamais iptables**. Il écrit un état désiré et appelle le
+moteur ; c'est le moteur qui construit, vérifie et persiste les règles. Il n'y a
+donc aucun risque de deux moteurs qui se contredisent.
+
+Le module est **embarqué dans l'APK** (`assets/cellguard-module.zip`, généré par
+Gradle) : l'utilisateur peut installer le moteur depuis l'application, sans
+passer par l'application Magisk. Le même ZIP est publié dans `dist/`.
+
+---
+
+## 2. Moteur de filtrage
+
+### 2.1 Chaînes dédiées
+
+```
+filter/OUTPUT
+ ├─ -j CELLGUARD4_A     (ou CELLGUARD4_B)   ← un seul jump actif par famille
+ └─ … règles Android / netd / autres modules, jamais modifiées
+
+CELLGUARD4_A / CELLGUARD4_B :
+  -A CELLGUARD4_x -m owner --uid-owner 10123 -o rmnet_data0 -j REJECT --reject-with icmp-port-unreachable
+  -A CELLGUARD4_x -m owner --uid-owner 10123 -o rmnet_data1 -j REJECT …
+  -A CELLGUARD4_x -m owner --uid-owner 10500 -o rmnet_data0 -j REJECT …
+  …
+
+CELLGUARD6_A / CELLGUARD6_B : idem avec icmp6-port-unreachable
+```
+
+Points clés :
+
+- **Aucune règle Android n'est lue, modifiée ou supprimée.** Le moteur ne fait
+  qu'insérer/supprimer son propre jump dans `OUTPUT`.
+- **Aucun `iptables -F` global**, aucune commande de vidage de chaîne système.
+- Le jump est inséré en **position 1** de `OUTPUT` pour passer avant les règles
+  qui pourraient accepter le trafic.
+- Le match combine **UID** et **interface de sortie** : le trafic Wi-Fi
+  (`wlan0`) ne correspond jamais, donc le Wi-Fi reste intact.
+
+### 2.2 Double buffer et atomicité
+
+Pour éviter un trou de filtrage pendant une mise à jour :
+
+1. la chaîne inactive (`_B` si `_A` est active) est vidée puis reconstruite ;
+2. le jump vers la nouvelle chaîne est inséré (les deux jumps coexistent un instant,
+   donc union des règles — jamais de trou) ;
+3. l'ancien jump est supprimé ;
+4. l'ancienne chaîne est vidée.
+
+La reconstruction est vérifiée (nombre de règles) **avant** la bascule.
+
+### 2.3 Application et vérification
+
+`cellguardctl apply` :
+
+1. verrou (`mkdir` atomique) contre les applications concurrentes APK/démon ;
+2. résolution des binaires (`iptables`, `ip6tables`, fallback `-legacy`) ;
+3. lecture validée de `rules.conf` (en-tête `CELLGUARD 1`, `enabled`, `mode`,
+   `blocked=UID` uniquement, UID applicatifs uniquement) ;
+4. lecture des interfaces : `interfaces.conf` (rapportées par l'APK) **plus**
+   découverte `/sys/class/net` (`rmnet*`, `ccmni*`, `pdp*`, `wwan*`, `seth*`,
+   `v4-rmnet*`, `clat*`) ;
+5. si désactivé → retrait propre ; si aucune interface → **avertissement**, règles
+   existantes conservées (jamais de blocage d'interface inconnue) ;
+6. si la signature `mode|uids|ifaces` est inchangée et que les règles sont
+   intactes → retour immédiat (aucune écriture, aucun accès disque inutile) ;
+7. sinon construction + bascule + vérification ;
+8. écriture de `applied.sig`, `last_apply`, suppression de `last_error`.
+
+Sortie standard : clé=valeur (`enabled=1`, `rules_v4=6`, `jump_v6=1`, …)
+terminée par `RESULT=ok` ou `RESULT=error` + `ERROR=<code>`.
+
+L'APK **recalcule** l'attendu (`uids × interfaces`) et compare aux compteurs
+réellement présents. Une modification n'est déclarée réussie que si :
+
+- `RESULT=ok` ;
+- le nombre d'UID bloqués correspond ;
+- `rules_v4 == rules_v6 == uids × interfaces` ;
+- les deux jumps sont présents (famille disponible).
+
+En cas d'échec, l'APK restaure l'état précédent dans DataStore et affiche
+l'erreur : l'interface ne ment jamais sur l'état du noyau.
+
+### 2.4 Démon `cellguardd`
+
+Boucle de 5 s, volontairement légère :
+
+- calcule une signature bon marché (liste `/sys/class/net`, `cksum` des fichiers
+  de configuration) ;
+- ré-applique uniquement si la signature change ;
+- sinon vérifie/répare toutes les 4 itérations (~20 s), ce qui est un simple
+  `iptables -S` quand tout est intact ;
+- écrit un heartbeat au maximum une fois par minute (usure flash maîtrisée) ;
+- s'arrête proprement sur `stop` (fichier sentinelle + TERM).
+
+L'APK fournit aussi des événements : `ConnectivityManager.NetworkCallback`
+déclenche `cellguardctl interfaces …` puis `apply` dès qu'une interface
+cellulaire apparaît ou change.
+
+### 2.5 Démarrage et persistance
+
+| Moment | Action |
+|---|---|
+| `post-fs-data.sh` | crée `/data/adb/cellguard` (700) |
+| `service.sh` | attend `sys.boot_completed`, +8 s pour la radio, démarre le démon, `apply force` |
+| APK au lancement | `status`, `interfaces`, `sync` (réconciliation) |
+| Changement réseau | callback → `interfaces` → `apply` |
+| Installation/désinstallation d'app | `PackageMonitor` → recalcul des UID → `apply` |
+| Écran éteint / app fermée | aucune action nécessaire : les règles sont dans le noyau |
+
+### 2.6 Arrêt d'urgence
+
+`cellguardctl panic` :
+
+- supprime les jumps CELLGUARD des deux familles ;
+- vide et supprime les quatre chaînes CELLGUARD ;
+- passe `enabled=0` dans `rules.conf` ;
+- supprime `applied.sig` ;
+- **vérifie** qu'aucun jump CELLGUARD ne subsiste ;
+- retourne `RESULT=ok` ou `ERROR=residual_rules`.
+
+Aucune autre chaîne n'est touchée. L'APK remet également son propre drapeau
+`enabled` à `false` pour éviter une réactivation au prochain rafraîchissement.
+
+### 2.7 Installation / désinstallation du module
+
+- `cellguard-install.sh` (extrait du ZIP par l'APK) : vérifie le SHA-256 fourni
+  par l'APK, déplie dans `cellguard.new`, valide `module.prop`/binaires, arrête
+  l'ancien moteur, échange les répertoires, redémarre, réapplique.
+- `uninstall.sh` (Magisk) : `panic`, arrêt du démon, retrait de toute chaîne
+  résiduelle, suppression de `/data/adb/cellguard`. L'appareil revient à l'état
+  antérieur.
+
+---
+
+## 3. Application Android
+
+### 3.1 Couches
+
+```
+core/model      Modèles immuables (AppEntry, RuleSet, EngineStatus, …)
+core/engine     Construction/parsing du protocole texte du moteur (pur, testable)
+core/util       Validation UID, applications critiques, requêtes de liste, erreurs
+data/root       RootShell : unique point d'exécution su (timeout, capture)
+data/engine     EngineRepository (pont) + EngineCoordinator (orchestration, vérif)
+data/repo       AppRepository, RulesRepository, SettingsRepository,
+                JournalRepository, PackageMonitor
+data/net        NetworkMonitor (ConnectivityManager, LinkProperties, téléphonie)
+di              AppContainer (composition manuelle, pas de framework DI)
+ui/theme        Palette, typographies, thème Material 3 clair/sombre/dynamique
+ui/components   Composants premium (cartes, switch, anneau, snackbar, barre)
+ui/icons        Jeu d'icônes vectorielles local
+ui/screens      dashboard, apps, activity, settings, diagnostics (+ ViewModels)
+ui/navigation   Onglets, transitions, gestion du retour
+```
+
+Aucune dépendance à un framework d'injection : `AppContainer` instancie les
+dépendances une fois par processus et les injecte aux ViewModels via une factory.
+
+### 3.2 Flux d'une modification
+
+```
+Utilisateur touche l'interrupteur
+  → AppsViewModel.toggle(entry, allow)
+      → RulesRepository.setBlocked()            (DataStore, source de vérité UI)
+      → EngineCoordinator.applyRules(rules, apps)
+          → NetworkMonitor.cellularInterfaces() (fraîcheur des interfaces)
+          → EngineRepository.sync()             (écrit rules.conf, appelle su)
+              → cellguardctl sync <fichier>
+          → parsing du statut + vérification stricte
+      → si succès : journal + bandeau avec « Annuler »
+      → si échec : rollback DataStore + message d'erreur
+```
+
+Toute la chaîne est sérialisée par un `Mutex` : deux modifications rapides ne
+peuvent pas se chevaucher.
+
+### 3.3 Détection réseau
+
+`NetworkMonitor` s'appuie sur `ConnectivityManager` :
+
+- `NetworkCallback` (available/lost/capabilities/linkProperties) → flux `NetInfo` ;
+- `NetworkCapabilities` → transport (cellulaire, Wi-Fi, VPN, Ethernet, Bluetooth) ;
+- `LinkProperties` → interface active, adresses IPv4/IPv6 ;
+- `TelephonyManager.dataNetworkType` → technologie affichée (5G/LTE/3G/2G) ;
+- détection d'un VPN actif parmi tous les réseaux.
+
+Les interfaces **cellulaires** sont collectées via
+`allNetworks` + `TRANSPORT_CELLULAR` + `LinkProperties.interfaceName`, sans
+supposer un nom particulier (`rmnet`, `ccmni`, `v4-rmnet`…).
+
+### 3.4 Persistance locale
+
+| Donnée | Stockage |
+|---|---|
+| Règles (activé, mode, packages bloqués) | DataStore Preferences `cellguard_rules` |
+| Réglages UI | DataStore Preferences `cellguard_settings` |
+| Journal d'activité | `filesDir/journal.jsonl` (JSON Lines, 500 entrées max) |
+| Configuration moteur | `/data/adb/cellguard/` (root, 700/600) |
+
+Aucune donnée personnelle, aucun identifiant, aucune télémétrie, aucun réseau
+sortant : tout est local.
+
+### 3.5 Sécurité applicative
+
+- `RootShell` est le seul endroit qui exécute `su`. Les commandes sont des
+  constantes ; les seules valeurs interpolées sont des chemins d'application
+  vérifiés par expression régulière, des noms d'interface validés
+  (`[A-Za-z0-9_.-]{1,15}`) et des UID entiers validés.
+- Le contenu de `rules.conf` est généré par `RuleConfigBuilder` (UID triés,
+  dédupliqués, filtrés) puis **revalidé** côté moteur.
+- `CriticalApps` protège les composants indispensables et CELLGUARD lui-même ;
+  tout UID non applicatif est verrouillé dans l'interface.
+- R8/ProGuard activé en release ; export de fichiers via Storage Access Framework
+  uniquement (pas de permission de stockage).
+- Aucune permission réseau : l'application n'a pas `INTERNET`. Seules
+  `QUERY_ALL_PACKAGES` et `ACCESS_NETWORK_STATE` sont demandées.
+
+---
+
+## 4. Pourquoi pas nftables ou eBPF ?
+
+- **nftables** : présent sur certains noyaux récents mais pas exposé de façon
+  fiable sur Android stock ; le parc dépend d'`iptables`/`ip6tables` (netd).
+  L'implémenter aurait ajouté un second moteur à maintenir sans bénéfice de
+  fiabilité sur le Pixel de référence.
+- **eBPF / netd** : les programmes eBPF d'Android appartiennent à netd et sont
+  rechargés par le système ; les modifier revient à s'attaquer à un composant
+  système critique, avec un risque élevé de conflit et de casse. Cela viole la
+  règle « ne jamais détruire les règles d'Android ».
+- **iptables** reste l'interface stable, scriptable et réversible pour un filtrage
+  `owner` + interface de sortie, avec un comportement identique en IPv4 et IPv6.
+
+Le moteur vérifie la disponibilité des binaires au démarrage et signale
+`no_iptables` plutôt que d'échouer silencieusement.
+
+---
+
+## 5. Modèle de défaillance
+
+| Panne | Comportement |
+|---|---|
+| `su` refusé | statut `reachable=false`, message explicite, aucune règle appliquée |
+| Module absent | carte d'installation, aucune commande moteur |
+| `iptables` absent | `RESULT=error ERROR=no_iptables`, règles précédentes intactes |
+| Interface cellulaire inconnue | avertissement `no_cell_interface`, **aucun blocage aveugle** |
+| Échec partiel de construction | ancienne chaîne toujours active (bascule non effectuée) |
+| Règles effacées par un tiers | démon détecte et réapplique (≤ 20 s) |
+| APK tuée | aucune incidence, le noyau applique |
+| Redémarrage | `service.sh` restaure, démon répare |
+| Corruption de `rules.conf` | moteur retire ses règles et signale `config_*` |
+
+---
+
+## 6. Performances
+
+- Aucun service Android permanent, aucun wake-lock, aucun polling réseau côté APK.
+- Le démon dort 5 s entre deux itérations et n'écrit sur le disque que sur
+  changement d'état ou une fois par minute (heartbeat).
+- Un apply inchangé coûte deux `iptables -S` et zéro écriture.
+- L'APK ne charge les icônes qu'à la demande, avec cache LRU (160 entrées).
+- Le build release fait ~2,8 Mo (R8 + ressources réduites).

@@ -1,0 +1,93 @@
+# Guide d'utilisation
+
+## 1. Accueil (tableau de bord)
+
+- **CELLGUARD / Pare-feu cellulaire par application** : en-tête et état du root.
+- **Carte de protection** :
+  - interrupteur maître : active ou coupe la protection ;
+  - état réel : `ACTIVE` (règles vérifiées dans le noyau), `EN ATTENTE`
+    (protection demandée mais non effective), `INACTIVE` ;
+  - anneau : proportion d'applications bloquées ;
+  - « Moteur opérationnel / inactif » : état du démon ;
+  - boutons **Synchroniser** (relit l'état) et **Appliquer** (réapplique et vérifie).
+- **Compteurs** : autorisées, bloquées, total.
+- **Réseau actuel** : transport (cellulaire, Wi-Fi, VPN), technologie (5G, LTE…),
+  opérateur, interface, IPv4, IPv6.
+- **Moteur de filtrage** : module, démon, nombre de règles IPv4/IPv6, dernière
+  synchronisation, dernière erreur, boutons **Diagnostic** et **Urgence**.
+- Cartes contextuelles : root refusé, module manquant, aucune interface
+  cellulaire, VPN actif.
+
+> Les valeurs affichées proviennent du moteur (`cellguardctl status`), pas d'un
+> état supposé : si une règle n'est pas présente dans le noyau, l'interface
+> l'indique.
+
+## 2. Applications
+
+- **Recherche** : nom ou nom de package, instantanée.
+- **Filtres** : Toutes / Bloquées / Autorisées.
+- **Tri** (icône) : nom A-Z, bloquées d'abord, autorisées d'abord.
+- **Portée** (icône) : toutes, utilisateur, système.
+- **Interrupteur** : vert = données mobiles autorisées, rouge = bloquées.
+  La modification est appliquée immédiatement et vérifiée.
+- **Appui simple** : fiche de l'application (package, UID, version, targetSdk,
+  état, UID partagé, protection).
+- **Appui long** : mode sélection multiple. Barre d'actions : Tout / Bloquer /
+  Autoriser / Fermer.
+- **Menu ⋮** : Tout autoriser, Tout bloquer, Sélection multiple.
+- **Bandeau après modification** : bouton **Annuler** pour revenir en arrière.
+
+Badges :
+
+| Badge | Signification |
+|---|---|
+| `Système` | application système |
+| `UID partagé` | plusieurs applications partagent l'UID : la règle les concerne toutes |
+| cadenas | composant protégé, non modifiable |
+
+## 3. Activité
+
+- Historique horodaté : application, action (bloquée / autorisée / urgence /
+  module / paquets), résultat, détail, heure.
+- Filtres : Tout / Succès / Échecs.
+- Groupement par jour (Aujourd'hui, Hier, date).
+- **Exporter** (icône partage) : fichier texte via le sélecteur Android.
+- **Effacer** : vide l'historique local.
+
+## 4. Réglages
+
+| Section | Réglage |
+|---|---|
+| Apparence | thème Système / Clair / Sombre, couleurs dynamiques (Android 12+) |
+| Moteur | mode de blocage (Rejet immédiat / Silencieux), protection des applications système, affichage des composants système, confirmation des actions groupées |
+| Synchronisation | Appliquer les règles, Redémarrer le démon, Auto-test, Diagnostic |
+| Récupération | arrêt d'urgence avec confirmation |
+| À propos | version application et moteur, mode de fonctionnement |
+
+### Mode de blocage
+
+- **Rejet immédiat (`REJECT`)** : l'application reçoit immédiatement une erreur
+  réseau. Comportement le plus proche d'une absence de réseau ; recommandé.
+- **Silencieux (`DROP`)** : les paquets sont ignorés sans réponse. Les
+  applications attendent un délai d'expiration. Utile si une application
+  réagit mal au rejet.
+
+## 5. Diagnostic
+
+- État du moteur (root, module, démon, iptables, ip6tables, jumps, compteurs).
+- Interfaces cellulaires détectées et réseau actif (IPv4/IPv6/VPN).
+- Dernière synchronisation, dernière erreur, avertissements.
+- **Auto-test** : crée une chaîne de test temporaire et vérifie le support
+  `--uid-owner` et `-o` en IPv4 et IPv6, puis la supprime.
+- **Rapport** : dump brut du moteur (configuration, interfaces, chaînes, journal).
+- **Exporter** : fichier texte complet via le sélecteur Android.
+
+## 6. Bonnes pratiques
+
+- Ne pas bloquer les applications de téléphonie, System UI, réseau ou IMS :
+  elles sont déjà verrouillées.
+- Après une mise à jour d'application, vérifier l'état : les UID sont
+  resynchronisés automatiquement, mais l'interface peut nécessiter un
+  rafraîchissement (tirer/relancer l'écran Applications).
+- En cas de doute après une modification système (autre module réseau), ouvrir
+  le diagnostic et lancer **Auto-test**, puis **Appliquer les règles**.

@@ -1,0 +1,148 @@
+# Récupération, arrêt d'urgence et désinstallation
+
+CELLGUARD ne doit jamais pouvoir couper l'accès réseau de l'appareil de façon
+irréversible. Trois mécanismes indépendants permettent de revenir à l'état normal.
+
+---
+
+## 1. Arrêt d'urgence depuis l'application
+
+**Accueil → bouton « Urgence »**, ou **Réglages → Désactiver toutes les
+restrictions** (confirmation demandée).
+
+Ce que fait l'opération :
+
+1. `cellguardctl panic` supprime les jumps CELLGUARD de `OUTPUT` (IPv4 et IPv6) ;
+2. vide et supprime les quatre chaînes `CELLGUARD4_A/B`, `CELLGUARD6_A/B` ;
+3. passe `enabled=0` dans `rules.conf` et supprime `applied.sig` ;
+4. vérifie qu'aucun jump CELLGUARD ne subsiste et retourne `RESULT=ok` ;
+5. l'application remet son propre drapeau `enabled` à `false` ;
+6. une entrée `PANIC` est ajoutée au journal.
+
+**Ne sont pas touchés** : les chaînes Android/netd, les règles d'autres modules,
+les politiques SELinux, les partitions système.
+
+---
+
+## 2. Bouton d'action Magisk
+
+Magisk → Modules → CELLGUARD → bouton **Action**.
+
+Exécute `action.sh` → `cellguardctl panic`. Fonctionne même si l'application est
+désinstallée ou ne démarre pas.
+
+---
+
+## 3. Ligne de commande (ADB ou terminal root)
+
+```bash
+# État complet
+adb shell su -c '/data/adb/modules/cellguard/bin/cellguardctl status'
+
+# Arrêt d'urgence
+adb shell su -c '/data/adb/modules/cellguard/bin/cellguardctl panic'
+
+# Désactiver puis réappliquer (retire les règles proprement)
+adb shell su -c '/data/adb/modules/cellguard/bin/cellguardctl disable'
+```
+
+Vérification attendue après `panic` :
+
+```
+jump_v4=0
+jump_v6=0
+rules_v4=0
+rules_v6=0
+RESULT=ok
+```
+
+---
+
+## 4. Désinstallation complète
+
+### 4.1 Module Magisk
+
+1. Désactiver la protection (section 1 ou 2).
+2. Magisk → Modules → CELLGUARD → **Supprimer**.
+3. Redémarrer.
+
+`uninstall.sh` exécute `panic`, arrête le démon, retire toute chaîne résiduelle
+et supprime `/data/adb/cellguard`.
+
+### 4.2 Application
+
+```bash
+adb uninstall dev.cellguard.app
+```
+
+Les règles et réglages (DataStore) et le journal sont supprimés avec l'application.
+
+### 4.3 Vérification finale
+
+```bash
+adb shell su -c 'iptables -S OUTPUT | grep CELLGUARD'
+adb shell su -c 'ip6tables -S OUTPUT | grep CELLGUARD'
+```
+
+Les deux commandes doivent ne rien retourner.
+
+---
+
+## 5. Dépannage
+
+### « Je n'ai plus de réseau cellulaire après avoir bloqué une application »
+
+- Vérifier qu'il ne s'agit pas d'un simple mode avion ou d'une perte de signal.
+- Accueil → **Urgence**. Si l'accès revient, le blocage était bien en cause :
+  vérifier ensuite quelle application a été bloquée et si son UID est partagé
+  avec un composant système.
+- En dernier recours : bouton d'action Magisk.
+
+### « L'application ne détecte plus le module »
+
+```bash
+adb shell su -c 'ls -l /data/adb/modules/cellguard'
+adb shell su -c '/data/adb/modules/cellguard/bin/cellguardctl version'
+```
+
+Si le répertoire manque : réinstaller le module (application ou Magisk).
+
+### « Le démon est arrêté »
+
+Réglages → **Redémarrer le démon**, puis Diagnostic. Si le redémarrage échoue,
+consulter `/data/adb/cellguard/daemon.log` :
+
+```bash
+adb shell su -c 'tail -n 50 /data/adb/cellguard/daemon.log'
+```
+
+### « Les règles disparaissent après un redémarrage »
+
+- Vérifier que le module n'est pas désactivé dans Magisk (`disable` présent).
+- Vérifier `/data/adb/cellguard/boot.log`.
+- `service.sh` attend `sys.boot_completed` + 8 s ; sur certains appareils la radio
+  met plus longtemps. Le démon réapplique ensuite automatiquement.
+
+### « Un autre module réseau entre en conflit »
+
+CELLGUARD n'insère qu'un jump en tête de `OUTPUT`. Si un autre module insère son
+propre jump avant, les deux s'appliquent (union). En cas de comportement
+incohérent, lancer **Auto-test** puis **Appliquer**, et consulter le dump de
+diagnostic (`iptables -S OUTPUT`, chaînes CELLGUARD).
+
+### « Le téléphone démarre en boucle après installation »
+
+Cela ne doit pas arriver : le module ne modifie aucun fichier système, seulement
+`/data/adb`. Si cela se produit, démarrer en mode sans échec Magisk
+(volume bas pendant le boot) pour désactiver les modules, puis retirer CELLGUARD.
+
+### Réinitialisation complète de l'état du moteur
+
+```bash
+adb shell su -c '/data/adb/modules/cellguard/bin/cellguardctl panic'
+adb shell su -c 'rm -rf /data/adb/cellguard'
+adb shell su -c '/data/adb/modules/cellguard/bin/cellguardctl daemon restart'
+```
+
+Le moteur recrée son répertoire d'état avec une configuration vide (protection
+désactivée).

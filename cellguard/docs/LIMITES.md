@@ -1,0 +1,144 @@
+# Limites connues et compatibilité
+
+Ce document liste ce que CELLGUARD **ne fait pas** ou **ne garantit pas**, afin
+d'éviter toute attente erronée.
+
+---
+
+## 1. Réseau
+
+### VPN
+Le filtrage s'applique aux sockets créés par l'application bloquée, en
+correspondance avec l'interface de sortie cellulaire. Lorsqu'un VPN est actif,
+le trafic est encapsulé et émis par l'application VPN (autre UID) à destination
+de l'interface cellulaire : **il peut donc échapper au blocage**.
+
+- L'application détecte un VPN actif et affiche un avertissement sur l'accueil
+  et dans le diagnostic.
+- Aucune tentative de contournement du VPN n'est faite (ce serait intrusif et
+  fragile).
+
+### Partage de connexion (hotspot / USB / Bluetooth)
+Le trafic des clients connectés n'appartient pas à l'UID de l'application
+partageuse : il **n'est pas filtré** par les règles par application.
+
+### Wi-Fi, Ethernet, Bluetooth
+Volontairement non filtrés. Une application bloquée en cellulaire conserve un
+accès complet en Wi-Fi/Ethernet. C'est une exigence du produit, pas un défaut.
+
+### IPv6 et CLAT
+IPv4 et IPv6 sont filtrés. Les interfaces `clat*` (464xlat, IPv4 sur réseau
+IPv6-only) sont incluses dans le filtrage, ce qui évite une fuite IPv4 sur les
+réseaux sans IPv4 natif.
+
+### DNS
+Le filtrage est par UID, pas par destination : une application bloquée ne peut
+joindre **aucun** serveur, y compris DNS. Il n'y a pas de blocage sélectif de
+domaines (ce n'est pas un Pi-hole).
+
+---
+
+## 2. Applications et UID
+
+### UID partagés
+Plusieurs applications peuvent partager un UID (`sharedUserId`, applications
+système, certaines applications d'un même éditeur). Bloquer l'une bloque
+l'ensemble. L'interface affiche le badge « UID partagé » et l'explique dans la
+fiche.
+
+### Processus isolés
+Les processus isolés (`isolated_app`, UID 90000+) ne sont pas des UID
+applicatifs : le moteur les **refuse explicitement** (garde-fou) et ils ne sont
+pas listés. Ils ne sont donc pas filtrés.
+
+### Applications système critiques
+`android`, `com.android.phone`, System UI, providers téléphonie, network stack,
+IMS, Bluetooth et CELLGUARD lui-même sont protégés et ne peuvent pas être
+bloqués. La protection des autres applications système peut être désactivée dans
+les réglages, à vos risques.
+
+### Multi-utilisateur et profils de travail
+L'application liste les paquets de l'utilisateur courant. Les UID des autres
+utilisateurs (`userId × 100000 + appId`) sont acceptés par le moteur mais ne sont
+pas énumérés par l'interface. Les applications d'un profil de travail peuvent
+apparaître avec un UID distinct ; le comportement dépend du constructeur.
+
+### UID qui changent
+Les UID sont résolus à chaque application des règles à partir de
+`PackageManager`. Un changement d'UID (mise à jour, réinstallation) est donc
+absorbé. Le `PackageMonitor` déclenche une resynchronisation automatique après
+installation/désinstallation/mise à jour.
+
+---
+
+## 3. Système et compatibilité
+
+### Android 17
+Compilation et cible : API 37. **Aucun test runtime sur Android 17** n'a été
+effectué (pas d'appareil). Les mécanismes utilisés (`iptables`, `owner`,
+`-o`, Magisk `service.sh`) sont stables depuis Android 8 et ne dépendent pas
+d'API récentes, mais une validation sur appareil reste nécessaire.
+
+### Appareils autres que le Pixel 8 Pro
+Le moteur ne suppose aucun nom d'interface : il combine les interfaces rapportées
+par `ConnectivityManager` et une découverte `/sys/class/net`
+(`rmnet*`, `ccmni*`, `pdp*`, `wwan*`, `seth*`, `v4-rmnet*`, `clat*`). Les
+appareils dont les interfaces portent d'autres noms peuvent nécessiter un ajout
+au motif de découverte.
+
+### Noyaux sans `owner` ou sans `-o`
+Certains noyaux personnalisés compilent iptables sans le module `xt_owner`.
+L'auto-test le détecte et signale l'échec ; le filtrage par UID est alors
+impossible.
+
+### nftables / eBPF
+Non utilisés (voir [ARCHITECTURE.md](ARCHITECTURE.md#4-pourquoi-pas-nftables-ou-ebpf)).
+Sur un appareil où `iptables` serait un simple shim nftables, le comportement
+dépend du shim.
+
+### Autres modules réseau
+CELLGUARD n'insère qu'un jump en tête de `OUTPUT`. Un autre module qui réécrit
+`OUTPUT` ou vide les chaînes peut neutraliser les règles ; le démon les répare
+au cycle suivant (≤ 20 s), mais un conflit permanent est possible.
+
+### Intégrité des applications bancaires
+Comme tout appareil rooté, certaines applications (banque, paiement, streaming
+DRM) peuvent refuser de fonctionner. CELLGUARD n'y change rien et ne cherche pas
+à masquer le root.
+
+---
+
+## 4. Fonctionnement de l'application
+
+- **Langue** : français uniquement (aucune internationalisation).
+- **Thème dynamique** : nécessite Android 12+ ; désactivé par défaut.
+- **Export** : via le sélecteur de fichiers Android (SAF). Aucune permission de
+  stockage n'est demandée.
+- **Journal** : limité aux 500 dernières entrées, stocké localement, effaçable.
+- **Aucune synchronisation cloud**, aucun compte, aucune publicité, aucune
+  télémétrie, aucun accès Internet (permission `INTERNET` absente du manifeste).
+
+---
+
+## 5. Démon
+
+Le démon `cellguardd` est un processus shell lancé par Magisk :
+
+- il n'est pas supervisé par Android (pas de `init` service) : si le low-memory
+  killer le tue, **les règles restent actives** (elles vivent dans le noyau) mais
+  la réparation automatique s'arrête jusqu'au prochain lancement de l'application
+  ou redémarrage ;
+- il n'écrit sur le disque que sur changement d'état ou une fois par minute ;
+- il ne consomme pas de CPU entre deux cycles (sommeil de 5 s).
+
+---
+
+## 6. Ce qui n'est pas implémenté
+
+- Blocage par domaine ou par adresse IP.
+- Statistiques de trafic par application.
+- Planification horaire des règles.
+- Profils multiples (jeux de règles nommés).
+- Filtrage du partage de connexion.
+- Prise en charge des UID des autres utilisateurs dans l'interface.
+- Sauvegarde/restauration de la configuration vers un fichier.

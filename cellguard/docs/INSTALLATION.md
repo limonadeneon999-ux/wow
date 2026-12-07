@@ -1,0 +1,190 @@
+# Installation, mise à jour et compilation
+
+## 1. Prérequis
+
+| Élément | Valeur |
+|---|---|
+| Appareil de référence | Google Pixel 8 Pro (ARM64) |
+| Android | 12 minimum, cible Android 17 (API 37) |
+| Root | Magisk 26+ (référence 31.0), bootloader déverrouillé |
+| Noyau | `iptables` et `ip6tables` disponibles |
+| Compilation | JDK 21, Android SDK platform 37 / build-tools 37, Gradle 9 |
+
+L'application demande `QUERY_ALL_PACKAGES` (lister les applications) et
+`ACCESS_NETWORK_STATE` (identifier le réseau). Elle ne demande **pas** `INTERNET`.
+
+---
+
+## 2. Installer l'application
+
+```bash
+adb install -r dist/cellguard-1.0.0.apk
+```
+
+Ou copier l'APK sur le téléphone et l'ouvrir. Si une version précédente est
+installée avec une autre signature, désinstaller d'abord :
+
+```bash
+adb uninstall dev.cellguard.app
+```
+
+Au premier lancement, Magisk affiche une demande `su` : accorder l'accès
+**permanent** à CELLGUARD.
+
+---
+
+## 3. Installer le moteur
+
+### 3.1 Depuis l'application (recommandé)
+
+1. Accueil → carte **Installer le moteur** → **Installer maintenant**.
+2. L'application :
+   - extrait `assets/cellguard-module.zip` dans son cache,
+   - calcule son SHA-256,
+   - l'installe dans `/data/adb/modules/cellguard`,
+   - démarre `cellguardd`,
+   - applique immédiatement la configuration.
+3. Le bouton disparaît une fois le module détecté ; l'accueil affiche
+   « Moteur opérationnel ».
+
+### 3.2 Via Magisk
+
+1. Copier `dist/cellguard-module.zip` sur l'appareil.
+2. Magisk → **Modules** → **Installer depuis un fichier** → sélectionner le ZIP.
+3. Redémarrer.
+4. Ouvrir CELLGUARD : le module doit être détecté.
+
+### 3.3 Vérification
+
+```bash
+adb shell su -c '/data/adb/modules/cellguard/bin/cellguardctl status'
+```
+
+Attendu :
+
+```
+version=1.0.0
+module=1
+daemon=1
+enabled=0
+mode=reject
+cell_ifaces=…
+iptables=1
+ip6tables=1
+…
+RESULT=ok
+```
+
+Puis dans l'application : **Réglages → Diagnostic complet**.
+
+---
+
+## 4. Première configuration
+
+1. **Applications** : bloquer une application de test (ex. YouTube).
+2. Vérifier le bandeau de confirmation et l'entrée dans **Activité**.
+3. Accueil : le compteur « Bloquées » augmente, l'anneau se remplit.
+4. Test fonctionnel : couper le Wi-Fi, ouvrir l'application bloquée → pas de réseau ;
+   réactiver le Wi-Fi → elle fonctionne à nouveau.
+
+---
+
+## 5. Mise à jour
+
+### Application
+
+```bash
+adb install -r dist/cellguard-1.0.0.apk
+```
+
+Les données (règles, réglages, journal) sont conservées.
+
+### Moteur
+
+- Depuis l'application : Réglages → **Installer le moteur** (si une nouvelle
+  version est proposée), ou
+- via Magisk avec le nouveau ZIP.
+
+L'installeur intégré remplace l'ancien module de façon transactionnelle
+(`cellguard.new` → `cellguard`), sans laisser de résidu.
+
+---
+
+## 6. Désinstallation
+
+### Retirer la protection uniquement
+
+Accueil → **Urgence**, ou Réglages → **Désactiver toutes les restrictions**.
+
+### Désinstaller le module
+
+Magisk → Modules → CELLGUARD → **Supprimer**, puis redémarrer.
+`uninstall.sh` retire les chaînes CELLGUARD et `/data/adb/cellguard`.
+
+### Désinstaller l'application
+
+```bash
+adb uninstall dev.cellguard.app
+```
+
+Si le module est encore présent, le désinstaller d'abord (sinon les règles
+restent actives jusqu'au retrait du module).
+
+---
+
+## 7. Compilation depuis les sources
+
+```bash
+cd cellguard
+export ANDROID_HOME=/chemin/vers/android-sdk
+./gradlew :app:testDebugUnitTest :app:assembleRelease :app:collectDist
+```
+
+Tâches utiles :
+
+| Tâche | Résultat |
+|---|---|
+| `:app:testDebugUnitTest` | tests unitaires JVM (26) |
+| `:app:assembleDebug` | APK debug (`dev.cellguard.app.debug`) |
+| `:app:assembleRelease` | APK release signé |
+| `:app:packageMagiskModule` | `build/outputs/module/cellguard-module.zip` |
+| `:app:collectDist` | copie APK + ZIP dans `dist/` |
+
+Le ZIP du module est généré de façon déterministe (horodatage fixe, ordre trié)
+puis embarqué dans les assets de l'APK : l'application peut toujours réinstaller
+exactement le moteur correspondant à sa version.
+
+### Signature
+
+`signing/keystore.properties` pointe vers `signing/cellguard-release.jks`
+(clé RSA 4096, validité 10 ans).
+
+> **Choix assumé** : la clé de signature est publiée dans ce dépôt privé afin que
+> toute reconstruction puisse mettre à jour l'application installée sans
+> désinstallation. Elle ne donne accès à aucun service. Conséquence : quiconque
+> possède ce dépôt peut signer une mise à jour que l'appareil acceptera comme
+> légitime — ne distribuer l'APK qu'à des utilisateurs qui vérifient les
+> empreintes SHA-256 publiées dans `dist/SHA256SUMS`.
+
+Pour utiliser votre propre clé :
+
+```bash
+keytool -genkeypair -keystore signing/cellguard-release.jks -alias cellguard \
+        -keyalg RSA -keysize 4096 -validity 10000
+```
+
+puis adapter `signing/keystore.properties`.
+
+---
+
+## 8. Dépannage d'installation
+
+| Symptôme | Cause probable | Solution |
+|---|---|---|
+| « Accès root refusé » | `su` non accordé | Magisk → Superuser → CELLGUARD → autoriser |
+| « Module absent » | module non installé | Accueil → Installer le moteur |
+| Installation du moteur : `no_unzip` | ni `unzip` ni busybox Magisk | installer via Magisk à la place |
+| `checksum_mismatch` | APK modifié / ZIP corrompu | réinstaller l'APK officiel |
+| `no_iptables` | noyau sans iptables | appareil non compatible |
+| Le moteur reste « Arrêté » | `cellguardd` tué | Réglages → Redémarrer le démon |
+| Règles absentes après boot | `service.sh` trop tôt | attendre ~10 s, puis Synchroniser |
