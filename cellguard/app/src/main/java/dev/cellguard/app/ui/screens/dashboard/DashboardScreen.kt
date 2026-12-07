@@ -238,6 +238,7 @@ private fun HeroCard(
                             text = when {
                                 !state.rules.enabled -> "Aucune restriction n'est appliquée"
                                 state.blockedCount == 0 -> "Aucune application bloquée pour l'instant"
+                                !active -> "${state.blockedCount} application${if (state.blockedCount > 1) "s" else ""} en attente d'application"
                                 else -> "${state.blockedCount} application${if (state.blockedCount > 1) "s" else ""} privée${if (state.blockedCount > 1) "s" else ""} de données mobiles"
                             },
                             style = MaterialTheme.typography.bodyMedium,
@@ -253,7 +254,11 @@ private fun HeroCard(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (state.status.active) "Moteur opérationnel" else "Moteur inactif",
+                                text = when {
+                                    state.status.active -> "Moteur opérationnel"
+                                    state.status.enforced -> "Règles actives · démon arrêté"
+                                    else -> "Moteur inactif"
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (state.status.active) CgAccents.Turquoise else palette.textMuted,
                             )
