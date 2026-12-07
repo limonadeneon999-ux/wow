@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Minimal iptables/ip6tables simulator used to test the CELLGUARD engine.
+
+It models the filter table only (chains, rules, policies), which is all the
+engine touches. It also supports a --simulate mode that evaluates a packet
+(uid, output interface) through the modelled table, so the test suite can
+prove the per-app / per-interface semantics without a rooted device.
+"""
+import json
+import os
+import sys
+
+FAMILY = "6" if os.path.basename(sys.argv[0]).startswith("ip6") else "4"
+STATE = os.environ.get("FAKE_IPT_STATE", "/tmp/cg-fake-iptables.json")
+
+
+def load():
+    try:
+        with open(STATE) as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        data = {}
+    return data.setdefault(FAMILY, {"chains": {}, "policy": {}})
+
+
+def save(data):
+    try:
+        with open(STATE) as fh:
+            root = json.load(fh)
+    except (OSError, ValueError):
+        root = {}
+    root[FAMILY] = data
+    with open(STATE, "w") as fh:
+        json.dump(root, fh)
+
+
+def fail(msg, code=1):
+    sys.stderr.write("%s: %s\n" % (os.path.basename(sys.argv[0]), msg))
+    sys.exit(code)
+
+
+def parse(args):
+    chain = None
+    pos = None
+    rule = []
+    flags = {"list": False, "numeric": False, "simulate": False}
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "-S":
+            flags["list"] = True
+            if i + 1 < len(args) and not args[i + 1].startswith("-"):
+                chain = args[i + 1]
+                i += 1
+        elif a == "-L":
+            flags["list"] = True
+            flags["numeric"] = True
+            if i + 1 < len(args) and not args[i + 1].startswith("-"):
+                chain = args[i + 1]
+                i += 1
+        elif a == "-n":
+            flags["numeric"] = True
+        elif a in ("-A", "-I", "-D", "-C", "-N", "-F", "-X", "-P"):
+            flags["cmd"] = a
+            if i + 1 < len(args):
+                chain = args[i + 1]
+                i += 1
+            if a == "-I" and i + 1 < len(args) and args[i + 1].isdigit():
+                pos = int(args[i + 1])
+                i += 1
+        elif a == "--simulate":
+            flags["simulate"] = True
+            uid = int(args[i + 1])
+            iface = args[i + 2]
+            return flags, chain, pos, rule, uid, iface
+        else:
+            rule.append(a)
+        i += 1
+    return flags, chain, pos, rule, None, None
+
+
+def match(rule, uid, iface):
+    i = 0
+    while i < len(rule):
+        tok = rule[i]
+        if tok == "-m" and i + 1 < len(rule) and rule[i + 1] == "owner":
+            i += 2
+            if i < len(rule) and rule[i] == "--uid-owner":
+                try:
+                    want = int(rule[i + 1])
+                except (IndexError, ValueError):
+                    return False
+                if want != uid:
+                    return False
+                i += 2
+            else:
+                return False
+        elif tok == "-o":
+            if i + 1 >= len(rule) or rule[i + 1] != iface:
+                return False
+            i += 2
+        elif tok == "-j":
+            i += 2
+            while i < len(rule) and rule[i] in ("--reject-with",):
+                i += 2
+        elif tok == "-p":
+            i += 2
+        elif tok == "-s" or tok == "-d":
+            return False
+        else:
+            i += 1
+    return True
+
+
+def evaluate(t, chain, uid, iface, depth=0):
+    if depth > 8 or chain not in t["chains"]:
+        return "ACCEPT"
+    for rule in t["chains"][chain]:
+        if match(rule, uid, iface):
+            try:
+                target = rule[rule.index("-j") + 1]
+            except (ValueError, IndexError):
+                continue
+            if target == "RETURN":
+                return "ACCEPT"
+            if target in t["chains"]:
+                return evaluate(t, target, uid, iface, depth + 1)
+            return target
+    return t["policy"].get(chain, "ACCEPT")
+
+
+def main():
+    args = sys.argv[1:]
+    if not args:
+        fail("no command")
+    t = load()
+    flags, chain, pos, rule, uid, iface = parse(args)
+
+    if flags.get("simulate"):
+        print(evaluate(t, chain or "OUTPUT", uid, iface))
+        return
+
+    cmd = flags.get("cmd")
+    if flags.get("list") and not cmd:
+        if chain:
+            if chain not in t["chains"]:
+                fail("No chain/target/match by that name.")
+            print("-N %s" % chain)
+            for r in t["chains"][chain]:
+                print("-A %s %s" % (chain, " ".join(r)))
+            return
+        builtins = {"INPUT", "OUTPUT", "FORWARD", "PREROUTING", "POSTROUTING"}
+        for name, rules in t["chains"].items():
+            if name in builtins:
+                print("-P %s %s" % (name, t["policy"].get(name, "ACCEPT")))
+            else:
+                print("-N %s" % name)
+            for r in rules:
+                print("-A %s %s" % (name, " ".join(r)))
+        return
+
+    if cmd == "-N":
+        if chain in t["chains"]:
+            fail("Chain already exists.")
+        t["chains"][chain] = []
+        t["policy"][chain] = "ACCEPT"
+    elif cmd == "-F":
+        if chain:
+            if chain not in t["chains"]:
+                fail("No chain/target/match by that name.")
+            t["chains"][chain] = []
+        else:
+            fail("refusing global flush (simulator)")
+    elif cmd == "-X":
+        if not chain or chain not in t["chains"]:
+            fail("No chain/target/match by that name.")
+        for rules in t["chains"].values():
+            for r in rules:
+                if "-j" in r and r[r.index("-j") + 1] == chain:
+                    fail("Directory not empty / chain referenced")
+        del t["chains"][chain]
+    elif cmd == "-P":
+        if chain not in t["chains"]:
+            fail("No chain/target/match by that name.")
+        t["policy"][chain] = rule[0] if rule else "ACCEPT"
+    elif cmd == "-A":
+        if chain not in t["chains"]:
+            fail("No chain/target/match by that name.")
+        t["chains"][chain].append(rule)
+    elif cmd == "-I":
+        if chain not in t["chains"]:
+            fail("No chain/target/match by that name.")
+        if pos is None:
+            t["chains"][chain].insert(0, rule)
+        else:
+            t["chains"][chain].insert(max(0, pos - 1), rule)
+    elif cmd == "-D":
+        if chain not in t["chains"]:
+            fail("No chain/target/match by that name.")
+        if rule and len(rule) == 1 and rule[0].isdigit():
+            idx = int(rule[0]) - 1
+            if 0 <= idx < len(t["chains"][chain]):
+                t["chains"][chain].pop(idx)
+            else:
+                fail("Index of deletion too big.")
+        else:
+            try:
+                t["chains"][chain].remove(rule)
+            except ValueError:
+                fail("Bad rule (does a matching rule exist in that chain?).")
+    elif cmd == "-C":
+        if chain not in t["chains"] or rule not in t["chains"][chain]:
+            fail("Bad rule (does a matching rule exist in that chain?).", 1)
+    else:
+        fail("unsupported command: %s" % cmd)
+    save(t)
+
+
+if __name__ == "__main__":
+    main()

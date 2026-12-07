@@ -1,0 +1,67 @@
+#!/system/bin/sh
+# CELLGUARD engine daemon.
+# Keeps the firewall applied across network changes, and repairs the rules if
+# something else rewrites the filter table. Event driven where possible: the
+# APK calls `cellguardctl apply` on ConnectivityManager callbacks; this loop is
+# only a safety net, so the interval is deliberately slow and cheap.
+
+MODDIR=${CELLGUARD_MODDIR:-/data/adb/modules/cellguard}
+STATE=${CELLGUARD_STATE:-/data/adb/cellguard}
+CTL="$MODDIR/bin/cellguardctl"
+PIDFILE="$STATE/daemon.pid"
+HEARTBEAT="$STATE/daemon.heartbeat"
+SIGFILE="$STATE/applied.sig"
+STOPFILE="$STATE/stop"
+INTERVAL=${CELLGUARD_INTERVAL:-5}
+VERIFY_EVERY=${CELLGUARD_VERIFY_EVERY:-4}
+
+mkdir -p "$STATE" 2>/dev/null
+rm -f "$STOPFILE"
+
+echo $$ > "$PIDFILE" 2>/dev/null
+chmod 600 "$PIDFILE" 2>/dev/null
+
+cleanup() {
+    rm -f "$PIDFILE" 2>/dev/null
+    exit 0
+}
+trap cleanup TERM INT HUP
+
+last_sig=""
+tick=0
+
+while :; do
+    [ -f "$STOPFILE" ] && break
+
+    sig=$(ls "${CELLGUARD_SYSFS:-/sys/class/net}" 2>/dev/null | sort | tr '\n' ',')
+    conf_sig=""
+    if [ -f "$STATE/rules.conf" ]; then
+        conf_sig=$(cksum "$STATE/rules.conf" 2>/dev/null | cut -d' ' -f1)
+    fi
+    if [ -f "$STATE/interfaces.conf" ]; then
+        if_sig=$(cksum "$STATE/interfaces.conf" 2>/dev/null | cut -d' ' -f1)
+    else
+        if_sig=""
+    fi
+    refresh_sig=""
+    if [ -f "$STATE/refresh" ]; then
+        refresh_sig=$(cksum "$STATE/refresh" 2>/dev/null | cut -d' ' -f1)
+    fi
+    full="$sig|$conf_sig|$if_sig|$refresh_sig"
+
+    if [ "$full" != "$last_sig" ]; then
+        "$CTL" apply >/dev/null 2>&1
+        last_sig="$full"
+        tick=0
+    elif [ "$tick" -ge "$VERIFY_EVERY" ]; then
+        # Periodic repair check: cheap when rules are intact.
+        "$CTL" apply >/dev/null 2>&1
+        tick=0
+    fi
+    tick=$((tick + 1))
+
+    date +%s > "$HEARTBEAT" 2>/dev/null
+    sleep "$INTERVAL"
+done
+
+cleanup

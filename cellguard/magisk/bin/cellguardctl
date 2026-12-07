@@ -1,0 +1,680 @@
+#!/system/bin/sh
+# CELLGUARD engine control
+# All firewall state owned by CELLGUARD lives in dedicated chains:
+#   CELLGUARD4_A / CELLGUARD4_B / CELLGUARD6_A / CELLGUARD6_B
+# and a single jump inserted at the top of the filter OUTPUT chain.
+# No other chain is ever flushed or deleted.
+
+set -u
+
+MODDIR=${CELLGUARD_MODDIR:-/data/adb/modules/cellguard}
+STATE=${CELLGUARD_STATE:-/data/adb/cellguard}
+CONF="$STATE/rules.conf"
+IFCONF="$STATE/interfaces.conf"
+SIGFILE="$STATE/applied.sig"
+SYSFS=${CELLGUARD_SYSFS:-/sys/class/net}
+REFRESH="$STATE/refresh"
+LOG="$STATE/engine.log"
+LOCK="$STATE/.lock"
+PIDFILE="$STATE/daemon.pid"
+HEARTBEAT="$STATE/daemon.heartbeat"
+VERSION="1.0.0"
+LAST_ERROR=""
+WARNING=""
+
+IPT4=${CELLGUARD_IPT4:-}
+IPT6=${CELLGUARD_IPT6:-}
+
+# ---------------------------------------------------------------- utilities
+
+mkdir -p "$STATE" 2>/dev/null
+
+now() { date +%s 2>/dev/null || echo 0; }
+
+log() {
+    printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S' 2>/dev/null)" "$*" >> "$LOG" 2>/dev/null
+    if [ -f "$LOG" ]; then
+        lines=$(wc -l < "$LOG" 2>/dev/null || echo 0)
+        if [ "$lines" -gt 300 ] 2>/dev/null; then
+            tail -n 200 "$LOG" > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"
+        fi
+    fi
+}
+
+resolve_bin() {
+    name=$1
+    for candidate in "$name" "/system/bin/$name" "/system/xbin/$name" "/vendor/bin/$name" "/sbin/$name"; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            command -v "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Serialize concurrent applies (APK + daemon).
+lock_acquire() {
+    i=0
+    while ! mkdir "$LOCK" 2>/dev/null; do
+        i=$((i + 1))
+        if [ "$i" -ge 40 ]; then
+            # A lock older than one minute is stale (killed process).
+            if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+                rm -rf "$LOCK" 2>/dev/null
+            fi
+        fi
+        [ "$i" -ge 80 ] && return 1
+        sleep 0.25
+    done
+    echo $$ > "$LOCK/pid" 2>/dev/null
+    return 0
+}
+
+lock_release() {
+    rm -rf "$LOCK" 2>/dev/null
+}
+
+iface_valid() {
+    [ -n "$1" ] || return 1
+    [ "${#1}" -le 15 ] || return 1
+    case "$1" in
+        *[!A-Za-z0-9_.-]*) return 1 ;;
+        .*|-) return 1 ;;
+    esac
+    return 0
+}
+
+# Android application UIDs: appId in [10000..19999], uid = userId*100000 + appId.
+uid_is_app() {
+    case "$1" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "$1" -ge 10000 ] || return 1
+    appid=$(( $1 % 100000 ))
+    [ "$appid" -ge 10000 ] && [ "$appid" -le 19999 ]
+}
+
+# ------------------------------------------------------------ configuration
+
+# Sets: CFG_ENABLED (0/1), CFG_MODE (reject|drop), CFG_UIDS (space separated)
+read_conf() {
+    CFG_ENABLED=0
+    CFG_MODE=reject
+    CFG_UIDS=""
+    CFG_ERROR=""
+    [ -f "$CONF" ] || { CFG_ERROR="config_missing"; return 0; }
+    header=$(head -n 1 "$CONF" 2>/dev/null)
+    case "$header" in
+        "CELLGUARD 1"*) : ;;
+        *) CFG_ERROR="bad_header"; return 0 ;;
+    esac
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            ''|\#*) continue ;;
+            enabled=*) CFG_ENABLED=${line#enabled=} ;;
+            mode=*) CFG_MODE=${line#mode=} ;;
+            blocked=*)
+                uid=${line#blocked=}
+                if uid_is_app "$uid"; then
+                    CFG_UIDS="$CFG_UIDS $uid"
+                fi
+                ;;
+        esac
+    done < "$CONF"
+    case "$CFG_ENABLED" in 0|1) : ;; *) CFG_ENABLED=0; CFG_ERROR="bad_enabled";; esac
+    case "$CFG_MODE" in reject|drop) : ;; *) CFG_MODE=reject;; esac
+    CFG_UIDS=$(echo $CFG_UIDS | tr ' ' '\n' | sort -n -u | tr '\n' ' ')
+    CFG_UIDS=${CFG_UIDS% }
+    return 0
+}
+
+read_interfaces() {
+    IFACES=""
+    if [ -f "$IFCONF" ]; then
+        while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in ''|\#*) continue ;; esac
+            if iface_valid "$line"; then
+                IFACES="$IFACES $line"
+            fi
+        done < "$IFCONF"
+    fi
+    # Fallback discovery for devices where the app did not report interfaces yet.
+    for path in "$SYSFS"/*; do
+        [ -e "$path" ] || continue
+        name=${path##*/}
+        case "$name" in
+            rmnet*|ccmni*|pdp*|wwan*|seth*|v4-rmnet*|clat*)
+                if iface_valid "$name"; then
+                    IFACES="$IFACES $name"
+                fi
+                ;;
+        esac
+    done
+    IFACES=$(echo $IFACES | tr ' ' '\n' | grep -v '^$' | sort -u | tr '\n' ' ')
+    IFACES=${IFACES% }
+    return 0
+}
+
+iface_signature() {
+    if [ -f "$IFCONF" ]; then
+        csum=$(cksum "$IFCONF" 2>/dev/null | cut -d' ' -f1)
+    else
+        csum=none
+    fi
+    echo "$IFACES|$csum"
+}
+
+# ---------------------------------------------------------------- firewall
+
+init_bins() {
+    [ -n "$IPT4" ] || IPT4=$(resolve_bin iptables) || IPT4=""
+    [ -n "$IPT6" ] || IPT6=$(resolve_bin ip6tables) || IPT6=""
+    if [ -z "$IPT4" ]; then
+        IPT4=$(resolve_bin iptables-legacy) || IPT4=""
+    fi
+    if [ -z "$IPT6" ]; then
+        IPT6=$(resolve_bin ip6tables-legacy) || IPT6=""
+    fi
+    [ -n "$IPT4" ] && [ -n "$IPT6" ]
+}
+
+reject_spec() {
+    # $1 = family (4|6)
+    if [ "$CFG_MODE" = "drop" ]; then
+        echo "DROP"
+        return
+    fi
+    if [ "$1" = "6" ]; then
+        echo "REJECT --reject-with icmp6-port-unreachable"
+    else
+        echo "REJECT --reject-with icmp-port-unreachable"
+    fi
+}
+
+chain_names() {
+    if [ "$1" = "6" ]; then
+        CH_A=CELLGUARD6_A
+        CH_B=CELLGUARD6_B
+    else
+        CH_A=CELLGUARD4_A
+        CH_B=CELLGUARD4_B
+    fi
+}
+
+active_chain() {
+    # $1 = ipt binary, $2 = family
+    chain_names "$2"
+    found=$($1 -S OUTPUT 2>/dev/null | grep -o "CELLGUARD[46]_[AB]" | head -n 1)
+    echo "$found"
+}
+
+ensure_chain() {
+    # $1 = ipt binary, $2 = chain
+    $1 -n -L "$2" >/dev/null 2>&1 || $1 -N "$2" >/dev/null 2>&1
+    $1 -n -L "$2" >/dev/null 2>&1
+}
+
+build_chain() {
+    # $1 = ipt, $2 = family, $3 = chain, $4 = uids, $5 = ifaces, $6 = reject spec
+    ipt=$1
+    fam=$2
+    ch=$3
+    uids=$4
+    ifs=$5
+    spec=$6
+    ensure_chain "$ipt" "$ch" || return 1
+    $ipt -F "$ch" 2>/dev/null || return 1
+    for uid in $uids; do
+        for iface in $ifs; do
+            # shellcheck disable=SC2086
+            $ipt -A "$ch" -m owner --uid-owner "$uid" -o "$iface" -j $spec 2>/dev/null || return 1
+        done
+    done
+    return 0
+}
+
+count_chain_rules() {
+    # $1 = ipt, $2 = chain
+    $1 -S "$2" 2>/dev/null | grep -c '^-A' || true
+}
+
+switch_jump() {
+    # $1 = ipt, $2 = family, $3 = target chain
+    ipt=$1
+    fam=$2
+    target=$3
+    chain_names "$fam"
+    # Insert the new jump first (union of both chains during the swap => no gap).
+    if ! $ipt -C OUTPUT -j "$target" 2>/dev/null; then
+        $ipt -I OUTPUT 1 -j "$target" 2>/dev/null || return 1
+    fi
+    for other in "$CH_A" "$CH_B"; do
+        [ "$other" = "$target" ] && continue
+        n=0
+        while $ipt -C OUTPUT -j "$other" 2>/dev/null; do
+            $ipt -D OUTPUT -j "$other" 2>/dev/null || break
+            n=$((n + 1))
+            [ "$n" -ge 8 ] && break
+        done
+    done
+    $ipt -C OUTPUT -j "$target" 2>/dev/null
+}
+
+remove_family() {
+    # $1 = ipt, $2 = family
+    ipt=$1
+    fam=$2
+    chain_names "$fam"
+    for ch in "$CH_A" "$CH_B"; do
+        n=0
+        while $ipt -C OUTPUT -j "$ch" 2>/dev/null; do
+            $ipt -D OUTPUT -j "$ch" 2>/dev/null || break
+            n=$((n + 1))
+            [ "$n" -ge 8 ] && break
+        done
+        $ipt -F "$ch" 2>/dev/null
+        $ipt -X "$ch" 2>/dev/null
+    done
+    return 0
+}
+
+rules_intact() {
+    # $1 = ipt, $2 = family, $3 = expected rule count
+    ipt=$1
+    fam=$2
+    expected=$3
+    act=$(active_chain "$ipt" "$fam")
+    [ -n "$act" ] || return 1
+    $ipt -C OUTPUT -j "$act" 2>/dev/null || return 1
+    have=$(count_chain_rules "$ipt" "$act")
+    [ "$have" = "$expected" ] || return 1
+    # Any stale jump on the sibling chain is a defect too.
+    chain_names "$fam"
+    if [ "$act" = "$CH_A" ]; then
+        $ipt -C OUTPUT -j "$CH_B" 2>/dev/null && return 1
+    else
+        $ipt -C OUTPUT -j "$CH_A" 2>/dev/null && return 1
+    fi
+    return 0
+}
+
+apply_family() {
+    # $1 = ipt, $2 = family, $3 = uids, $4 = ifaces, $5 = mode
+    ipt=$1
+    fam=$2
+    uids=$3
+    ifs=$4
+    mode=$5
+    CFG_MODE=$mode
+    spec=$(reject_spec "$fam")
+    chain_names "$fam"
+    act=$(active_chain "$ipt" "$fam")
+    if [ "$act" = "$CH_A" ]; then
+        target=$CH_B
+    else
+        target=$CH_A
+    fi
+    expected=0
+    for u in $uids; do
+        for i in $ifs; do
+            expected=$((expected + 1))
+        done
+    done
+    if [ "$expected" -eq 0 ]; then
+        remove_family "$ipt" "$fam"
+        return 0
+    fi
+    build_chain "$ipt" "$fam" "$target" "$uids" "$ifs" "$spec" || {
+        log "apply_family $fam: build_chain failed"
+        return 1
+    }
+    switch_jump "$ipt" "$fam" "$target" || {
+        log "apply_family $fam: switch_jump failed"
+        return 1
+    }
+    have=$(count_chain_rules "$ipt" "$target")
+    if [ "$have" != "$expected" ]; then
+        log "apply_family $fam: rule count mismatch have=$have expected=$expected"
+        return 1
+    fi
+    # Drop the previous chain now that the new one is live.
+    chain_names "$fam"
+    for old in "$CH_A" "$CH_B"; do
+        [ "$old" = "$target" ] && continue
+        $ipt -F "$old" 2>/dev/null
+    done
+    return 0
+}
+
+apply_all() {
+    # $1 = "force" to bypass the unchanged check
+    force=${1:-}
+    init_bins || {
+        LAST_ERROR="no_iptables"
+        log "iptables binaries unavailable"
+        return 1
+    }
+    read_conf
+    read_interfaces
+    LAST_ERROR=""
+    WARNING=""
+
+    if [ -n "$CFG_ERROR" ]; then
+        LAST_ERROR="config_$CFG_ERROR"
+        log "invalid config: $CFG_ERROR"
+        remove_family "$IPT4" 4
+        remove_family "$IPT6" 6
+        rm -f "$SIGFILE"
+        return 1
+    fi
+
+    if [ "$CFG_ENABLED" != "1" ]; then
+        remove_family "$IPT4" 4
+        remove_family "$IPT6" 6
+        rm -f "$SIGFILE"
+        log "engine disabled: rules removed"
+        return 0
+    fi
+
+    if [ -z "$IFACES" ]; then
+        # Never block an unknown interface: report instead of guessing.
+        WARNING="no_cell_interface"
+        log "no cellular interface detected; rules left untouched"
+        return 0
+    fi
+
+    if [ "$force" != "force" ]; then
+        want="$CFG_MODE|$CFG_UIDS|$IFACES"
+        have=""
+        [ -f "$SIGFILE" ] && have=$(cat "$SIGFILE" 2>/dev/null)
+        expected=$(echo $CFG_UIDS | wc -w)
+        expected=$((expected * $(echo $IFACES | wc -w)))
+        if [ "$want" = "$have" ] && rules_intact "$IPT4" 4 "$expected" && rules_intact "$IPT6" 6 "$expected"; then
+            return 0
+        fi
+    fi
+
+    ok=1
+    apply_family "$IPT4" 4 "$CFG_UIDS" "$IFACES" "$CFG_MODE" || ok=0
+    apply_family "$IPT6" 6 "$CFG_UIDS" "$IFACES" "$CFG_MODE" || ok=0
+    if [ "$ok" = "1" ]; then
+        echo "$CFG_MODE|$CFG_UIDS|$IFACES" > "$SIGFILE"
+        now > "$STATE/last_apply"
+        log "applied uids=[$CFG_UIDS] ifaces=[$IFACES] mode=$CFG_MODE"
+        return 0
+    fi
+    LAST_ERROR="apply_failed"
+    return 1
+}
+
+# ------------------------------------------------------------------ status
+
+daemon_running() {
+    [ -f "$PIDFILE" ] || return 1
+    pid=$(cat "$PIDFILE" 2>/dev/null)
+    case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+    kill -0 "$pid" 2>/dev/null || return 1
+    if [ -f "$HEARTBEAT" ]; then
+        hb=$(cat "$HEARTBEAT" 2>/dev/null)
+        case "$hb" in ''|*[!0-9]*) return 1 ;; esac
+        age=$(( $(now) - hb ))
+        [ "$age" -le 60 ] || return 1
+    fi
+    return 0
+}
+
+module_present() {
+    [ -f "$MODDIR/module.prop" ]
+}
+
+status_out() {
+    init_bins
+    read_conf
+    read_interfaces
+    echo "version=$VERSION"
+    if module_present; then echo "module=1"; else echo "module=0"; fi
+    if daemon_running; then echo "daemon=1"; else echo "daemon=0"; fi
+    echo "enabled=$CFG_ENABLED"
+    echo "mode=$CFG_MODE"
+    echo "cell_ifaces=$IFACES"
+    echo "blocked_uids=$(echo $CFG_UIDS | wc -w)"
+    if [ -n "$IPT4" ]; then
+        echo "iptables=1"
+        act=$(active_chain "$IPT4" 4)
+        if [ -n "$act" ]; then
+            echo "jump_v4=1"
+            echo "rules_v4=$(count_chain_rules "$IPT4" "$act")"
+        else
+            echo "jump_v4=0"
+            echo "rules_v4=0"
+        fi
+    else
+        echo "iptables=0"
+        echo "jump_v4=0"
+        echo "rules_v4=0"
+    fi
+    if [ -n "$IPT6" ]; then
+        echo "ip6tables=1"
+        act=$(active_chain "$IPT6" 6)
+        if [ -n "$act" ]; then
+            echo "jump_v6=1"
+            echo "rules_v6=$(count_chain_rules "$IPT6" "$act")"
+        else
+            echo "jump_v6=0"
+            echo "rules_v6=0"
+        fi
+    else
+        echo "ip6tables=0"
+        echo "jump_v6=0"
+        echo "rules_v6=0"
+    fi
+    la=""
+    [ -f "$STATE/last_apply" ] && la=$(cat "$STATE/last_apply" 2>/dev/null)
+    echo "last_apply=$la"
+    echo "last_error=$LAST_ERROR"
+    echo "warnings=$WARNING"
+    if [ -n "$CFG_ERROR" ]; then
+        echo "config_error=$CFG_ERROR"
+    fi
+    return 0
+}
+
+# ------------------------------------------------------------------- main
+
+cmd_apply() {
+    lock_acquire || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
+    if apply_all "${1:-}"; then
+        lock_release
+        status_out
+        echo "RESULT=ok"
+        return 0
+    fi
+    err=$LAST_ERROR
+    lock_release
+    status_out
+    echo "RESULT=error"
+    echo "ERROR=$err"
+    return 1
+}
+
+cmd_sync() {
+    src=${1:-}
+    [ -n "$src" ] || { echo "RESULT=error"; echo "ERROR=missing_file"; return 1; }
+    case "$src" in
+        *"'"*) echo "RESULT=error"; echo "ERROR=bad_path"; return 1 ;;
+    esac
+    [ -f "$src" ] || { echo "RESULT=error"; echo "ERROR=file_not_found"; return 1; }
+    # Strict validation before the file can reach the engine.
+    header=$(head -n 1 "$src" 2>/dev/null)
+    case "$header" in
+        "CELLGUARD 1"*) : ;;
+        *) echo "RESULT=error"; echo "ERROR=bad_header"; return 1 ;;
+    esac
+    bad=0
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            ''|\#*|"CELLGUARD 1"*|enabled=0|enabled=1|mode=reject|mode=drop) : ;;
+            blocked=*)
+                uid=${line#blocked=}
+                uid_is_app "$uid" || bad=1
+                ;;
+            *) bad=1 ;;
+        esac
+    done < "$src"
+    if [ "$bad" = "1" ]; then
+        echo "RESULT=error"; echo "ERROR=invalid_config"; return 1
+    fi
+    mkdir -p "$STATE"
+    cp "$src" "$CONF.tmp" 2>/dev/null || { echo "RESULT=error"; echo "ERROR=write_failed"; return 1; }
+    chmod 600 "$CONF.tmp" 2>/dev/null
+    mv "$CONF.tmp" "$CONF" 2>/dev/null || { echo "RESULT=error"; echo "ERROR=write_failed"; return 1; }
+    cmd_apply force
+}
+
+cmd_interfaces() {
+    list=${1:-}
+    mkdir -p "$STATE"
+    : > "$IFCONF.tmp" 2>/dev/null
+    oldifs=$IFS
+    IFS=','
+    for item in $list; do
+        if iface_valid "$item"; then
+            echo "$item" >> "$IFCONF.tmp"
+        fi
+    done
+    IFS=$oldifs
+    chmod 600 "$IFCONF.tmp" 2>/dev/null
+    mv "$IFCONF.tmp" "$IFCONF" 2>/dev/null || { echo "RESULT=error"; echo "ERROR=write_failed"; return 1; }
+    cmd_apply
+}
+
+cmd_panic() {
+    init_bins
+    lock_acquire || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
+    if [ -n "$IPT4" ]; then remove_family "$IPT4" 4; fi
+    if [ -n "$IPT6" ]; then remove_family "$IPT6" 6; fi
+    rm -f "$SIGFILE"
+    if [ -f "$CONF" ]; then
+        sed 's/^enabled=1$/enabled=0/' "$CONF" > "$CONF.tmp" 2>/dev/null && mv "$CONF.tmp" "$CONF"
+    fi
+    ok=1
+    if [ -n "$IPT4" ]; then
+        act=$(active_chain "$IPT4" 4)
+        [ -z "$act" ] || ok=0
+    fi
+    if [ -n "$IPT6" ]; then
+        act=$(active_chain "$IPT6" 6)
+        [ -z "$act" ] || ok=0
+    fi
+    log "panic: all CELLGUARD rules removed (verified=$ok)"
+    lock_release
+    status_out
+    if [ "$ok" = "1" ]; then echo "RESULT=ok"; else echo "RESULT=error"; echo "ERROR=residual_rules"; return 1; fi
+    return 0
+}
+
+cmd_daemon() {
+    case "${1:-}" in
+        start)
+            if daemon_running; then echo "RESULT=ok"; echo "daemon=1"; return 0; fi
+            rm -f "$STATE/stop"
+            nohup "$MODDIR/bin/cellguardd" >> "$STATE/daemon.log" 2>&1 &
+            sleep 1
+            if daemon_running; then echo "RESULT=ok"; echo "daemon=1"; else echo "RESULT=error"; echo "ERROR=start_failed"; return 1; fi
+            ;;
+        stop)
+            touch "$STATE/stop"
+            pid=$(cat "$PIDFILE" 2>/dev/null)
+            case "$pid" in ''|*[!0-9]*) : ;; *) kill "$pid" 2>/dev/null ;; esac
+            echo "RESULT=ok"
+            ;;
+        restart)
+            cmd_daemon stop >/dev/null
+            sleep 1
+            cmd_daemon start
+            ;;
+        *)
+            echo "RESULT=error"; echo "ERROR=bad_arg"; return 1 ;;
+    esac
+}
+
+cmd_selftest() {
+    init_bins || { echo "RESULT=error"; echo "ERROR=no_iptables"; return 1; }
+    failures=""
+    for fam in 4 6; do
+        if [ "$fam" = "4" ]; then ipt=$IPT4; else ipt=$IPT6; fi
+        ch=CELLGUARD_TEST
+        $ipt -N "$ch" 2>/dev/null
+        $ipt -F "$ch" 2>/dev/null
+        if $ipt -A "$ch" -m owner --uid-owner 19999 -o cgtest0 -j REJECT 2>/dev/null; then
+            if $ipt -C "$ch" -m owner --uid-owner 19999 -o cgtest0 -j REJECT 2>/dev/null; then
+                echo "owner_match_v$fam=1"
+                echo "oif_match_v$fam=1"
+            else
+                echo "owner_match_v$fam=0"; failures="$failures v$fam-rule"
+            fi
+        else
+            echo "owner_match_v$fam=0"; failures="$failures v$fam-add"
+        fi
+        $ipt -F "$ch" 2>/dev/null
+        $ipt -X "$ch" 2>/dev/null
+    done
+    echo "RESULT=$([ -z "$failures" ] && echo ok || echo error)"
+    [ -z "$failures" ] || echo "ERROR=$failures"
+}
+
+cmd_dump() {
+    echo "CELLGUARD DIAGNOSTIC DUMP"
+    echo "time=$(date 2>/dev/null)"
+    echo "version=$VERSION"
+    status_out
+    echo "--- config ---"
+    cat "$CONF" 2>/dev/null
+    echo "--- interfaces ---"
+    cat "$IFCONF" 2>/dev/null
+    echo "--- links ---"
+    ip -o link 2>/dev/null || true
+    echo "--- addresses ---"
+    ip -o addr 2>/dev/null || true
+    echo "--- iptables chains ---"
+    if [ -n "$IPT4" ]; then
+        $IPT4 -S OUTPUT 2>/dev/null | grep -E "CELLGUARD|^-P|fw_OUTPUT" | head -20
+        for c in CELLGUARD4_A CELLGUARD4_B; do
+            $IPT4 -S "$c" 2>/dev/null
+        done
+    fi
+    if [ -n "$IPT6" ]; then
+        $IPT6 -S OUTPUT 2>/dev/null | grep -E "CELLGUARD|^-P|fw_OUTPUT" | head -20
+        for c in CELLGUARD6_A CELLGUARD6_B; do
+            $IPT6 -S "$c" 2>/dev/null
+        done
+    fi
+    echo "--- log ---"
+    tail -n 40 "$LOG" 2>/dev/null
+    echo "RESULT=ok"
+}
+
+usage() {
+    echo "usage: cellguardctl {status|apply [force]|sync <file>|interfaces <if1,if2>|panic|enable|disable|daemon start|stop|restart|selftest|dump|version}"
+}
+
+case "${1:-}" in
+    status) status_out; echo "RESULT=ok" ;;
+    apply) cmd_apply "${2:-}" ;;
+    sync) cmd_sync "${2:-}" ;;
+    interfaces) cmd_interfaces "${2:-}" ;;
+    panic|disable) cmd_panic ;;
+    enable)
+        if [ -f "$CONF" ]; then
+            sed 's/^enabled=0$/enabled=1/' "$CONF" > "$CONF.tmp" 2>/dev/null && mv "$CONF.tmp" "$CONF"
+        else
+            printf 'CELLGUARD 1\nenabled=1\nmode=reject\n' > "$CONF"
+        fi
+        cmd_apply force
+        ;;
+    daemon) cmd_daemon "${2:-}" ;;
+    selftest) cmd_selftest ;;
+    dump) cmd_dump ;;
+    version) echo "version=$VERSION"; echo "RESULT=ok" ;;
+    *) usage; echo "RESULT=error"; echo "ERROR=bad_command"; exit 2 ;;
+esac
