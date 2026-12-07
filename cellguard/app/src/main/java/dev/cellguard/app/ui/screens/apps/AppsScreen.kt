@@ -128,7 +128,7 @@ fun AppsScreen(
                     },
                 )
                 if (state.rules.enabled && state.protection != ProtectionState.ACTIVE) {
-                    ProtectionBanner(state.protection)
+                    ProtectionBanner(state.protection, state.lastError)
                 }
                 SearchField(
                     value = state.query,
@@ -301,11 +301,18 @@ private fun ScopeItem(label: String, value: AppScope, selected: AppScope, onClic
 }
 
 @Composable
-private fun ProtectionBanner(state: ProtectionState) {
+private fun ProtectionBanner(state: ProtectionState, lastError: String?) {
     val palette = LocalCgPalette.current
     val (text, tone) = when (state) {
         ProtectionState.PENDING -> "Configuration enregistrée. Aucune interface cellulaire détectée : le blocage s'appliquera dès la connexion." to palette.warning
-        ProtectionState.ERROR -> "La dernière application a échoué. Les règles précédentes sont conservées ; consultez le diagnostic." to palette.danger
+        ProtectionState.ERROR -> {
+            val message = if (lastError != null) {
+                "La dernière application a échoué. Les règles précédentes sont conservées ; consultez le diagnostic."
+            } else {
+                "Les règles du noyau ne correspondent pas à la configuration. CELLGUARD réessaie automatiquement ; consultez le diagnostic si cela persiste."
+            }
+            message to palette.danger
+        }
         else -> return
     }
     Row(

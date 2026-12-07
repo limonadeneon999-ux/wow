@@ -21,7 +21,7 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **57 tests, 57 réussis, 0 échec** (BUILD SUCCESSFUL).
+Résultat : **67 tests, 67 réussis, 0 échec** (BUILD SUCCESSFUL).
 
 | Classe | Couverture |
 |---|---|
@@ -31,8 +31,8 @@ Résultat : **57 tests, 57 réussis, 0 échec** (BUILD SUCCESSFUL).
 | `AppQueryTest` (7) | tri alphabétique, recherche nom/package, filtres bloquées/autorisées, portée système/utilisateur, masquage des composants système, tris bloquées/autorisation d'abord, filtres combinés |
 | `CriticalAppsTest` (4) | protection téléphonie/System UI/réseau/IMS, auto-protection, applications normales modifiables, GMS sensible mais non protégé |
 | `ApplyVerifierTest` (9) | vérification post-application : comptage exact par UID et par interface, commande en échec, jump manquant, famille absente tolérée, état désactivé, zéro UID, aucune interface, nombre d'UID incohérent |
-| `RuleTransactionTest` (8) | décision transactionnelle : candidat vérifié → commit ; échec IPv4 ou IPv6 avec moteur déjà revenu à l'état précédent → pas de seconde poussée ; application partielle (IPv4 pris, IPv6 non) → restauration explicite demandée ; changement de mode non appliqué → restauration ; désactivation attendant zéro règle ; cohérence `enabled`/`mode`/nombre d'UID |
-| `ProtectionStateTest` (11) | trois états réels : `OFF` si désactivé, `ACTIVE` si règles vérifiées, `PENDING` sans interface cellulaire ou si le moteur n'a pas pris la configuration, `ERROR` après échec de vérification, moteur injoignable, module absent ou aucun backend pare-feu |
+| `RuleTransactionTest` (8) | décision transactionnelle : candidat vérifié → commit ; échec IPv4 avec moteur déjà revenu à l'état précédent → pas de seconde poussée ; jump IPv6 manquant ou application partielle → restauration explicite demandée ; changement de mode non appliqué → restauration ; désactivation attendant zéro règle ; cohérence `enabled`/`mode`/nombre d'UID **et** règles réellement installées |
+| `ProtectionStateTest` (20) | `ACTIVE` exige la preuve : jump présent **et** `rulesV4 == rulesV6 == UID bloqués × interfaces` ; IPv4 incomplet, IPv6 incomplet, jump absent, nombre de règles faux, nombre d'interfaces différent, écart de configuration moteur/app, règles résiduelles alors que rien n'est bloqué → `ERROR` ; aucune interface ou aucun UID côté moteur → `PENDING` ; moteur injoignable, module absent, aucun backend → `ERROR` ; famille unique vérifiée seule ; `OFF` si désactivé |
 | `EngineDumpParserTest` (3) | extraction des UID bloqués du `dump` (section config uniquement), absence de section, entrées malformées et doublons |
 
 Ce que ces tests garantissent : la génération du fichier de configuration est
@@ -102,7 +102,7 @@ Couverture des scénarios :
 | `:app:collectDist` | APK + ZIP copiés dans `dist/` |
 | Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` (nouvelle clé 1.0.1) |
 | `minSdkVersion` / `targetSdkVersion` | 30 / 37 |
-| `versionCode` / `versionName` | 2 / 1.0.1 |
+| `versionCode` / `versionName` | 3 / 1.0.2 |
 | Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
 | Contenu de l'APK | `assets/cellguard-module.zip` présent et **identique octet pour octet** au ZIP livré |
 | Contenu du ZIP module | 9 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh` |
@@ -203,8 +203,15 @@ adb shell su -c 'iptables -S OUTPUT'
 ## 6. Empreintes des fichiers livrés
 
 ```
+5fc9798eb2db4fd7d38c9127832ab131a68625ba54b313ff0fdd80ab26acabbd  cellguard-1.0.2.apk
+a22feea53e1447494be9ce26d924974df82513ae769b9a0195e78c81aa636dad  cellguard-module.zip
+```
+
+Empreintes des livraisons précédentes (toujours publiées) :
+
+```
 4b42e6d14cfb1ca91431b7f77c2bf556337dbbb5bc0ed433d09491337b598031  cellguard-1.0.1.apk
-b367914c77e4ce7bab0178426464985d7e603ee49dffdb4f954efebd8fc7c53f  cellguard-module.zip
+b367914c77e4ce7bab0178426464985d7e603ee49dffdb4f954efebd8fc7c53f  cellguard-1.0.1 module
 ```
 
 Empreinte du certificat de signature :
@@ -216,6 +223,31 @@ Fichier machine : [`dist/SHA256SUMS`](../dist/SHA256SUMS). Vérification :
 ```bash
 cd cellguard/dist && sha256sum -c SHA256SUMS
 ```
+
+---
+
+## 6.1 Vérification de l'état affiché (1.0.2)
+
+`ProtectionEvaluator` ne se contente plus de vérifier la présence des jumps :
+pour chaque famille disponible, il compare `rulesV4`/`rulesV6` au nombre attendu
+(`UID bloqués × interfaces cellulaires`). Une seule famille incomplète suffit à
+retirer `ACTIVE`.
+
+| Situation simulée | État | Test |
+|---|---|---|
+| configuration entièrement valide | `ACTIVE` | `verified rules are ACTIVE`, `fully valid configuration with two interfaces` |
+| IPv4 incomplet | `ERROR` | `incomplete IPv4 rule set is never ACTIVE` |
+| IPv6 incomplet | `ERROR` | `incomplete IPv6 rule set is never ACTIVE` |
+| jump absent | `ERROR` | `missing jump is ERROR` |
+| nombre de règles faux | `ERROR` | `wrong rule count is ERROR even with both jumps` |
+| nombre d'interfaces incohérent | `ERROR` | `rule count is checked against the interface count` |
+| moteur avec une autre configuration | `ERROR` | `engine configuration diverging from the app is ERROR` |
+| aucune interface cellulaire | `PENDING` | `no cellular interface is PENDING, never ACTIVE` |
+| règles résiduelles alors que rien n'est bloqué | `ERROR` | `stale rules while nothing is blocked is ERROR` |
+
+L'écart entre noyau et configuration est distingué d'un refus d'application dans
+l'interface : sans `lastError`, le message parle de règles incomplètes et de
+réparation automatique, pas d'un échec de la dernière modification.
 
 ---
 

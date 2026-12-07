@@ -36,14 +36,16 @@ object ApplyVerifier {
     }
 
     /**
-     * True when the engine status is coherent with a rule set: same enabled flag,
-     * same mode and same number of blocked UIDs. Used to prove that a rollback
-     * really restored the previous configuration in both sources.
+     * True when the engine status proves that a rule set is really in force: same
+     * enabled flag, same mode, same number of blocked UIDs, and rules actually
+     * installed for every available family. Used to prove that a rollback really
+     * restored the previous configuration in both sources.
      */
     fun configMatches(rules: RuleSet, uidCount: Int, status: EngineStatus): Boolean =
         status.reachable &&
             status.moduleInstalled &&
             status.enabled == rules.enabled &&
             status.mode == rules.mode &&
-            status.blockedUidCount == uidCount
+            status.blockedUidCount == uidCount &&
+            verify(rules.enabled, uidCount, status, commandOk = true)
 }

@@ -61,13 +61,15 @@ class RuleTransactionTest {
     }
 
     @Test
-    fun `ipv6 failure keeps the previous configuration`() {
+    fun `ipv6 failure without a jump asks for an explicit restore`() {
+        // The previous configuration is not fully in force (IPv6 jump missing):
+        // the app must push it again instead of assuming the engine restored it.
         val d = RuleTransaction.decide(
             next, 3, previous, 2,
             status(blocked = 2, rulesV6 = 2, jumpV6 = false), false, "apply_failed",
         )
         assertFalse(d.commit)
-        assertFalse(d.restore)
+        assertTrue(d.restore)
     }
 
     @Test

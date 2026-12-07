@@ -133,9 +133,9 @@ L'interface n'affiche que des états dérivés du statut **vérifié** :
 
 | État | Condition | Affichage |
 |---|---|---|
-| `ACTIVE` | configuration appliquée, jumps et compteurs vérifiés | turquoise « ACTIVE » |
-| `PENDING` | configuration enregistrée, aucune interface cellulaire détectée, ou moteur pas encore aligné | ambre « EN ATTENTE » + explication |
-| `ERROR` | dernier apply refusé, moteur injoignable, module absent, aucun backend | rouge « ERREUR » + dernière erreur |
+| `ACTIVE` | configuration appliquée ; pour chaque famille disponible : jump présent **et** `rules == UID bloqués × interfaces cellulaires` | turquoise « ACTIVE » |
+| `PENDING` | configuration enregistrée, aucune interface cellulaire détectée, ou moteur pas encore aligné (aucun UID côté moteur) | ambre « EN ATTENTE » + explication |
+| `ERROR` | dernier apply refusé, moteur injoignable, module absent, aucun backend, **ou écart entre le noyau et la configuration** (règles incomplètes, jump absent, nombre d'UID différent, règles résiduelles alors que rien n'est bloqué) | rouge « ERREUR » + dernière erreur |
 | `OFF` | protection désactivée par l'utilisateur | gris « INACTIVE » |
 
 `PENDING` n'est jamais présenté comme actif : les lignes d'application bloquée

@@ -79,8 +79,8 @@ android {
         applicationId = "dev.cellguard.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
         resourceConfigurations += listOf("fr")
     }
 
@@ -148,10 +148,13 @@ androidComponents {
 }
 
 // Copies the installable artifacts into ../dist for release.
+// Plain string: the configuration cache cannot serialize a script-object provider.
+val appVersionName: String = android.defaultConfig.versionName ?: "0.0.0"
+
 val collectDist by tasks.registering(Copy::class) {
     dependsOn("assembleRelease", packageMagiskModule)
     from(layout.buildDirectory.file("outputs/apk/release/app-release.apk")) {
-        rename { "cellguard-1.0.1.apk" }
+        rename("app-release.apk", "cellguard-$appVersionName.apk")
     }
     from(packageMagiskModule.flatMap { it.archive })
     into(rootProject.file("dist"))

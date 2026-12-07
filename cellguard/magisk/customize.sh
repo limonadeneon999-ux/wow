@@ -4,7 +4,7 @@ SKIPUNZIP=0
 
 ui_print " "
 ui_print "  CELLGUARD - cellular firewall engine"
-ui_print "  version 1.0.1"
+ui_print "  version 1.0.2"
 ui_print " "
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644

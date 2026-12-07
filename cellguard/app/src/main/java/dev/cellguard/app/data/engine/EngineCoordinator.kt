@@ -111,7 +111,7 @@ class EngineCoordinator(
             rulesRepository.replace(next)
             lastApplyFailed = false
             _status.value = command.status
-            _protection.value = ProtectionEvaluator.evaluate(next, command.status, false)
+            _protection.value = ProtectionEvaluator.evaluate(next, command.status, false, nextUids.size)
             return@withLock ApplyResult(
                 success = true,
                 error = null,
@@ -169,7 +169,7 @@ class EngineCoordinator(
         val verified = ApplyVerifier.verify(rules.enabled, uids.size, command.status, command.result.ok)
         lastApplyFailed = !verified
         _status.value = command.status
-        _protection.value = ProtectionEvaluator.evaluate(rules, command.status, !verified)
+        _protection.value = ProtectionEvaluator.evaluate(rules, command.status, !verified, uids.size)
         return ApplyResult(
             success = verified,
             error = command.result.error,

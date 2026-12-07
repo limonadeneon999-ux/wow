@@ -29,6 +29,8 @@ data class AppsUiState(
     val filtered: List<AppEntry> = emptyList(),
     val rules: RuleSet = RuleSet(),
     val protection: ProtectionState = ProtectionState.OFF,
+    /** Last engine error, to tell a refused apply from a kernel divergence. */
+    val lastError: String? = null,
     val query: String = "",
     val filter: AppFilter = AppFilter.ALL,
     val scope: AppScope = AppScope.ALL,
@@ -77,6 +79,11 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
             launch {
                 container.coordinator.protection.collect { protection ->
                     _state.update { it.copy(protection = protection) }
+                }
+            }
+            launch {
+                container.coordinator.status.collect { status ->
+                    _state.update { it.copy(lastError = status.lastError) }
                 }
             }
             launch {

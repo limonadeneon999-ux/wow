@@ -53,6 +53,12 @@ class ProtectionStateTest {
     }
 
     @Test
+    fun `fully valid configuration with two interfaces is ACTIVE`() {
+        val s = status(ifaces = listOf("rmnet_data0", "rmnet_data1"), blocked = 3, rulesV4 = 6, rulesV6 = 6)
+        assertEquals(ProtectionState.ACTIVE, ProtectionEvaluator.evaluate(rules, s, false, expectedUidCount = 3))
+    }
+
+    @Test
     fun `no cellular interface is PENDING, never ACTIVE`() {
         val s = status(ifaces = emptyList(), blocked = 1, jumpV4 = false, jumpV6 = false, rulesV4 = 0, rulesV6 = 0)
         assertEquals(ProtectionState.PENDING, ProtectionEvaluator.evaluate(rules, s, false))
@@ -64,8 +70,63 @@ class ProtectionStateTest {
     }
 
     @Test
-    fun `missing jump is PENDING`() {
-        assertEquals(ProtectionState.PENDING, ProtectionEvaluator.evaluate(rules, status(jumpV6 = false), false))
+    fun `incomplete IPv4 rule set is never ACTIVE`() {
+        val s = status(blocked = 2, rulesV4 = 1, rulesV6 = 2)
+        assertEquals(ProtectionState.ERROR, ProtectionEvaluator.evaluate(rules, s, false))
+    }
+
+    @Test
+    fun `incomplete IPv6 rule set is never ACTIVE`() {
+        val s = status(blocked = 2, rulesV4 = 2, rulesV6 = 1)
+        assertEquals(ProtectionState.ERROR, ProtectionEvaluator.evaluate(rules, s, false))
+    }
+
+    @Test
+    fun `missing jump is ERROR`() {
+        assertEquals(ProtectionState.ERROR, ProtectionEvaluator.evaluate(rules, status(jumpV6 = false), false))
+    }
+
+    @Test
+    fun `wrong rule count is ERROR even with both jumps`() {
+        val s = status(blocked = 2, rulesV4 = 5, rulesV6 = 2)
+        assertEquals(ProtectionState.ERROR, ProtectionEvaluator.evaluate(rules, s, false))
+    }
+
+    @Test
+    fun `rule count is checked against the interface count`() {
+        val s = status(ifaces = listOf("rmnet_data0", "rmnet_data1"), blocked = 2, rulesV4 = 2, rulesV6 = 2)
+        assertEquals(ProtectionState.ERROR, ProtectionEvaluator.evaluate(rules, s, false))
+    }
+
+    @Test
+    fun `engine configuration diverging from the app is ERROR`() {
+        val s = status(blocked = 3, rulesV4 = 3, rulesV6 = 3)
+        assertEquals(ProtectionState.ERROR, ProtectionEvaluator.evaluate(rules, s, false, expectedUidCount = 2))
+    }
+
+    @Test
+    fun `matching engine configuration is ACTIVE`() {
+        val s = status(blocked = 2, rulesV4 = 2, rulesV6 = 2)
+        assertEquals(ProtectionState.ACTIVE, ProtectionEvaluator.evaluate(rules, s, false, expectedUidCount = 2))
+    }
+
+    @Test
+    fun `no blocked app and clean kernel is ACTIVE`() {
+        val empty = rules.copy(blockedPackages = emptySet())
+        val s = status(blocked = 0, rulesV4 = 0, rulesV6 = 0, jumpV4 = false, jumpV6 = false)
+        assertEquals(ProtectionState.ACTIVE, ProtectionEvaluator.evaluate(empty, s, false))
+    }
+
+    @Test
+    fun `stale rules while nothing is blocked is ERROR`() {
+        val empty = rules.copy(blockedPackages = emptySet())
+        val s = status(blocked = 1, rulesV4 = 1, rulesV6 = 1)
+        assertEquals(ProtectionState.ERROR, ProtectionEvaluator.evaluate(empty, s, false))
+    }
+
+    @Test
+    fun `blocked apps without any engine UID is PENDING`() {
+        assertEquals(ProtectionState.PENDING, ProtectionEvaluator.evaluate(rules, status(blocked = 0), false))
     }
 
     @Test
@@ -92,8 +153,9 @@ class ProtectionStateTest {
     }
 
     @Test
-    fun `nothing to block with a cellular interface is ACTIVE`() {
-        assertEquals(ProtectionState.ACTIVE, ProtectionEvaluator.evaluate(rules, status(blocked = 0), false))
+    fun `a single available family is verified on its own`() {
+        val s = status(iptables = false, rulesV4 = 0, blocked = 2, rulesV6 = 2)
+        assertEquals(ProtectionState.ACTIVE, ProtectionEvaluator.evaluate(rules, s, false))
     }
 
     @Test

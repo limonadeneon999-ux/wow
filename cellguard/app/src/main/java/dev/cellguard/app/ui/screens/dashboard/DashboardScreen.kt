@@ -162,10 +162,17 @@ fun DashboardScreen(
                 }
             }
 
-            if (state.protection == ProtectionState.ERROR && state.status.lastError != null) {
+            if (state.protection == ProtectionState.ERROR) {
                 item {
                     InfoBanner(
-                        text = "Moteur : ${state.status.lastError}. Aucune modification n'est annoncée comme appliquée sans vérification.",
+                        text = if (state.status.lastError != null) {
+                            "Moteur : ${state.status.lastError}. Aucune modification n'est annoncée comme appliquée sans vérification."
+                        } else {
+                            "Le noyau ne correspond pas à la configuration : " +
+                                "${state.status.rulesV4} règle(s) IPv4 et ${state.status.rulesV6} IPv6 " +
+                                "pour ${state.status.blockedUidCount} UID sur ${state.status.cellInterfaces.size} interface(s). " +
+                                "CELLGUARD réessaie automatiquement."
+                        },
                         tone = palette.danger,
                     )
                 }
@@ -258,7 +265,9 @@ private fun HeroCard(
                         Text(
                             text = when (protection) {
                                 ProtectionState.OFF -> "Aucune restriction n'est appliquée"
-                                ProtectionState.ERROR -> "Application refusée · règles précédentes conservées"
+                                ProtectionState.ERROR ->
+                                    if (state.status.lastError != null) "Application refusée · règles précédentes conservées"
+                                    else "Règles incomplètes dans le noyau · réparation automatique"
                                 ProtectionState.PENDING ->
                                     if (state.blockedCount == 0) "Aucune application bloquée pour l'instant"
                                     else "${state.blockedCount} application${if (state.blockedCount > 1) "s" else ""} enregistrée${if (state.blockedCount > 1) "s" else ""} · en attente du réseau cellulaire"
