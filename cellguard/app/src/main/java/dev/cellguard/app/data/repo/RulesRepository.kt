@@ -30,7 +30,10 @@ class RulesRepository(private val context: Context) {
     val rules: Flow<RuleSet> = context.rulesStore.data.map { prefs ->
         RuleSet(
             enabled = prefs[Keys.enabled] ?: false,
-            mode = BlockMode.fromWire(prefs[Keys.mode]),
+            // Storage is written by this app, so a missing key means "never set".
+            // An invalid stored value is still rejected by the engine, which never
+            // guesses a mode.
+            mode = BlockMode.fromWire(prefs[Keys.mode]) ?: BlockMode.REJECT,
             blockedPackages = prefs[Keys.blocked] ?: emptySet(),
         )
     }

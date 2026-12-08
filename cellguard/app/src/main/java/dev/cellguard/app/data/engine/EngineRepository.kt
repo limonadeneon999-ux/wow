@@ -58,6 +58,9 @@ class EngineRepository(
         return execute("$CTL interfaces '${valid.joinToString(",")}'")
     }
 
+    /** Interfaces the engine actually recorded, read back from its own status. */
+    suspend fun recordedInterfaces(): List<String> = status().cellInterfaces
+
     suspend fun apply(): EngineCommand = execute("$CTL apply")
 
     suspend fun enable(): EngineCommand = execute("$CTL enable")
@@ -96,6 +99,16 @@ class EngineRepository(
                 output = result.output,
                 status = EngineStatus(reachable = false, lastError = "timeout"),
                 result = CommandResult(false, "timeout"),
+            )
+        }
+        if (!result.ok) {
+            // A non-zero exit code is never a success, whatever the script printed
+            // before dying.
+            val reason = if (result.exitCode == -1) "spawn_failed" else "command_failed"
+            return EngineCommand(
+                output = result.output,
+                status = EngineStatusParser.parse(result.output),
+                result = CommandResult(false, EngineStatusParser.result(result.output).error ?: reason),
             )
         }
         return EngineCommand(

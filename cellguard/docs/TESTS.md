@@ -21,19 +21,19 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **107 tests, 107 réussis, 0 échec** (BUILD SUCCESSFUL).
+Résultat : **117 tests, 117 réussis, 0 échec** (BUILD SUCCESSFUL).
 
 | Classe | Couverture |
 |---|---|
 | `UidValidatorTest` (4) | UID applicatifs, UID multi-utilisateur, rejet root/système/isolé, validation des noms d'interface |
 | `RuleConfigBuilderTest` (4) | en-tête et drapeaux, configuration désactivée, tri/déduplication/validation des UID, terminaison des lignes |
-| `EngineStatusParserTest` (11) | statut complet, module absent, jump manquant, moteur sans UID bloqué, moteur désactivé, parsing `RESULT`/`ERROR`, lignes invalides, **lignes `R`/`J`/`U` champ par champ**, lignes répétées non fusionnées, ligne `R` malformée ignorée (jamais devinée) |
+| `EngineStatusParserTest` (13) | statut complet avec protocole 2, `END=ok`, chaînes et jumps positionnés ; réponse sans `END` ⇒ `complete=false` ; absence de `proto` ⇒ 0 ; mode inconnu/vide/absent ⇒ `null` (jamais deviné) ; jump avec position/action/condition ; **ancienne ligne `J` sans position ⇒ illisible** ; règle avec champ en trop, `reject-with` incohérent ou UID non applicatif ⇒ illisible ; règle `DROP` sans `reject-with` ; renvoi externe `F` ; ligne `C` inconnue ; parsing `RESULT`/`ERROR` |
 | `AppQueryTest` (7) | tri alphabétique, recherche nom/package, filtres bloquées/autorisées, portée système/utilisateur, masquage des composants système, tris bloquées/autorisation d'abord, filtres combinés |
 | `CriticalAppsTest` (4) | protection téléphonie/System UI/réseau/IMS, auto-protection, applications normales modifiables, GMS sensible mais non protégé |
-| `ApplyVerifierTest` (9) | vérification post-application : comptage exact par UID et par interface, commande en échec, jump manquant, famille absente tolérée, état désactivé, zéro UID, aucune interface, nombre d'UID incohérent |
+| `ApplyVerifierTest` (11) | vérification post-application : comptage exact par UID et par interface, commande en échec, jump manquant, **famille absente ⇒ refusée**, état désactivé sans chaîne résiduelle, zéro UID, **aucune interface n'est pas une preuve**, réponse incomplète ou protocole ancien refusés, nombre d'UID incohérent |
 | `RuleTransactionTest` (8) | décision transactionnelle : candidat vérifié → commit ; échec IPv4 avec moteur déjà revenu à l'état précédent → pas de seconde poussée ; jump IPv6 manquant ou application partielle → restauration explicite demandée ; changement de mode non appliqué → restauration ; désactivation attendant zéro règle ; cohérence `enabled`/`mode`/nombre d'UID **et** règles réellement installées |
-| `ProtectionStateTest` (34) | état initial `CHECKING` ; `ACTIVE` exige : même mode, `blocked_uids == UID attendus`, et **règles structurellement identiques** dans les deux familles ; une règle fausse, manquante, réordonnée ou illisible → `ERROR` ; une seule famille incorrecte suffit ; changement d'interface ou d'UID → `ERROR` ; mode divergent, backend absent, désactivation non vérifiée, moteur injoignable → `ERROR` avec la bonne `ProtectionIssue` ; `OFF` seulement si `enabled=0`, zéro UID, zéro règle et aucun jump ; module absent ⇒ `OFF` si désactivé, `ERROR` si demandé ; reprise après redémarrage du démon |
-| `RuleVerifierTest` (24) | comparaison exacte : règle manquante, en trop, dupliquée, mauvais UID, mauvaise interface, mauvaise cible, mauvais `reject-with`, mauvaise chaîne, ordre différent, REJECT↔DROP croisés, jump absent/dupliqué/mal formé, règle résiduelle dans la chaîne inactive, famille illisible, forme de règle inconnue, code ICMPv6, `checkEmpty` (noyau propre, résiduel, backend absent, listing illisible) |
+| `ProtectionStateTest` (39) | état initial `CHECKING` ; `ACTIVE` exige : même mode, `blocked_uids == UID attendus`, et **règles structurellement identiques** dans les deux familles ; une règle fausse, manquante, réordonnée ou illisible → `ERROR` ; une seule famille incorrecte suffit ; changement d'interface ou d'UID → `ERROR` ; mode divergent, backend absent, désactivation non vérifiée, moteur injoignable → `ERROR` avec la bonne `ProtectionIssue` ; `OFF` seulement si `enabled=0`, zéro UID, zéro règle et aucun jump ; module absent ⇒ `OFF` si désactivé, `ERROR` si demandé ; reprise après redémarrage du démon ; **réponse incomplète, module trop ancien, jump non prioritaire, chaîne CELLGUARD inconnue, interfaces non confirmées ⇒ `ERROR`** |
+| `RuleVerifierTest` (24) | comparaison exacte : règle manquante, en trop, dupliquée, mauvais UID, mauvaise interface, mauvaise cible, mauvais `reject-with`, mauvaise chaîne, ordre différent, REJECT↔DROP croisés, jump absent/dupliqué/mal formé, règle résiduelle dans la chaîne inactive, famille illisible, forme de règle inconnue, code ICMPv6, `checkEmpty` (noyau propre, résiduel, **backend absent ⇒ refus**, listing illisible) |
 | `EngineDumpParserTest` (3) | extraction des UID bloqués du `dump` (section config uniquement), absence de section, entrées malformées et doublons |
 
 Ce que ces tests garantissent : la génération du fichier de configuration est
@@ -56,7 +56,7 @@ Harnais : `engine-tests/run.sh` + `engine-tests/seed.py`, avec de faux binaires
 cd cellguard/engine-tests && ./run.sh
 ```
 
-Résultat : **159 assertions, 159 réussies, 0 échec** (27 sections).
+Résultat : **209 assertions, 209 réussies, 0 échec** (35 sections).
 
 Le faux `iptables` accepte une injection de panne (`FAKE_FAIL="N:CELLGUARD4_B,I:OUTPUT,…"`)
 qui permet de tester réellement les chemins d'échec : création de chaîne,
@@ -90,6 +90,16 @@ Couverture des scénarios :
 | T22 absence d'interface | configuration acceptée et marquée `no_cell_interface`, aucune règle ; application dès le retour de l'interface |
 | T23 mise à jour du module | `rules.conf` identique octet pour octet, `enabled`/`mode`/nombre d'UID préservés, mode `drop` toujours effectif |
 | T24 mise à jour en échec | somme de contrôle refusée, ancien moteur et ses règles intacts, démon redémarré |
+| T25 restauration non prouvable | chaîne active vidée par un tiers + `-N` en échec : `ROLLBACK=failed`, configuration inchangée, dommage visible dans `rules_v4` |
+| T26 condition supplémentaire | `-s`, `!`, `-p tcp`, cible `ACCEPT` : la règle n'est **pas** décrite comme CELLGUARD (`R|`=0), elle est signalée `U|`, `unparsed_v4=1` |
+| T27 jump non prioritaire | jump déplacé après un `ACCEPT` : `jump_v4=0`, position 3 rapportée, `apply` le remet en tête, règle étrangère préservée |
+| T28 chaîne CELLGUARD inconnue | `CELLGUARD4_C` détectée, `apply` refuse de déclarer un succès, contenu intact ; succès dès qu'elle disparaît |
+| T29 famille illisible | `-S` en échec : `rules_dump_4=0`, `jump_v4=0` (jamais « vide »), `apply` échoue |
+| T30 auto-test non destructif | chaîne `CELLGUARD_TEST` préexistante intacte, aucune chaîne temporaire résiduelle |
+| T31 `panic` vérifié | chaîne résiduelle ⇒ `RESULT=error` ; table propre ⇒ `ok`, plus aucune trace, configuration désactivée ; backend absent ⇒ `error` |
+| T32 configuration corrompue | `GARBAGE`, `mode` inconnu, `mode` dupliqué, UID invalide : `apply` échoue, **les règles en place restent effectives** |
+| T33 protocole | `proto=2` et `END=ok` présents, `END` termine la liste |
+| T34 dérive à effectif constant | règle remplacée par un autre UID (même nombre) : le démon détecte et répare, l'UID étranger disparaît |
 
 ---
 
@@ -99,11 +109,11 @@ Couverture des scénarios :
 |---|---|
 | `:app:compileDebugKotlin` | succès |
 | `:app:lintRelease` | succès (0 erreur) |
-| `:app:assembleRelease` (R8 + shrink) | succès, APK 2,85 Mo |
+| `:app:assembleRelease` (R8 + shrink) | succès, APK 2,87 Mo |
 | `:app:collectDist` | APK + ZIP copiés dans `dist/` |
 | Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` (nouvelle clé 1.0.1) |
 | `minSdkVersion` / `targetSdkVersion` | 30 / 37 |
-| `versionCode` / `versionName` | 5 / 1.0.4 |
+| `versionCode` / `versionName` | 6 / 1.0.5 |
 | Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
 | Contenu de l'APK | `assets/cellguard-module.zip` présent et **identique octet pour octet** au ZIP livré |
 | Contenu du ZIP module | 9 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh` |
@@ -204,13 +214,18 @@ adb shell su -c 'iptables -S OUTPUT'
 ## 6. Empreintes des fichiers livrés
 
 ```
-729b8fd2189f5096b22606acdffa7c0fa8a7b94d6af312adc73367bab3a48614  cellguard-1.0.4.apk
-9f4ac51498fc1d38a8d9bc78e8ca9b8cbdb36235e7d6a44d1a07f7da1e79035e  cellguard-module.zip
+9145c0166e62be98c2ccd830fe6f9c202a2290424c48fc9876e0cd34015c02f0  cellguard-1.0.5.apk
+3489bb2e6a14c628e6ec639754ae35abba8798d69e343e86221dabc1f9983db9  cellguard-module.zip
 ```
+
+Les empreintes sont recalculées par `tools/build-all.sh` à chaque build : elles
+changent d'un build à l'autre (horodatage de signature), seules celles publiées
+dans la release font foi.
 
 Empreintes des livraisons précédentes (toujours publiées) :
 
 ```
+729b8fd2189f5096b22606acdffa7c0fa8a7b94d6af312adc73367bab3a48614  cellguard-1.0.4.apk
 4b42e6d14cfb1ca91431b7f77c2bf556337dbbb5bc0ed433d09491337b598031  cellguard-1.0.1.apk
 5fc9798eb2db4fd7d38c9127832ab131a68625ba54b313ff0fdd80ab26acabbd  cellguard-1.0.2.apk
 a22feea53e1447494be9ce26d924974df82513ae769b9a0195e78c81aa636dad  cellguard-1.0.2 module
@@ -327,6 +342,37 @@ Côté moteur (harnais), deux sections couvrent le contrat de sortie :
 `T4c` vérifie la liste canonique (champs, code ICMPv6, mode DROP, interface
 retirée, règle étrangère visible, forme inconnue signalée `U|`) et `T25` vérifie
 qu'une restauration impossible est rapportée `ROLLBACK=failed`, jamais `ok`.
+
+---
+
+## 6.4 Audit 1.0.5 — défauts reproduits puis corrigés
+
+Chaque défaut ci-dessous a d'abord été **reproduit** contre les scripts 1.0.4 et
+un faux `iptables`, avant d'être corrigé puis couvert par une assertion du
+harnais. Aucun n'a été déclaré corrigé sans un test qui échoue sur l'ancien code.
+
+| # | Défaut 1.0.4 | Reproduit par | Corrigé par | Test de non-régression |
+|---|---|---|---|---|
+| D1 | `checkEmpty` : backend absent ⇒ famille « vide » ⇒ `ACTIVE` alors que rien n'est vérifiable | `status` avec `iptables=0` | `common()` exige un backend et un listing lisibles | `checkEmpty refuses a missing backend`, T29 |
+| D2 | `ApplyVerifier` : une famille absente suffisait pour valider l'application | `iptables=1, ip6tables=0` | les deux backends sont obligatoires | `a missing family is never tolerated` |
+| D3 | `mode=` absent ou invalide ⇒ repli silencieux sur `reject` | `rules.conf` sans `mode` | `read_conf` exige un mode valide, unique | `config without mode rejected`, T32 |
+| D4 | `mode` dupliqué accepté (le dernier gagnait) | `mode=reject` + `mode=drop` | `CFG_ERROR=duplicate_mode` | `duplicate mode is rejected`, T32 |
+| D5 | Une règle `-s 10.0.0.1 … -j REJECT` était comptée comme règle CELLGUARD valide | règle enrichie à la main | grammaire stricte : toute condition supplémentaire ⇒ `U\|` ⇒ illisible | T26 |
+| D6 | Le jump était compté présent même après un `ACCEPT` placé avant lui | `-I OUTPUT 1 -j ACCEPT` | position vérifiée, `JUMP_NOT_FIRST` | T27 |
+| D7 | Une chaîne `CELLGUARD4_C` étrangère était ignorée | `-N CELLGUARD4_C` | `chains` listées, `FOREIGN_CHAIN` | T28 |
+| D8 | `-S` en échec ⇒ 0 règle ⇒ « rien d'installé » | `FAKE_FAIL=S:OUTPUT` | `rules_dump_N=0` ⇒ illisible ⇒ jamais vide | T29 |
+| D9 | `selftest` supprimait une chaîne `CELLGUARD_TEST` qui ne lui appartenait pas | chaîne préexistante | nom de chaîne unique par PID + refus d'écraser | T30 |
+| D10 | `panic` annonçait `ok` même si une chaîne CELLGUARD subsistait | `-N CELLGUARD4_Z` | vérification `chains` + `checkEmpty` des deux familles | T31 |
+| D11 | `configMatches`/démon : vérification par **nombre** de règles, aveugle à un changement de contenu | règle remplacée par un autre UID (même compte) | comparaison structurelle dans `apply_all` | T34 |
+| D12 | Échec d'écriture DataStore après succès noyau : divergence silencieuse | — (couvert par test unitaire de la transaction) | `STORE_FAILED` + réapplication de la configuration précédente | `STORE_FAILED` (ProtectionStateTest) |
+| D13 | Reprise d'une configuration moteur partielle : UID non mappés perdus | — | `ADOPTION_INCOMPLETE`, reprise refusée | — (journal) |
+| D14 | Interfaces cellulaires : liste vide sur erreur Android ⇒ règles retirées | — | `cellularInterfaces()` renvoie `null` ⇒ aucune poussée | `INTERFACE_READ_FAILED` |
+| D15 | L'interface pouvait être poussée sans confirmation du moteur | — | liste relue dans le statut et comparée | `INTERFACE_SYNC_FAILED` |
+
+Note sur D12–D15 : ces quatre défauts ont été identifiés par relecture du code,
+pas reproduits par un script (ils dépendent de DataStore ou de
+`ConnectivityManager`). Ils sont couverts par des tests unitaires, pas par le
+harnais shell.
 
 ---
 

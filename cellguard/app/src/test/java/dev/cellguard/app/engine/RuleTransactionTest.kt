@@ -24,6 +24,9 @@ class RuleTransactionTest {
         jumpV6: Boolean = true,
         iptables: Boolean = true,
         ip6tables: Boolean = true,
+        proto: Int = 2,
+        complete: Boolean = true,
+        chains: List<String> = listOf("CELLGUARD4_A", "CELLGUARD6_A"),
     ) = EngineStatus(
         reachable = true,
         moduleInstalled = true,
@@ -38,6 +41,9 @@ class RuleTransactionTest {
         jumpV6 = jumpV6,
         rulesV4 = rulesV4,
         rulesV6 = rulesV6,
+        proto = proto,
+        complete = complete,
+        chains = chains,
     )
 
     private val previous = RuleSet(enabled = true, blockedPackages = setOf("a", "b"))
@@ -102,7 +108,15 @@ class RuleTransactionTest {
     @Test
     fun `disabling protection expects zero rules`() {
         val off = previous.copy(enabled = false)
-        val d = RuleTransaction.decide(off, 2, previous, 2, status(enabled = false, rulesV4 = 0, rulesV6 = 0, jumpV4 = false, jumpV6 = false), true, null)
+        val d = RuleTransaction.decide(
+            off,
+            2,
+            previous,
+            2,
+            status(enabled = false, rulesV4 = 0, rulesV6 = 0, jumpV4 = false, jumpV6 = false, chains = emptyList()),
+            true,
+            null,
+        )
         assertTrue(d.commit)
     }
 

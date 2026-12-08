@@ -24,15 +24,24 @@ object ApplyVerifier {
         commandOk: Boolean,
     ): Boolean {
         if (!commandOk) return false
-        if (!enabled) return status.rulesV4 == 0 && status.rulesV6 == 0
-        // Without a cellular interface the engine deliberately keeps the previous state.
-        if (status.cellInterfaces.isEmpty()) return true
-        if (blockedUidCount == 0) return status.rulesV4 == 0 && status.rulesV6 == 0
-
+        // A reply that is truncated or uses an older protocol proves nothing.
+        if (status.proto < EngineStatusParser.PROTOCOL_VERSION) return false
+        if (!status.complete) return false
+        // Without a cellular interface the engine deliberately keeps the previous
+        // state; the caller decides whether that is an acceptable outcome.
+        if (status.cellInterfaces.isEmpty()) return false
+        if (!enabled || blockedUidCount == 0) {
+            return status.rulesV4 == 0 && status.rulesV6 == 0 &&
+                !status.jumpV4 && !status.jumpV6 &&
+                status.chains.isEmpty()
+        }
+        // Both families must answer and hold exactly the expected rules: a missing
+        // backend is never proof that the other family is clean.
+        if (!status.iptables || !status.ip6tables) return false
         val expected = blockedUidCount * status.cellInterfaces.size
-        val v4ok = !status.iptables || (status.jumpV4 && status.rulesV4 == expected)
-        val v6ok = !status.ip6tables || (status.jumpV6 && status.rulesV6 == expected)
-        return status.blockedUidCount == blockedUidCount && v4ok && v6ok && (status.jumpV4 || status.jumpV6)
+        return status.blockedUidCount == blockedUidCount &&
+            status.jumpV4 && status.jumpV6 &&
+            status.rulesV4 == expected && status.rulesV6 == expected
     }
 
     /**

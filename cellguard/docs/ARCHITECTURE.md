@@ -170,11 +170,24 @@ réel de ses chaînes, dans un format canonique indépendant de la mise en forme
 d'`iptables` :
 
 ```
+RESULT=ok
+proto=2                                   version du protocole (1.0.5)
 R|<famille>|<chaîne>|<uid>|<interface>|<cible>|<reject-with>
-J|<famille>|OUTPUT|<chaîne cible>
+J|<famille>|<origine>|<cible>|<position>|<action>|<condition>
+F|<famille>|<origine>|<cible>|<position>  renvoi externe vers une chaîne CELLGUARD
+C|<famille>|<chaîne>                      chaîne CELLGUARD réellement présente
 U|<famille>|<chaîne>|<ligne brute>        règle de forme inconnue
 rules_dump_<famille>=0|1                  le listing a-t-il pu être lu
+END=ok                                    fin explicite de la réponse
 ```
+
+La grammaire de `R|` est stricte : une règle dont la ligne `iptables -S` contient
+une condition supplémentaire (`-s`, `-d`, `-p`, `!`, `--dport`…), une cible autre
+que `REJECT`/`DROP` ou un `reject-with` incohérent n'est **pas** décrite : elle
+est signalée en `U|` et rend sa famille non vérifiable. De même, `J|` porte la
+position réelle du renvoi dans `OUTPUT` : un renvoi précédé d'une autre règle
+n'est pas une protection (cette règle peut accepter le trafic sans passer par
+CELLGUARD).
 
 `cellguardctl` produit ces lignes en analysant sa propre sortie `iptables -S`
 (awk, champ par champ) : l'application ne dépend jamais de l'espacement.
@@ -183,12 +196,16 @@ Côté application, `RuleVerifier` reconstruit les règles attendues avec la mê
 règle que le moteur (`RuleVerifier.expected` : UID puis interface, cible `REJECT`/`DROP`,
 code ICMPv4/v6) et compare :
 
-1. la famille est lisible, aucune règle de forme inconnue ;
-2. exactement un jump `OUTPUT -> CELLGUARDn_A|B` ;
-3. aucune règle dans l'autre chaîne (résidu) ;
-4. même nombre de règles ;
-5. même ensemble (détecte manquante, en trop, dupliquée, mauvais champ) ;
-6. même ordre (une chaîne écrite par CELLGUARD est déterministe).
+1. le protocole est v2 et la réponse se termine par `END=ok` ;
+2. les deux backends (`iptables` **et** `ip6tables`) répondent — un backend
+   absent n'est pas une famille vide, c'est une preuve manquante ;
+3. la famille est lisible, aucune règle de forme inconnue ;
+4. exactement un jump `OUTPUT -> CELLGUARDn_A|B`, **en position 1**, sans
+   condition, et aucune chaîne `CELLGUARD*` inconnue ni renvoi externe ;
+5. aucune règle dans l'autre chaîne (résidu) ;
+6. même nombre de règles ;
+7. même ensemble (détecte manquante, en trop, dupliquée, mauvais champ) ;
+8. même ordre (une chaîne écrite par CELLGUARD est déterministe).
 
 Toute différence ⇒ `ERROR`. `ACTIVE` n'est jamais atteint par approximation.
 

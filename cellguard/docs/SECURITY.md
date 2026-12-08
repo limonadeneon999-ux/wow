@@ -144,3 +144,42 @@ valeur signifie que l'APK n'a pas été signé par l'identité officielle de la 
   en `0600` dans `/data/adb/cellguard` (accès root uniquement).
 - **Aucune connexion réseau** : l'application ne déclare pas la permission
   `INTERNET` et n'envoie aucune donnée.
+
+## 8. Modèle de vérification fail-closed (1.0.5)
+
+L'état affiché n'est jamais une intention : il est calculé à partir d'une
+lecture structurelle du noyau. Une preuve manquante produit `ERROR`, jamais
+`ACTIVE`.
+
+Invariants vérifiés avant d'annoncer une protection active :
+
+| Invariant | Conséquence si violé |
+|---|---|
+| Le moteur parle le protocole 2 (`proto=2`) et termine sa réponse par `END=ok` | `MODULE_OUTDATED` / `PROTOCOL_INCOMPLETE` |
+| `iptables` **et** `ip6tables` répondent | `IPV4_BACKEND_MISSING` / `IPV6_BACKEND_MISSING` |
+| Chaque famille a été listée (`rules_dump_N=1`) | `RULES_UNREADABLE` |
+| Aucune ligne de règle inconnue (condition supplémentaire, négation, cible, reject-with) | `RULES_UNREADABLE` |
+| Une seule chaîne `CELLGUARD4_A/B` (resp. `6`) existe | `FOREIGN_CHAIN` |
+| Aucun renvoi vers une chaîne CELLGUARD depuis une autre chaîne | `FOREIGN_JUMP` |
+| Un seul renvoi, depuis `OUTPUT`, cible `_A` ou `_B`, sans condition | `JUMP_MISSING` / `JUMP_DUPLICATED` / `JUMP_MISMATCH` / `JUMP_CONDITIONAL` |
+| Le renvoi est la **première** règle de `OUTPUT` | `JUMP_NOT_FIRST` |
+| Les règles installées correspondent champ par champ (UID, interface, cible, reject-with, ordre) | `RULES_MISMATCH` / `RULE_ORDER_MISMATCH` |
+| L'autre chaîne CELLGUARD est vide | `RESIDUAL_RULES` |
+| La liste d'interfaces cellulaires a été lue **et** confirmée par le moteur | `INTERFACE_READ_FAILED` / `INTERFACE_SYNC_FAILED` |
+
+Règles de sécurité qui en découlent :
+
+- une famille illisible n'est **jamais** considérée comme vide : un backend
+  absent ne prouve rien (c'était le défaut corrigé en 1.0.5) ;
+- un renvoi qui n'est pas en tête de `OUTPUT` ne protège rien : une règle placée
+  avant lui peut accepter le trafic sans passer par le filtre ;
+- une règle avec une condition supplémentaire (`-s`, `-p`, `!`, …) n'est pas une
+  règle CELLGUARD : elle est signalée comme illisible, pas comptée comme valide ;
+- après un échec, le moteur retire lui-même la chaîne à moitié construite
+  (`revert_family`) pour que l'état précédent reste exactement en place ;
+- si le noyau a accepté les règles mais que l'application n'a pas pu les
+  enregistrer, la configuration précédente est réappliquée (`STORE_FAILED`) :
+  les deux sources ne peuvent pas diverger silencieusement ;
+- la reprise d'une configuration existante est refusée (`ADOPTION_INCOMPLETE`)
+  si le moteur contient des UID qui ne correspondent à aucune application
+  installée : reconstruire une liste partielle débloquerait les autres.

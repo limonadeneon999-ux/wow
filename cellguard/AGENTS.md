@@ -119,6 +119,35 @@ Certificat 1.0.1 :
 - Docs updated: ARCHITECTURE §2.3.2-2.3.4, TESTS §6.3, UTILISATION (VÉRIFICATION),
   LIMITES (app = structure, daemon = count).
 
+## 1.0.5 — Deep kernel integrity, fail-closed verification (2026-12-07)
+
+Goal: displayed state == verified kernel reality, in every degraded case.
+
+Engine (`magisk/bin/cellguardctl`, protocol v2):
+- `status` now emits `proto=2`, `rules_dump_<fam>`, `chains=` list, `F|` foreign
+  jumps, positioned `J|family|from|to|position|action|conditional`, strict `R|`
+  grammar (extra condition / negation / wrong target ⇒ `U|` = unverifiable), and
+  terminates with `END=ok`.
+- `rules_intact()` replaced count checks with `family_proof()`: chain existence,
+  single unconditional jump **at position 1**, exact rule set, other chain empty.
+- `revert_family()` removes a half-built chain after a failed apply so the
+  previous configuration stays exactly in place.
+- `panic` verifies `chains` + `checkEmpty` before claiming `ok`; `selftest` uses a
+  PID-unique chain and never deletes a pre-existing `CELLGUARD_TEST`.
+
+App (`core/engine`, `core/model`):
+- `EngineStatusParser` is a strict reader: unknown line ⇒ `unparsedRules` ⇒ the
+  family is unverifiable; missing `proto`/`END` ⇒ `MODULE_OUTDATED` /
+  `PROTOCOL_INCOMPLETE`.
+- `ProtectionEvaluator` requires both backends, readable dumps, confirmed
+  interface list, jump first, no foreign chain/jump, field-by-field rule match.
+- `EngineCoordinator.reconcile()` = single verified apply path (query → adopt →
+  sync interfaces → push → prove → persist → rollback on store failure).
+- `NetworkMonitor.cellularInterfaces()` returns `null` on read failure (never an
+  empty list), so nothing is pushed on a guess.
+
+Tests: 117 JVM unit tests, 209 engine assertions (T25–T34 added).
+
 ## ENV NOTES
 
 - No JDK by default in a fresh sandbox: `sudo apt-get update && sudo apt-get

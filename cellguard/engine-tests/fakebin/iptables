@@ -165,6 +165,9 @@ def main():
     if cmd and should_fail(cmd, chain):
         fail("simulated kernel failure for %s %s" % (cmd, chain or ""))
     if flags.get("list") and not cmd:
+        # FAKE_FAIL="S:OUTPUT" simulates a listing the caller is not allowed to read.
+        if should_fail("-S", chain or "*"):
+            fail("permission denied")
         if chain:
             if chain not in t["chains"]:
                 fail("No chain/target/match by that name.")

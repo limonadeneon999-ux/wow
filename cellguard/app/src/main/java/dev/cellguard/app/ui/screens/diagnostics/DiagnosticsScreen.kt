@@ -51,6 +51,7 @@ import dev.cellguard.app.ui.components.ButtonTone
 import dev.cellguard.app.ui.components.IconAction
 import dev.cellguard.app.ui.components.InfoBanner
 import dev.cellguard.app.ui.components.SectionLabel
+import dev.cellguard.app.ui.components.shortLabel
 import dev.cellguard.app.ui.icons.CgIcons
 import dev.cellguard.app.ui.theme.CgAccents
 import dev.cellguard.app.ui.theme.LocalCgPalette
@@ -154,7 +155,7 @@ fun DiagnosticsScreen(
                                 color = palette.textPrimary,
                             )
                             Text(
-                                text = "Version ${state.status.version.ifBlank { "—" }} · ${state.status.mode.wire}",
+                                text = "Version ${state.status.version.ifBlank { "—" }} · ${state.status.mode?.wire ?: "inconnu"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary,
                             )
@@ -169,6 +170,46 @@ fun DiagnosticsScreen(
                     DiagnosticRow("Jump OUTPUT v4", if (state.status.jumpV4) "présent" else "absent", state.status.jumpV4)
                     DiagnosticRow("Jump OUTPUT v6", if (state.status.jumpV6) "présent" else "absent", state.status.jumpV6)
                     DiagnosticRow("Règles IPv4 / IPv6", "${state.status.rulesV4} / ${state.status.rulesV6}", state.status.rulesV4 > 0 || state.status.rulesV6 > 0)
+                }
+            }
+
+            item {
+                CgCard {
+                    SectionLabel("Intégrité du noyau")
+                    Spacer(Modifier.height(8.dp))
+                    DiagnosticRow(
+                        "Protocole moteur",
+                        if (state.status.proto >= 2) "v${state.status.proto}" else "obsolète (v${state.status.proto})",
+                        state.status.proto >= 2,
+                    )
+                    DiagnosticRow(
+                        "Réponse complète",
+                        if (state.status.complete) "oui" else "tronquée",
+                        state.status.complete,
+                    )
+                    DiagnosticRow(
+                        "Chaînes CELLGUARD",
+                        state.status.chains.joinToString(", ").ifBlank { "aucune" },
+                        state.status.chains.size <= 2,
+                    )
+                    DiagnosticRow(
+                        "Renvois externes",
+                        state.status.foreignJumps.size.toString(),
+                        state.status.foreignJumps.isEmpty(),
+                    )
+                    DiagnosticRow(
+                        "Lignes illisibles",
+                        state.status.unparsedRules.size.toString(),
+                        state.status.unparsedRules.isEmpty(),
+                    )
+                    state.protectionIssue?.let { issue ->
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            issue.shortLabel(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.danger,
+                        )
+                    }
                 }
             }
 

@@ -15,9 +15,13 @@ data class RuleCheck(val ok: Boolean, val issue: ProtectionIssue? = null) {
 }
 
 /**
- * Structural verification of the installed rules: the kernel listing is compared
- * field by field with the rules the engine is supposed to have written (UID,
- * interface, family, chain, target, reject-with), not just counted.
+ * Structural verification of the installed rules.
+ *
+ * The kernel listing is compared field by field with the rules the engine is
+ * supposed to have written (UID, interface, family, chain, target, reject-with),
+ * including the position of the jump that puts them in the traffic path. A
+ * missing backend, an unreadable family or an unknown rule shape is never
+ * treated as "nothing installed".
  */
 object RuleVerifier {
 
@@ -53,10 +57,16 @@ object RuleVerifier {
         if (family == 4) status.iptables else status.ip6tables
 
     /**
-     * The family must be enabled with exactly the expected rules, behind exactly
-     * one jump, and nothing else in the other CELLGUARD chain.
+     * Checks shared by every family, whatever the configuration: the reply must be
+     * complete and use the structural protocol, the backend must answer, the
+     * listing must be readable, no rule shape may be unknown, and no CELLGUARD
+     * chain or jump may exist outside the ones the engine manages.
      */
-    fun checkFamily(family: Int, status: EngineStatus, uids: List<Int>, mode: BlockMode): RuleCheck {
+    private fun common(family: Int, status: EngineStatus): RuleCheck {
+        if (status.proto < EngineStatusParser.PROTOCOL_VERSION) {
+            return RuleCheck.bad(ProtectionIssue.MODULE_OUTDATED)
+        }
+        if (!status.complete) return RuleCheck.bad(ProtectionIssue.PROTOCOL_INCOMPLETE)
         if (!hasBackend(family, status)) {
             return RuleCheck.bad(
                 if (family == 4) ProtectionIssue.IPV4_BACKEND_MISSING else ProtectionIssue.IPV6_BACKEND_MISSING
@@ -66,6 +76,22 @@ object RuleVerifier {
         if (status.unparsedRules.any { it.startsWith("$family|") }) {
             return RuleCheck.bad(ProtectionIssue.RULES_UNREADABLE)
         }
+        if (status.foreignJumps.any { it.family == family }) {
+            return RuleCheck.bad(ProtectionIssue.FOREIGN_JUMP)
+        }
+        val known = chainNames(family)
+        if (status.chains.filter { it.startsWith(prefix(family)) }.any { it !in known }) {
+            return RuleCheck.bad(ProtectionIssue.FOREIGN_CHAIN)
+        }
+        return RuleCheck.OK
+    }
+
+    /**
+     * The family must be enabled with exactly the expected rules, behind exactly
+     * one jump, first in OUTPUT, and nothing else in the other CELLGUARD chain.
+     */
+    fun checkFamily(family: Int, status: EngineStatus, uids: List<Int>, mode: BlockMode): RuleCheck {
+        common(family, status).let { if (!it.ok) return it }
 
         val jumps = status.jumps.filter { it.family == family }
         if (jumps.isEmpty()) return RuleCheck.bad(ProtectionIssue.JUMP_MISSING)
@@ -74,6 +100,11 @@ object RuleVerifier {
         if (jump.from != "OUTPUT" || jump.to !in chainNames(family)) {
             return RuleCheck.bad(ProtectionIssue.JUMP_MISMATCH)
         }
+        if (jump.action != "jump") return RuleCheck.bad(ProtectionIssue.JUMP_MISMATCH)
+        if (jump.conditional) return RuleCheck.bad(ProtectionIssue.JUMP_CONDITIONAL)
+        // Anything before the jump can accept or return traffic without reaching
+        // the CELLGUARD chain: the rules would be installed but never consulted.
+        if (jump.position != 1) return RuleCheck.bad(ProtectionIssue.JUMP_NOT_FIRST)
 
         val live = status.rules.filter { it.family == family && it.chain == jump.to }
         val stale = status.rules.filter { it.family == family && it.chain != jump.to }
@@ -89,16 +120,17 @@ object RuleVerifier {
         return RuleCheck.OK
     }
 
-    /** The family must hold no rule and no jump at all (protection disabled). */
+    /**
+     * The family must hold no rule, no jump and no CELLGUARD chain at all
+     * (protection disabled). A family that cannot be inspected is an error, never
+     * a clean family: an absent backend proves nothing about the kernel.
+     */
     fun checkEmpty(family: Int, status: EngineStatus): RuleCheck {
-        // Without a backend no rule of this family can exist: nothing to read.
-        if (!hasBackend(family, status)) return RuleCheck.OK
-        if (!readable(family, status)) return RuleCheck.bad(ProtectionIssue.RULES_UNREADABLE)
-        if (status.unparsedRules.any { it.startsWith("$family|") }) {
-            return RuleCheck.bad(ProtectionIssue.RULES_UNREADABLE)
-        }
+        common(family, status).let { if (!it.ok) return it }
         val hasJump = status.jumps.any { it.family == family }
         val hasRule = status.rules.any { it.family == family }
-        return if (!hasJump && !hasRule) RuleCheck.OK else RuleCheck.bad(ProtectionIssue.RESIDUAL_RULES)
+        val hasChain = status.chains.any { it.startsWith(prefix(family)) }
+        return if (!hasJump && !hasRule && !hasChain) RuleCheck.OK
+        else RuleCheck.bad(ProtectionIssue.RESIDUAL_RULES)
     }
 }

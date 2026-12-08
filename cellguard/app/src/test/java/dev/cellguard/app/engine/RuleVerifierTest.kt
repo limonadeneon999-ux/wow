@@ -20,7 +20,13 @@ class RuleVerifierTest {
 
     private fun status(
         rules: List<InstalledRule> = rules() + rules(6, "CELLGUARD6_A"),
-        jumps: List<InstalledJump> = listOf(InstalledJump(4, "OUTPUT", "CELLGUARD4_A"), InstalledJump(6, "OUTPUT", "CELLGUARD6_A")),
+        jumps: List<InstalledJump> = listOf(
+            InstalledJump(4, "OUTPUT", "CELLGUARD4_A", position = 1),
+            InstalledJump(6, "OUTPUT", "CELLGUARD6_A", position = 1),
+        ),
+        chains: List<String> = listOf("CELLGUARD4_A", "CELLGUARD6_A"),
+        proto: Int = 2,
+        complete: Boolean = true,
         readableV4: Boolean = true,
         readableV6: Boolean = true,
         unparsed: List<String> = emptyList(),
@@ -38,6 +44,9 @@ class RuleVerifierTest {
         unparsedRules = unparsed,
         rulesReadableV4 = readableV4,
         rulesReadableV6 = readableV6,
+        proto = proto,
+        complete = complete,
+        chains = chains,
     )
 
     private fun checkV4(s: EngineStatus, mode: BlockMode = BlockMode.REJECT) =
@@ -192,7 +201,9 @@ class RuleVerifierTest {
 
     @Test
     fun `an empty family passes checkEmpty only when nothing is installed`() {
-        assertTrue(RuleVerifier.checkEmpty(4, status(rules = emptyList(), jumps = emptyList())).ok)
+        assertTrue(
+            RuleVerifier.checkEmpty(4, status(rules = emptyList(), jumps = emptyList(), chains = emptyList())).ok
+        )
         assertEquals(
             ProtectionIssue.RESIDUAL_RULES,
             RuleVerifier.checkEmpty(4, status()).issue,
@@ -204,9 +215,11 @@ class RuleVerifierTest {
     }
 
     @Test
-    fun `checkEmpty tolerates a missing backend`() {
-        val s = status(rules = emptyList(), jumps = emptyList()).copy(iptables = false, rulesReadableV4 = false)
-        assertTrue(RuleVerifier.checkEmpty(4, s).ok)
+    fun `checkEmpty refuses a missing backend`() {
+        // An absent backend proves nothing: it is not an empty family.
+        val s = status(rules = emptyList(), jumps = emptyList(), chains = emptyList())
+            .copy(iptables = false, rulesReadableV4 = false)
+        assertEquals(ProtectionIssue.IPV4_BACKEND_MISSING, RuleVerifier.checkEmpty(4, s).issue)
     }
 
     @Test

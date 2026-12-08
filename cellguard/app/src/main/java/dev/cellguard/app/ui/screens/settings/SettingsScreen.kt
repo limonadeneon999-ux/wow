@@ -126,7 +126,7 @@ fun SettingsScreen(
                                 BlockMode.DROP.wire to "Silencieux",
                             ),
                             selected = state.rules.mode.wire,
-                            onSelect = { wire -> onBlockMode(BlockMode.fromWire(wire)) },
+                            onSelect = { wire -> BlockMode.fromWire(wire)?.let(onBlockMode) },
                         )
                     }
                     DividerLine()

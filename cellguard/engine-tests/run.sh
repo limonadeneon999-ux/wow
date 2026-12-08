@@ -168,7 +168,7 @@ check "v4 line carries every field" \
     "$(echo "$LIST" | grep '^R|4|' | grep '|10123|' | head -n 1 | sed 's/^R|//')"
 check "v6 line uses the icmp6 reject code" "icmp6-port-unreachable" \
     "$(echo "$LIST" | grep '^R|6|' | head -n 1 | cut -d'|' -f7)"
-check "the jump is reported" "J|4|OUTPUT|CELLGUARD4_A" "$(echo "$LIST" | grep '^J|4|')"
+check "the jump is reported with its position" "J|4|OUTPUT|CELLGUARD4_A|1|jump|0" "$(echo "$LIST" | grep '^J|4|')"
 check "v4 listing is readable" "1" "$(echo "$LIST" | grep '^rules_dump_4=' | cut -d= -f2)"
 check "v6 listing is readable" "1" "$(echo "$LIST" | grep '^rules_dump_6=' | cut -d= -f2)"
 "$CTL" interfaces rmnet_data0,rmnet_data1 >/dev/null
@@ -181,7 +181,8 @@ check "drop mode is listed without a reject code" "DROP|-" \
     "$("$CTL" status | grep '^R|4|' | head -n 1 | cut -d'|' -f6,7 | sed 's/^DROP-$/DROP|-/')"
 ACT=$("$CTL" status | grep '^J|4|' | cut -d'|' -f4)
 "$IPT" -A "$ACT" -m owner --uid-owner 10123 -o rmnet_data0 -j ACCEPT
-check "a foreign rule is listed with its own target" "1" "$("$CTL" status | grep -c '^R|4|.*|ACCEPT|')"
+check "a foreign rule is not described as a CELLGUARD rule" "0" "$("$CTL" status | grep -c '^R|4|.*|ACCEPT|')"
+check "a foreign rule is reported as unverifiable" "1" "$("$CTL" status | grep -c '^U|4|')"
 "$IPT" -F "$ACT"
 "$IPT" -A "$ACT" -j LOG
 check "an unknown rule shape is flagged" "1" "$("$CTL" status | grep -c '^U|4|')"
@@ -201,7 +202,10 @@ check "non app UID rejected" "error" "$("$CTL" sync "$WORK/bad3.conf" | grep '^R
 printf 'rm -rf /; blocked=10123\n' > "$WORK/bad4.conf"
 check "header required" "error" "$("$CTL" sync "$WORK/bad4.conf" | grep '^RESULT=' | cut -d= -f2)"
 printf 'CELLGUARD 1\nenabled=1\nblocked=10123\n' > "$WORK/bad5.conf"
-check "valid config accepted" "ok" "$("$CTL" sync "$WORK/bad5.conf" | grep '^RESULT=' | cut -d= -f2)"
+check "config without mode rejected" "error" "$("$CTL" sync "$WORK/bad5.conf" | grep '^RESULT=' | cut -d= -f2)"
+check "missing mode reported" "missing_mode" "$("$CTL" sync "$WORK/bad5.conf" | grep '^ERROR=' | cut -d= -f2)"
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\n' > "$WORK/good.conf"
+check "valid config accepted" "ok" "$("$CTL" sync "$WORK/good.conf" | grep '^RESULT=' | cut -d= -f2)"
 check "valid config applied" "1" "$(rules_of 4)"
 
 # ---------------------------------------------------------------------------
@@ -476,6 +480,139 @@ check "sync reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f
 check "rollback is reported failed, not ok" "failed" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
 check "config unchanged after a failed restore" "$conf_before" "$(cat "$CELLGUARD_STATE/rules.conf")"
 check "the damage stays visible in the status" "0" "$(status_field rules_v4)"
+
+# ---------------------------------------------------------------------------
+section "T26 - a rule with an extra condition is not a CELLGUARD rule"
+reset_env
+"$CTL" apply force >/dev/null
+ACT=$("$IPT" -S OUTPUT | grep -o 'CELLGUARD4_[AB]' | head -1)
+"$IPT" -F "$ACT"
+"$IPT" -A "$ACT" -s 10.0.0.1 -m owner --uid-owner 10123 -o rmnet_data0 -j REJECT --reject-with icmp-port-unreachable
+check "source-restricted rule is not described as R" "0" "$("$CTL" status | grep -c '^R|4|')"
+check "source-restricted rule is reported as unverifiable" "1" "$("$CTL" status | grep -c '^U|4|')"
+check "unparsed count reported" "1" "$(status_field unparsed_v4)"
+"$IPT" -F "$ACT"
+"$IPT" -A "$ACT" '!' -o rmnet_data0 -m owner --uid-owner 10123 -j REJECT --reject-with icmp-port-unreachable
+check "negated interface is not described as R" "0" "$("$CTL" status | grep -c '^R|4|')"
+check "negated interface is reported as unverifiable" "1" "$("$CTL" status | grep -c '^U|4|')"
+"$IPT" -F "$ACT"
+"$IPT" -A "$ACT" -p tcp -m owner --uid-owner 10123 -o rmnet_data0 -j REJECT --reject-with icmp-port-unreachable
+check "protocol-restricted rule is reported as unverifiable" "1" "$("$CTL" status | grep -c '^U|4|')"
+"$IPT" -F "$ACT"
+"$IPT" -A "$ACT" -m owner --uid-owner 10123 -o rmnet_data0 -j ACCEPT
+check "wrong target is reported as unverifiable" "1" "$("$CTL" status | grep -c '^U|4|')"
+
+# ---------------------------------------------------------------------------
+section "T27 - the jump must be the first rule of OUTPUT"
+reset_env
+"$CTL" apply force >/dev/null
+ACT=$("$IPT" -S OUTPUT | grep -o 'CELLGUARD4_[AB]' | head -1)
+"$IPT" -D OUTPUT -j "$ACT"
+"$IPT" -I OUTPUT 1 -j ACCEPT
+"$IPT" -A OUTPUT -j "$ACT"
+check "a jump after ACCEPT is not counted as protecting" "0" "$(status_field jump_v4)"
+check "the jump position is reported" "3" "$("$CTL" status | grep '^J|4|' | cut -d'|' -f5)"
+check "apply repairs the position" "ok" "$("$CTL" apply force | grep '^RESULT=' | cut -d= -f2)"
+check "the jump is first again" "1" "$(status_field jump_v4)"
+check "the foreign ACCEPT rule is preserved" "1" "$("$IPT" -S OUTPUT | grep -c '^-A OUTPUT -j ACCEPT')"
+check "blocking effective" "REJECT" "$(sim 10123 rmnet_data0)"
+
+# ---------------------------------------------------------------------------
+section "T28 - a foreign CELLGUARD chain is detected and never touched"
+reset_env
+"$CTL" apply force >/dev/null
+"$IPT" -N CELLGUARD4_C
+"$IPT" -A CELLGUARD4_C -m owner --uid-owner 10123 -j DROP
+check "foreign chain is reported" "1" "$("$CTL" status | grep -c '^C|4|CELLGUARD4_C')"
+check "apply refuses to report success" "error" "$("$CTL" apply force | grep '^RESULT=' | cut -d= -f2)"
+check "foreign chain content untouched" "1" "$("$IPT" -S CELLGUARD4_C | grep -c '^-A')"
+"$IPT" -F CELLGUARD4_C; "$IPT" -X CELLGUARD4_C
+check "apply succeeds once the foreign chain is gone" "ok" "$("$CTL" apply force | grep '^RESULT=' | cut -d= -f2)"
+
+# ---------------------------------------------------------------------------
+section "T29 - an unreadable family is never an empty family"
+reset_env
+"$CTL" apply force >/dev/null
+check "readable family reports its rules" "2" "$(status_field rules_v4)"
+OUT=$(FAKE_FAIL=S:OUTPUT "$CTL" status)
+check "unreadable family is flagged" "0" "$(echo "$OUT" | grep '^rules_dump_4=' | cut -d= -f2)"
+check "unreadable family is not counted as empty" "0" "$(echo "$OUT" | grep '^jump_v4=' | cut -d= -f2)"
+check "apply fails when a family cannot be read" "error" "$(FAKE_FAIL=S:OUTPUT "$CTL" apply force | grep '^RESULT=' | cut -d= -f2)"
+
+# ---------------------------------------------------------------------------
+section "T30 - selftest never touches a chain it did not create"
+reset_env
+"$IPT" -N CELLGUARD_TEST
+"$IPT" -A CELLGUARD_TEST -m owner --uid-owner 10111 -j ACCEPT
+OUT=$("$CTL" selftest)
+check "selftest passes" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "pre-existing chain still exists" "1" "$("$IPT" -S CELLGUARD_TEST | grep -c '^-A')"
+check "pre-existing chain content unchanged" "-A CELLGUARD_TEST -m owner --uid-owner 10111 -j ACCEPT" "$("$IPT" -S CELLGUARD_TEST | grep '^-A')"
+check "no temporary chain left" "0" "$("$IPT" -S | grep -c 'CELLGUARD_T[0-9]')"
+"$IPT" -F CELLGUARD_TEST; "$IPT" -X CELLGUARD_TEST
+
+# ---------------------------------------------------------------------------
+section "T31 - panic proves the kernel is clean or fails"
+reset_env
+"$CTL" apply force >/dev/null
+"$IPT" -N CELLGUARD4_Z
+"$IPT" -A CELLGUARD4_Z -j DROP
+OUT=$("$CTL" panic)
+check "panic refuses a residual chain" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "residual chain still there" "1" "$("$IPT" -S | grep -c '^-N CELLGUARD4_Z')"
+"$IPT" -F CELLGUARD4_Z; "$IPT" -X CELLGUARD4_Z
+OUT=$("$CTL" panic)
+check "panic succeeds on a clean table" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "no CELLGUARD chain left" "0" "$("$IPT" -S | grep -c '^-N CELLGUARD')"
+check "no CELLGUARD rule left" "0" "$("$IPT" -S | grep -c 'CELLGUARD')"
+check "configuration disabled" "0" "$(status_field enabled)"
+check "panic without a backend fails" "error" "$(CELLGUARD_IPT4=/nonexistent "$CTL" panic | grep '^RESULT=' | cut -d= -f2)"
+
+# ---------------------------------------------------------------------------
+section "T32 - a corrupted configuration never tears the firewall down"
+reset_env
+"$CTL" apply force >/dev/null
+before=$("$IPT" -S CELLGUARD4_A | grep -c '^-A')
+printf 'GARBAGE\n' > "$CELLGUARD_STATE/rules.conf"
+check "apply reports the config error" "error" "$("$CTL" apply force | grep '^RESULT=' | cut -d= -f2)"
+check "rules are still installed" "$before" "$("$IPT" -S CELLGUARD4_A | grep -c '^-A')"
+check "blocking still effective" "REJECT" "$(sim 10123 rmnet_data0)"
+printf 'CELLGUARD 1\nenabled=1\nmode=garbage\nblocked=10123\n' > "$CELLGUARD_STATE/rules.conf"
+check "unknown mode is rejected" "config_bad_mode" "$("$CTL" apply force | grep '^ERROR=' | cut -d= -f2)"
+check "rules still installed after a bad mode" "$before" "$("$IPT" -S CELLGUARD4_A | grep -c '^-A')"
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nmode=drop\nblocked=10123\n' > "$CELLGUARD_STATE/rules.conf"
+check "duplicate mode is rejected" "config_duplicate_mode" "$("$CTL" apply force | grep '^ERROR=' | cut -d= -f2)"
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=notauid\n' > "$CELLGUARD_STATE/rules.conf"
+check "invalid uid is rejected" "config_bad_uid" "$("$CTL" apply force | grep '^ERROR=' | cut -d= -f2)"
+
+# ---------------------------------------------------------------------------
+section "T33 - the status carries a protocol version and an end marker"
+reset_env
+OUT=$("$CTL" status)
+check "protocol version" "2" "$(echo "$OUT" | grep '^proto=' | cut -d= -f2)"
+check "end marker" "ok" "$(echo "$OUT" | grep '^END=' | cut -d= -f2)"
+check "end marker terminates the listing" "END=ok" "$(echo "$OUT" | grep -A0 '^END=ok' | tail -n 1)"
+
+# ---------------------------------------------------------------------------
+section "T34 - the daemon repairs a same-count content change"
+reset_env
+"$CTL" apply force >/dev/null
+ACT=$("$IPT" -S OUTPUT | grep -o 'CELLGUARD4_[AB]' | head -1)
+# Same number of rules, wrong UID: a counter-based check cannot see it.
+"$IPT" -D "$ACT" -m owner --uid-owner 10123 -o rmnet_data0 -j REJECT --reject-with icmp-port-unreachable
+"$IPT" -A "$ACT" -m owner --uid-owner 10199 -o rmnet_data0 -j REJECT --reject-with icmp-port-unreachable
+check "the damage keeps the rule count" "2" "$(rules_of 4)"
+check "the damaged uid is not blocked as configured" "ACCEPT" "$(sim 10123 rmnet_data0)"
+CELLGUARD_INTERVAL=1 CELLGUARD_VERIFY_EVERY=1 "$CELLGUARD_MODDIR/bin/cellguardd" &
+DPID=$!
+sleep 5
+check "daemon restored the configured rule" "REJECT" "$(sim 10123 rmnet_data0)"
+check "daemon removed the foreign uid rule" "ACCEPT" "$(sim 10199 rmnet_data0)"
+touch "$CELLGUARD_STATE/stop"
+sleep 2
+kill "$DPID" 2>/dev/null
+check "daemon stopped" "0" "$([ -f "$CELLGUARD_STATE/daemon.pid" ] && echo 1 || echo 0)"
+rm -f "$CELLGUARD_STATE/stop"
 
 # ---------------------------------------------------------------------------
 printf '\n==========================================\n'

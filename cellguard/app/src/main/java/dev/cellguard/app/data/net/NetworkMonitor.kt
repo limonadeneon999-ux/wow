@@ -61,8 +61,15 @@ class NetworkMonitor(private val context: Context) {
         )
     }
 
-    fun cellularInterfaces(): List<String> {
-        val cm = connectivity ?: return emptyList()
+    /**
+     * Cellular interfaces currently known to Android.
+     *
+     * Returns null when the list could not be read: an unreadable list is not an
+     * empty list, and pushing an empty list to the engine would silently remove
+     * every rule. The caller must treat null as "unknown", never as "none".
+     */
+    fun cellularInterfaces(): List<String>? {
+        val cm = connectivity ?: return null
         return runCatching {
             cm.allNetworks.mapNotNull { network ->
                 val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
@@ -70,7 +77,7 @@ class NetworkMonitor(private val context: Context) {
                 if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
                 cm.getLinkProperties(network)?.interfaceName
             }.distinct()
-        }.getOrDefault(emptyList())
+        }.getOrNull()
     }
 
     fun observe(): Flow<NetInfo> = callbackFlow {

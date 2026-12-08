@@ -7,7 +7,12 @@ enum class BlockMode(val wire: String) {
     DROP("drop");
 
     companion object {
-        fun fromWire(value: String?): BlockMode = entries.firstOrNull { it.wire == value } ?: REJECT
+        /**
+         * Strict decoding: an unknown, empty or missing mode is not a mode. The
+         * caller must treat null as a protocol error instead of silently falling
+         * back to REJECT, which would make a corrupted value look valid.
+         */
+        fun fromWire(value: String?): BlockMode? = entries.firstOrNull { it.wire == value }
     }
 }
 
@@ -45,7 +50,8 @@ data class EngineStatus(
     val moduleInstalled: Boolean = false,
     val daemonRunning: Boolean = false,
     val enabled: Boolean = false,
-    val mode: BlockMode = BlockMode.REJECT,
+    /** Null when the engine reported no valid mode: never guessed. */
+    val mode: BlockMode? = null,
     val cellInterfaces: List<String> = emptyList(),
     val blockedUidCount: Int = 0,
     val iptables: Boolean = false,
@@ -65,19 +71,15 @@ data class EngineStatus(
     val unparsedRules: List<String> = emptyList(),
     val rulesReadableV4: Boolean = false,
     val rulesReadableV6: Boolean = false,
+    /** Protocol version announced by the engine (2 for the structural listing). */
+    val proto: Int = 0,
+    /** True only when the reply ended with its explicit END marker. */
+    val complete: Boolean = false,
+    /** Every CELLGUARD chain present in the filter table. */
+    val chains: List<String> = emptyList(),
+    /** Jumps to a CELLGUARD chain that do not come from OUTPUT. */
+    val foreignJumps: List<InstalledJump> = emptyList(),
 ) {
-    /** True when the configured rules are actually enforced by the kernel. */
-    val enforced: Boolean
-        get() {
-            if (!enabled || !moduleInstalled) return false
-            if (blockedUidCount == 0) return true
-            val v4ok = !iptables || jumpV4
-            val v6ok = !ip6tables || jumpV6
-            return v4ok && v6ok && (jumpV4 || jumpV6)
-        }
-
-    /** True when rules are enforced and the persistence daemon is alive. */
-    val active: Boolean get() = enforced && daemonRunning
     val ruleCount: Int get() = rulesV4 + rulesV6
 }
 

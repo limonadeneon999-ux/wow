@@ -29,9 +29,6 @@ enum class ProtectionIssue {
     /** The Magisk module is not installed: nothing can be enforced. */
     MODULE_MISSING,
 
-    /** Neither iptables nor ip6tables is available. */
-    NO_FIREWALL_BACKEND,
-
     /** IPv4 traffic cannot be filtered: ip6tables alone is not enough. */
     IPV4_BACKEND_MISSING,
 
@@ -76,6 +73,36 @@ enum class ProtectionIssue {
 
     /** Protection is disabled, but the kernel still holds CELLGUARD rules. */
     DISABLE_NOT_VERIFIED,
+
+    /** The installed module speaks an older protocol than this app. */
+    MODULE_OUTDATED,
+
+    /** The engine reply was truncated: no END marker. */
+    PROTOCOL_INCOMPLETE,
+
+    /** The jump to the CELLGUARD chain is not the first rule of OUTPUT. */
+    JUMP_NOT_FIRST,
+
+    /** The jump to the CELLGUARD chain carries an extra condition. */
+    JUMP_CONDITIONAL,
+
+    /** A CELLGUARD chain is referenced from a chain the engine does not manage. */
+    FOREIGN_JUMP,
+
+    /** A CELLGUARD chain exists that the engine does not manage. */
+    FOREIGN_CHAIN,
+
+    /** Android could not report the cellular interfaces. */
+    INTERFACE_READ_FAILED,
+
+    /** The engine did not confirm the interface list it was given. */
+    INTERFACE_SYNC_FAILED,
+
+    /** The kernel accepted the rules but the app could not save them. */
+    STORE_FAILED,
+
+    /** The engine holds UIDs that cannot be mapped to an installed app. */
+    ADOPTION_INCOMPLETE,
 }
 
 /** Result of the evaluation: the state to display and, when relevant, why. */

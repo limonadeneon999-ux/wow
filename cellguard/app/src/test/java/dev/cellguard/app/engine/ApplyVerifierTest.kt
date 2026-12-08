@@ -19,6 +19,9 @@ class ApplyVerifierTest {
         iptables: Boolean = true,
         ip6tables: Boolean = true,
         module: Boolean = true,
+        proto: Int = 2,
+        complete: Boolean = true,
+        chains: List<String> = listOf("CELLGUARD4_A", "CELLGUARD6_A"),
     ) = EngineStatus(
         reachable = true,
         moduleInstalled = module,
@@ -32,6 +35,9 @@ class ApplyVerifierTest {
         jumpV6 = jumpV6,
         rulesV4 = rulesV4,
         rulesV6 = rulesV6,
+        proto = proto,
+        complete = complete,
+        chains = chains,
     )
 
     @Test
@@ -58,28 +64,54 @@ class ApplyVerifierTest {
     }
 
     @Test
-    fun `missing family is tolerated when the tool is absent`() {
+    fun `a missing family is never tolerated`() {
+        // A single family would leave half the traffic unfiltered.
         val v4only = status(ip6tables = false, jumpV6 = false, rulesV6 = 0)
-        assertTrue(ApplyVerifier.verify(true, listOf(10123), v4only, true))
+        assertFalse(ApplyVerifier.verify(true, listOf(10123), v4only, true))
     }
 
     @Test
     fun `disabled rules must leave no rule behind`() {
-        assertTrue(ApplyVerifier.verify(false, emptyList(), status(enabled = false, rulesV4 = 0, rulesV6 = 0), true))
+        assertTrue(
+            ApplyVerifier.verify(
+                false,
+                emptyList(),
+                status(enabled = false, rulesV4 = 0, rulesV6 = 0, jumpV4 = false, jumpV6 = false, chains = emptyList()),
+                true,
+            )
+        )
         assertFalse(ApplyVerifier.verify(false, emptyList(), status(enabled = false, rulesV4 = 1, rulesV6 = 0), true))
     }
 
     @Test
     fun `no blocked uid means no rule expected`() {
-        val clean = status(blocked = 0, rulesV4 = 0, rulesV6 = 0)
+        val clean = status(
+            blocked = 0,
+            rulesV4 = 0,
+            rulesV6 = 0,
+            jumpV4 = false,
+            jumpV6 = false,
+            chains = emptyList(),
+        )
         assertTrue(ApplyVerifier.verify(true, emptyList(), clean, true))
         assertFalse(ApplyVerifier.verify(true, emptyList(), clean.copy(rulesV4 = 2), true))
+        assertFalse(ApplyVerifier.verify(true, emptyList(), clean.copy(chains = listOf("CELLGUARD4_A")), true))
     }
 
     @Test
-    fun `no cellular interface keeps the previous state`() {
+    fun `no cellular interface is not a proof of success`() {
         val offline = status(ifaces = emptyList(), blocked = 2, rulesV4 = 0, rulesV6 = 0)
-        assertTrue(ApplyVerifier.verify(true, listOf(10123, 10500), offline, true))
+        assertFalse(ApplyVerifier.verify(true, listOf(10123, 10500), offline, true))
+    }
+
+    @Test
+    fun `an incomplete reply is never accepted`() {
+        assertFalse(ApplyVerifier.verify(true, listOf(10123), status(complete = false), true))
+    }
+
+    @Test
+    fun `an outdated protocol is never accepted`() {
+        assertFalse(ApplyVerifier.verify(true, listOf(10123), status(proto = 1), true))
     }
 
     @Test

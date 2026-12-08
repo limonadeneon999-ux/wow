@@ -7,7 +7,6 @@ fun ProtectionIssue?.shortLabel(): String = when (this) {
     null -> "Protection incomplète"
     ProtectionIssue.ENGINE_UNREACHABLE -> "Moteur injoignable"
     ProtectionIssue.MODULE_MISSING -> "Module absent"
-    ProtectionIssue.NO_FIREWALL_BACKEND -> "Aucun backend pare-feu"
     ProtectionIssue.IPV4_BACKEND_MISSING -> "Backend IPv4 indisponible"
     ProtectionIssue.IPV6_BACKEND_MISSING -> "Backend IPv6 indisponible"
     ProtectionIssue.APPLY_FAILED -> "Application refusée · règles précédentes conservées"
@@ -23,6 +22,16 @@ fun ProtectionIssue?.shortLabel(): String = when (this) {
     ProtectionIssue.RULE_ORDER_MISMATCH -> "Règles dans un ordre inattendu"
     ProtectionIssue.JUMP_DUPLICATED -> "Renvois pare-feu en double"
     ProtectionIssue.JUMP_MISMATCH -> "Renvoi pare-feu incorrect"
+    ProtectionIssue.JUMP_NOT_FIRST -> "Renvoi pare-feu contournable"
+    ProtectionIssue.JUMP_CONDITIONAL -> "Renvoi pare-feu conditionnel"
+    ProtectionIssue.FOREIGN_JUMP -> "Renvoi CELLGUARD inattendu"
+    ProtectionIssue.FOREIGN_CHAIN -> "Chaîne CELLGUARD inconnue"
+    ProtectionIssue.MODULE_OUTDATED -> "Module trop ancien"
+    ProtectionIssue.PROTOCOL_INCOMPLETE -> "Réponse du moteur incomplète"
+    ProtectionIssue.INTERFACE_READ_FAILED -> "Interfaces cellulaires illisibles"
+    ProtectionIssue.INTERFACE_SYNC_FAILED -> "Interfaces non confirmées"
+    ProtectionIssue.STORE_FAILED -> "Configuration non enregistrée"
+    ProtectionIssue.ADOPTION_INCOMPLETE -> "Reprise du moteur incomplète"
 }
 
 /** Full explanation, shown in the banners. */
@@ -32,8 +41,6 @@ fun ProtectionIssue?.explain(): String? = when (this) {
         "Le moteur ne répond pas (root refusé ou délai dépassé) : l'état réel des règles ne peut pas être vérifié."
     ProtectionIssue.MODULE_MISSING ->
         "Le module CELLGUARD n'est pas installé : aucune règle ne peut être appliquée."
-    ProtectionIssue.NO_FIREWALL_BACKEND ->
-        "Ni iptables ni ip6tables ne sont disponibles : le filtrage est impossible sur cet appareil."
     ProtectionIssue.IPV4_BACKEND_MISSING ->
         "iptables est indisponible : le trafic IPv4 des applications bloquées ne serait pas filtré."
     ProtectionIssue.IPV6_BACKEND_MISSING ->
@@ -64,4 +71,24 @@ fun ProtectionIssue?.explain(): String? = when (this) {
         "Plusieurs renvois CELLGUARD partent de OUTPUT pour la même famille : le filtrage n'est plus déterministe."
     ProtectionIssue.JUMP_MISMATCH ->
         "Le renvoi CELLGUARD ne part pas de OUTPUT ou ne pointe pas vers une chaîne CELLGUARD : les règles ne filtrent rien."
+    ProtectionIssue.JUMP_NOT_FIRST ->
+        "Le renvoi vers la chaîne CELLGUARD n'est pas la première règle de OUTPUT : une règle placée avant lui peut accepter le trafic sans passer par le filtre."
+    ProtectionIssue.JUMP_CONDITIONAL ->
+        "Le renvoi CELLGUARD porte une condition supplémentaire : seul le trafic qui la remplit est filtré."
+    ProtectionIssue.FOREIGN_JUMP ->
+        "Une chaîne que CELLGUARD ne gère pas renvoie vers une chaîne CELLGUARD : le trafic peut être filtré deux fois ou contourné."
+    ProtectionIssue.FOREIGN_CHAIN ->
+        "Une chaîne CELLGUARD inconnue existe dans le noyau : elle n'a pas été créée par cette version du moteur."
+    ProtectionIssue.MODULE_OUTDATED ->
+        "Le module installé ne fournit pas la liste structurelle des règles : réinstallez le module depuis cette version de l'application."
+    ProtectionIssue.PROTOCOL_INCOMPLETE ->
+        "La réponse du moteur est tronquée : l'état réel des règles ne peut pas être prouvé."
+    ProtectionIssue.INTERFACE_READ_FAILED ->
+        "Android n'a pas fourni la liste des interfaces cellulaires : aucune règle n'est poussée pour éviter de bloquer une interface inconnue."
+    ProtectionIssue.INTERFACE_SYNC_FAILED ->
+        "Le moteur n'a pas confirmé la liste d'interfaces reçue : les règles en place ne sont pas prouvées à jour."
+    ProtectionIssue.STORE_FAILED ->
+        "Le noyau a accepté les règles mais l'application n'a pas pu les enregistrer : la configuration précédente a été rétablie."
+    ProtectionIssue.ADOPTION_INCOMPLETE ->
+        "Le moteur applique des UID qui ne correspondent à aucune application installée : la reprise est refusée pour ne pas débloquer silencieusement ces applications."
 }

@@ -23,13 +23,31 @@ zéro UID quand la protection est désactivée : le fichier du moteur et l'état
 affiché ne peuvent pas se contredire.
 
 ### Qui vérifie quoi
-L'application vérifie le **contenu** des règles (UID, interface, cible, code
-ICMP, ordre, jumps) à chaque lecture du moteur. Le démon, lui, compare le
-**nombre** de règles et les jumps : il répare vite et souvent, sans lancer des
-centaines de commandes `iptables` toutes les 90 s (batterie). Une divergence de
-contenu est donc détectée par l'application — qui reconstruit la chaîne au
-prochain `reconcile` — et non par le démon. En pratique, seul un autre outil
-modifiant les chaînes CELLGUARD peut créer cet écart.
+Depuis la 1.0.5, **le moteur et l'application vérifient la structure**, pas les
+compteurs.
+
+- Le démon (`cellguardd`) appelle `cellguardctl apply` à chaque réveil ; `apply`
+  compare désormais la chaîne réelle à la configuration attendue (chaîne
+  présente, renvoi unique en position 1, jeu de règles exact, autre chaîne vide)
+  et reconstruit la chaîne dès qu'un champ diffère. Il répare donc aussi une
+  dérive de contenu, y compris à effectif constant (une règle remplacée par un
+  autre UID). Coût : quelques appels `iptables -S` par cycle, pas par seconde.
+- L'application refait cette comparaison **champ par champ** à chaque lecture,
+  avec sa propre implémentation (`RuleVerifier`), et refuse `ACTIVE` au moindre
+  écart.
+
+Une divergence introduite par un autre outil est donc réparée au cycle suivant
+du démon, et signalée en `ERREUR` en attendant.
+
+### Version du module et de l'application
+Le protocole de vérification est passé en **v2** avec la 1.0.5 (positions des
+renvois, chaînes présentes, lignes illisibles, `END=ok`). Un module 1.0.4
+installé avec l'application 1.0.5 est détecté (`proto` absent) et affiché
+`ERREUR · Module trop ancien` : l'application refuse de déclarer une protection
+qu'elle ne peut pas prouver. Il suffit de réinstaller le module depuis
+l'application (Paramètres → Module). Inversement, un module 1.0.5 accepte sans
+risque une application plus ancienne (elle ignore simplement les champs
+supplémentaires).
 
 ### VPN
 Le filtrage s'applique aux sockets créés par l'application bloquée, en

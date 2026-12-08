@@ -5,13 +5,24 @@ import dev.cellguard.app.core.model.CommandResult
 import dev.cellguard.app.core.model.EngineStatus
 import dev.cellguard.app.core.model.InstalledJump
 import dev.cellguard.app.core.model.InstalledRule
+import dev.cellguard.app.core.util.UidValidator
 
+/**
+ * Strict reader for the engine protocol.
+ *
+ * Every listing line must match the documented shape exactly: a malformed or
+ * unexpected line is never dropped silently, it is reported as unparsed so the
+ * family it belongs to becomes unverifiable.
+ */
 object EngineStatusParser {
+
+    const val PROTOCOL_VERSION = 2
 
     fun parse(raw: String): EngineStatus {
         val map = parsePairs(raw)
         val listing = ruleListing(raw)
         fun flag(key: String) = map[key] == "1"
+        fun int(key: String) = map[key]?.toIntOrNull()
         return EngineStatus(
             reachable = true,
             version = map["version"].orEmpty(),
@@ -20,13 +31,13 @@ object EngineStatusParser {
             enabled = flag("enabled"),
             mode = BlockMode.fromWire(map["mode"]),
             cellInterfaces = map["cell_ifaces"].orEmpty().split(' ').filter { it.isNotBlank() },
-            blockedUidCount = map["blocked_uids"]?.toIntOrNull() ?: 0,
+            blockedUidCount = int("blocked_uids") ?: 0,
             iptables = flag("iptables"),
             ip6tables = flag("ip6tables"),
             jumpV4 = flag("jump_v4"),
             jumpV6 = flag("jump_v6"),
-            rulesV4 = map["rules_v4"]?.toIntOrNull() ?: 0,
-            rulesV6 = map["rules_v6"]?.toIntOrNull() ?: 0,
+            rulesV4 = int("rules_v4") ?: 0,
+            rulesV6 = int("rules_v6") ?: 0,
             lastApplyAt = map["last_apply"]?.toLongOrNull()?.takeIf { it > 0 },
             lastError = map["last_error"]?.takeIf { it.isNotBlank() },
             warnings = map["warnings"].orEmpty().split(' ').filter { it.isNotBlank() },
@@ -35,58 +46,137 @@ object EngineStatusParser {
             unparsedRules = listing.unparsed,
             rulesReadableV4 = flag("rules_dump_4"),
             rulesReadableV6 = flag("rules_dump_6"),
+            proto = int("proto") ?: 0,
+            complete = map["END"] == "ok",
+            chains = listing.chains,
+            foreignJumps = listing.foreignJumps,
         )
     }
 
-    /** R|family|chain|uid|iface|target|reject-with */
+    /** R|family|chain|uid|iface|target|reject-with — exactly seven fields. */
     private fun parseRule(value: String): InstalledRule? {
         val parts = value.split('|')
-        if (parts.size < 6) return null
-        return InstalledRule(
-            family = parts[0].toIntOrNull() ?: return null,
-            chain = parts[1],
-            uid = parts[2].toIntOrNull() ?: return null,
-            iface = parts[3],
-            target = parts[4],
-            rejectWith = parts.getOrNull(5),
-        )
+        if (parts.size != 6) return null
+        val family = parts[0].toIntOrNull() ?: return null
+        if (family != 4 && family != 6) return null
+        val chain = parts[1]
+        if (!chain.startsWith("CELLGUARD")) return null
+        val uid = parts[2].toIntOrNull() ?: return null
+        if (!UidValidator.isAppUid(uid)) return null
+        val iface = parts[3]
+        if (!UidValidator.isValidInterfaceName(iface)) return null
+        val target = parts[4]
+        val rejectWith = parts[5]
+        return when (target) {
+            "REJECT" -> {
+                val expected = if (family == 6) "icmp6-port-unreachable" else "icmp-port-unreachable"
+                if (rejectWith != expected) return null
+                InstalledRule(family, chain, uid, iface, target, rejectWith)
+            }
+            "DROP" -> {
+                if (rejectWith != "-") return null
+                InstalledRule(family, chain, uid, iface, target, null)
+            }
+            else -> null
+        }
     }
 
-    /** J|family|from|to */
+    /** J|family|from|to|position|action|conditional — six fields after the tag. */
     private fun parseJump(value: String): InstalledJump? {
         val parts = value.split('|')
-        if (parts.size < 3) return null
-        return InstalledJump(
-            family = parts[0].toIntOrNull() ?: return null,
-            from = parts[1],
-            to = parts[2],
-        )
+        if (parts.size != 6) return null
+        val family = parts[0].toIntOrNull() ?: return null
+        if (family != 4 && family != 6) return null
+        val from = parts[1]
+        if (from != "OUTPUT") return null
+        val to = parts[2]
+        if (!to.startsWith("CELLGUARD")) return null
+        val position = parts[3].toIntOrNull() ?: return null
+        if (position < 1) return null
+        val action = parts[4]
+        if (action != "jump" && action != "goto") return null
+        val conditional = when (parts[5]) {
+            "0" -> false
+            "1" -> true
+            else -> return null
+        }
+        return InstalledJump(family, from, to, position, action, conditional)
+    }
+
+    /** F|family|from|to|position — four fields after the tag. */
+    private fun parseForeignJump(value: String): InstalledJump? {
+        val parts = value.split('|')
+        if (parts.size != 4) return null
+        val family = parts[0].toIntOrNull() ?: return null
+        if (family != 4 && family != 6) return null
+        val to = parts[2]
+        if (!to.startsWith("CELLGUARD")) return null
+        val position = parts[3].toIntOrNull() ?: return null
+        if (position < 1) return null
+        return InstalledJump(family, parts[1], to, position)
     }
 
     private class Listing(
         val rules: List<InstalledRule>,
         val jumps: List<InstalledJump>,
+        val chains: List<String>,
+        val foreignJumps: List<InstalledJump>,
         val unparsed: List<String>,
     )
 
     /**
-     * The engine emits one "R|" / "J|" / "U|" line per rule. They are collected in
+     * One "R|", "J|", "C|", "F|" or "U|" line per fact. Lines are collected in
      * order and never collapsed, so duplicates stay visible to the verifier.
      */
     private fun ruleListing(raw: String): Listing {
         val rules = mutableListOf<InstalledRule>()
         val jumps = mutableListOf<InstalledJump>()
+        val chains = mutableListOf<String>()
+        val foreign = mutableListOf<InstalledJump>()
         val unparsed = mutableListOf<String>()
         raw.lineSequence().forEach { line ->
             val trimmed = line.trim()
             when {
-                trimmed.startsWith("R|") -> parseRule(trimmed.removePrefix("R|"))?.let(rules::add)
-                trimmed.startsWith("J|") -> parseJump(trimmed.removePrefix("J|"))?.let(jumps::add)
+                trimmed.startsWith("R|") -> {
+                    val body = trimmed.removePrefix("R|")
+                    val rule = parseRule(body)
+                    if (rule != null) rules += rule else unparsed += familyOf(body) + "|" + trimmed
+                }
+                trimmed.startsWith("J|") -> {
+                    val body = trimmed.removePrefix("J|")
+                    val jump = parseJump(body)
+                    if (jump != null) jumps += jump else unparsed += familyOf(body) + "|" + trimmed
+                }
+                trimmed.startsWith("F|") -> {
+                    val body = trimmed.removePrefix("F|")
+                    val jump = parseForeignJump(body)
+                    if (jump != null) foreign += jump else unparsed += familyOf(body) + "|" + trimmed
+                }
+                trimmed.startsWith("C|") -> {
+                    val body = trimmed.removePrefix("C|")
+                    val parts = body.split('|')
+                    val chain = parts.getOrNull(1)
+                    if (parts.size == 2 && (parts[0] == "4" || parts[0] == "6") &&
+                        chain != null && chain.startsWith("CELLGUARD")
+                    ) {
+                        chains += chain
+                    } else {
+                        unparsed += familyOf(body) + "|" + trimmed
+                    }
+                }
                 trimmed.startsWith("U|") -> unparsed += trimmed.removePrefix("U|")
             }
         }
-        return Listing(rules, jumps, unparsed)
+        return Listing(rules, jumps, chains, foreign, unparsed)
     }
+
+    /** Family prefix used to attach an unparsed line to its family. */
+    private fun familyOf(body: String): String =
+        when (body.substringBefore('|')) {
+            "4" -> "4"
+            "6" -> "6"
+            else -> "?"
+        }
 
     fun result(raw: String): CommandResult {
         val map = parsePairs(raw)

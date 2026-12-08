@@ -53,18 +53,34 @@ class EngineCoordinator(
     private val _protectionIssue = MutableStateFlow<ProtectionIssue?>(null)
     val protectionIssue: StateFlow<ProtectionIssue?> = _protectionIssue.asStateFlow()
 
+    /** Last interface list the engine confirmed it recorded. */
     private var knownInterfaces: List<String>? = null
     private var lastApplyFailed = false
 
+    /** Why the last interface synchronisation could not be proven, if any. */
+    private var interfaceIssue: ProtectionIssue? = null
+
     suspend fun isRootAvailable(): Boolean = engine.isRootAvailable()
 
+    /**
+     * Read-only verification: the engine is queried, the cellular interfaces are
+     * pushed and read back, and exactly one state is published at the end.
+     */
     suspend fun refresh(apps: List<AppEntry>): EngineStatus = mutex.withLock {
+        refreshLocked(apps)
+    }
+
+    private suspend fun refreshLocked(apps: List<AppEntry>): EngineStatus {
         beginCheck()
-        val fresh = engine.status()
-        _status.value = fresh
+        var status = engine.status()
+        if (status.reachable && status.moduleInstalled) {
+            val sync = syncInterfacesLocked(force = false)
+            if (sync is InterfaceSync.Synced) status = sync.status
+        }
+        _status.value = status
         val rules = rulesRepository.current()
-        publish(ProtectionEvaluator.evaluate(rules, fresh, apps, lastApplyFailed))
-        fresh
+        publish(ProtectionEvaluator.evaluate(rules, status, apps, lastApplyFailed, interfaceIssue))
+        return status
     }
 
     private fun publish(evaluation: ProtectionEvaluation) {
@@ -73,15 +89,12 @@ class EngineCoordinator(
     }
 
     /**
-     * A verification is about to run. The previous state is kept when it was
-     * ACTIVE (it was proven a moment ago); otherwise the interface shows
-     * CHECKING instead of a stale OFF or ERROR.
+     * A verification is about to run. Nothing is claimed until it completes: a
+     * previous ACTIVE result is a proof of the past, not of the present.
      */
     private fun beginCheck() {
-        if (_protection.value != ProtectionState.ACTIVE) {
-            _protection.value = ProtectionState.CHECKING
-            _protectionIssue.value = null
-        }
+        _protection.value = ProtectionState.CHECKING
+        _protectionIssue.value = null
     }
 
     /**
@@ -101,19 +114,58 @@ class EngineCoordinator(
         _network.value = info
     }
 
-    /** Sends the ConnectivityManager view of cellular interfaces to the engine. */
-    suspend fun syncInterfaces(force: Boolean = false): List<String> = mutex.withLock {
-        syncInterfacesLocked(force)
+    private sealed interface InterfaceSync {
+        data class Synced(val status: EngineStatus) : InterfaceSync
+        data object Unchanged : InterfaceSync
+
+        /** Android could not tell us which cellular interfaces exist. */
+        data object Unknown : InterfaceSync
+        data class Failed(val status: EngineStatus) : InterfaceSync
     }
 
-    private suspend fun syncInterfacesLocked(force: Boolean = false): List<String> {
-        val interfaces = networkMonitor.cellularInterfaces()
-        if (force || interfaces != knownInterfaces) {
-            engine.setInterfaces(interfaces)
-            knownInterfaces = interfaces
+    /**
+     * Pushes the ConnectivityManager view of cellular interfaces to the engine and
+     * proves that the engine recorded exactly that list. A failed push is never
+     * remembered as done, so the next event retries it.
+     */
+    private suspend fun syncInterfacesLocked(force: Boolean = false): InterfaceSync {
+        val interfaces = networkMonitor.cellularInterfaces() ?: run {
+            interfaceIssue = ProtectionIssue.INTERFACE_READ_FAILED
+            return InterfaceSync.Unknown
         }
-        return interfaces
+        if (!force && interfaces == knownInterfaces) {
+            interfaceIssue = null
+            return InterfaceSync.Unchanged
+        }
+        val command = engine.setInterfaces(interfaces)
+        val recorded = command.status.cellInterfaces
+        val same = recorded.sorted() == interfaces.sorted()
+        if (!command.result.ok || !command.status.reachable || !same) {
+            interfaceIssue = ProtectionIssue.INTERFACE_SYNC_FAILED
+            record(
+                packageName = "engine",
+                label = "Réseau",
+                action = "INTERFACES",
+                detail = "Synchronisation des interfaces non confirmée " +
+                    "(demandé=[${interfaces.joinToString(",")}] confirmé=[${recorded.joinToString(",")}])",
+                success = false,
+            )
+            return InterfaceSync.Failed(command.status)
+        }
+        knownInterfaces = interfaces
+        interfaceIssue = null
+        return InterfaceSync.Synced(command.status)
     }
+
+    /** Sends the current cellular interfaces to the engine, verified. */
+    suspend fun syncInterfaces(force: Boolean = false): List<String> = mutex.withLock {
+        when (val sync = syncInterfacesLocked(force)) {
+            is InterfaceSync.Synced -> sync.status.cellInterfaces
+            is InterfaceSync.Failed -> sync.status.cellInterfaces
+            else -> knownInterfaces ?: emptyList()
+        }
+    }
+
 
     /**
      * Applies a candidate configuration built from the committed one. Nothing is
@@ -123,15 +175,40 @@ class EngineCoordinator(
         val previous = rulesRepository.current()
         val next = transform(previous)
         if (next == previous) {
+            // Nothing to apply, but the caller still deserves a proof of the
+            // current state instead of a stale success.
+            val status = refreshLocked(apps)
+            val state = _protection.value
             return@withLock ApplyResult(
-                success = true,
-                error = null,
-                status = _status.value,
-                state = _protection.value,
+                success = state == ProtectionState.ACTIVE || state == ProtectionState.OFF,
+                error = if (state == ProtectionState.ERROR) _protectionIssue.value?.name?.lowercase() else null,
+                status = status,
+                state = state,
             )
         }
         beginCheck()
-        syncInterfacesLocked()
+        val initial = engine.status()
+        if (!initial.reachable || !initial.moduleInstalled) {
+            _status.value = initial
+            publish(ProtectionEvaluator.evaluate(previous, initial, apps, false))
+            return@withLock ApplyResult(
+                success = false,
+                error = if (!initial.reachable) "root_denied" else "module_missing",
+                status = initial,
+                state = _protection.value,
+            )
+        }
+        val sync = syncInterfacesLocked()
+        if (sync is InterfaceSync.Failed || sync is InterfaceSync.Unknown) {
+            val status = _status.value
+            publish(ProtectionEvaluation(ProtectionState.ERROR, interfaceIssue))
+            return@withLock ApplyResult(
+                success = false,
+                error = "interfaces_not_confirmed",
+                status = status,
+                state = ProtectionState.ERROR,
+            )
+        }
         val previousUids = uidsFor(previous, apps)
         val nextUids = uidsFor(next, apps)
         val command = engine.sync(next, nextUids)
@@ -148,10 +225,35 @@ class EngineCoordinator(
         // A zero exit code is not enough: the kernel listing must match the
         // candidate exactly before anything is committed to DataStore.
         if (decision.commit && proven(next, apps, command.status)) {
-            rulesRepository.replace(next)
+            val saved = runCatching { rulesRepository.replace(next) }.isSuccess
+            if (!saved) {
+                // The kernel has the new rules but the app could not persist them:
+                // put the kernel back on the committed configuration so the two
+                // sources cannot silently diverge.
+                val restore = engine.sync(previous, previousUids)
+                val restored = restore.result.ok && proven(previous, apps, restore.status)
+                lastApplyFailed = true
+                _status.value = restore.status
+                publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.STORE_FAILED))
+                record(
+                    packageName = "engine",
+                    label = "Moteur",
+                    action = "APPLY",
+                    detail = "Configuration non enregistrée · " +
+                        if (restored) "état précédent restauré" else "RESTAURATION IMPOSSIBLE",
+                    success = false,
+                )
+                return@withLock ApplyResult(
+                    success = false,
+                    error = "store_failed",
+                    status = restore.status,
+                    state = ProtectionState.ERROR,
+                    restored = restored,
+                )
+            }
             lastApplyFailed = false
             _status.value = command.status
-            publish(ProtectionEvaluator.evaluate(next, command.status, apps, false))
+            publish(ProtectionEvaluator.evaluate(next, command.status, apps, false, interfaceIssue))
             return@withLock ApplyResult(
                 success = true,
                 error = null,
@@ -202,8 +304,41 @@ class EngineCoordinator(
 
     private suspend fun reconcileLocked(apps: List<AppEntry>): ApplyResult {
         beginCheck()
-        adoptEngineConfigurationLocked(apps)
-        syncInterfacesLocked()
+        // A single status query decides whether anything can be applied at all:
+        // without a reachable engine or without the module, nothing is pushed and
+        // the state is published once, with its real reason.
+        val initial = engine.status()
+        if (!initial.reachable || !initial.moduleInstalled) {
+            _status.value = initial
+            publish(ProtectionEvaluator.evaluate(rulesRepository.current(), initial, apps, false))
+            return ApplyResult(
+                success = false,
+                error = if (!initial.reachable) "root_denied" else "module_missing",
+                status = initial,
+                state = _protection.value,
+            )
+        }
+        if (!adoptEngineConfigurationLocked(apps, initial)) {
+            val status = _status.value
+            publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.ADOPTION_INCOMPLETE))
+            return ApplyResult(
+                success = false,
+                error = "adoption_incomplete",
+                status = status,
+                state = ProtectionState.ERROR,
+            )
+        }
+        val sync = syncInterfacesLocked()
+        if (sync is InterfaceSync.Failed || sync is InterfaceSync.Unknown) {
+            val status = _status.value
+            publish(ProtectionEvaluation(ProtectionState.ERROR, interfaceIssue))
+            return ApplyResult(
+                success = false,
+                error = "interfaces_not_confirmed",
+                status = status,
+                state = ProtectionState.ERROR,
+            )
+        }
         val rules = rulesRepository.current()
         val uids = uidsFor(rules, apps)
         val command = engine.sync(rules, uids)
@@ -212,7 +347,7 @@ class EngineCoordinator(
             proven(rules, apps, command.status)
         lastApplyFailed = !verified
         _status.value = command.status
-        publish(ProtectionEvaluator.evaluate(rules, command.status, apps, !verified))
+        publish(ProtectionEvaluator.evaluate(rules, command.status, apps, !verified, interfaceIssue))
         return ApplyResult(
             success = verified,
             error = command.result.error,
@@ -223,19 +358,31 @@ class EngineCoordinator(
     }
 
     suspend fun panic(): ApplyResult = mutex.withLock {
+        beginCheck()
         val command = engine.panic()
         val status = command.status
         _status.value = status
         val verified = command.result.ok &&
+            status.complete &&
             status.rulesV4 == 0 && status.rulesV6 == 0 &&
             !status.jumpV4 && !status.jumpV6 &&
+            status.chains.isEmpty() &&
             RuleVerifier.checkEmpty(4, status).ok &&
             RuleVerifier.checkEmpty(6, status).ok
         if (verified) {
-            rulesRepository.replace(rulesRepository.current().copy(enabled = false))
-            lastApplyFailed = false
+            val disabled = runCatching {
+                rulesRepository.replace(rulesRepository.current().copy(enabled = false))
+            }.isSuccess
+            lastApplyFailed = !disabled
             // A disabled engine holds no UID: the saved list is not in force.
-            publish(ProtectionEvaluator.evaluate(rulesRepository.current(), status, emptyList(), false))
+            publish(
+                ProtectionEvaluator.evaluate(
+                    rulesRepository.current(),
+                    status,
+                    emptyList(),
+                    !disabled,
+                )
+            )
         } else {
             publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.DISABLE_NOT_VERIFIED))
         }
@@ -243,7 +390,8 @@ class EngineCoordinator(
             packageName = "engine",
             label = "Protection",
             action = "PANIC",
-            detail = if (verified) "Toutes les règles CELLGUARD ont été retirées" else "Nettoyage incomplet",
+            detail = if (verified) "Toutes les règles CELLGUARD ont été retirées et vérifiées"
+            else "Nettoyage incomplet",
             success = verified,
         )
         ApplyResult(verified, command.result.error, status, state = _protection.value)
@@ -286,7 +434,7 @@ class EngineCoordinator(
         val command = engine.restartDaemon()
         val status = engine.status()
         _status.value = status
-        publish(ProtectionEvaluator.evaluate(rulesRepository.current(), status, apps, lastApplyFailed))
+        publish(ProtectionEvaluator.evaluate(rulesRepository.current(), status, apps, lastApplyFailed, interfaceIssue))
         ApplyResult(command.result.ok, command.result.error, status, state = _protection.value)
     }
 
@@ -321,30 +469,59 @@ class EngineCoordinator(
      * When the app has no configuration but the engine still enforces one (fresh
      * install over a running module, wiped data, signature migration), adopt the
      * engine configuration instead of wiping the rules the user had chosen.
+     *
+     * Returns false when the engine holds UIDs that cannot be mapped back to an
+     * installed application: rebuilding a partial configuration would silently
+     * unblock the others, so the caller must refuse to apply anything.
      */
-    private suspend fun adoptEngineConfigurationLocked(apps: List<AppEntry>) {
+    private suspend fun adoptEngineConfigurationLocked(apps: List<AppEntry>, status: EngineStatus): Boolean {
         val current = rulesRepository.current()
-        if (current.blockedPackages.isNotEmpty()) return
-        val status = engine.status()
-        if (!status.reachable || !status.moduleInstalled || status.blockedUidCount == 0) return
+        if (current.blockedPackages.isNotEmpty()) return true
+        if (!status.reachable || !status.moduleInstalled) return true
+        if (status.blockedUidCount == 0) return true
+        _status.value = status
         val uids = engine.blockedUids().toSet()
-        if (uids.isEmpty()) return
-        val packages = apps.filter { it.uid in uids }.map { it.packageName }.toSet()
-        if (packages.isEmpty()) return
-        rulesRepository.replace(
-            current.copy(
-                enabled = status.enabled,
-                mode = status.mode,
-                blockedPackages = packages,
+        if (uids.isEmpty()) return true
+        val mapped = apps.filter { it.uid in uids }
+        val unmapped = uids - mapped.map { it.uid }.toSet()
+        if (unmapped.isNotEmpty()) {
+            record(
+                packageName = "engine",
+                label = "Configuration",
+                action = "ADOPT",
+                detail = "Reprise refusée : ${unmapped.size} UID du moteur sans application installée " +
+                    "(${unmapped.sorted().joinToString(",")})",
+                success = false,
             )
-        )
+            return false
+        }
+        val mode = status.mode
+        if (mode == null) {
+            record(
+                packageName = "engine",
+                label = "Configuration",
+                action = "ADOPT",
+                detail = "Reprise refusée : mode du moteur invalide",
+                success = false,
+            )
+            return false
+        }
+        val packages = mapped.map { it.packageName }.toSet()
+        val saved = runCatching {
+            rulesRepository.replace(current.copy(enabled = status.enabled, mode = mode, blockedPackages = packages))
+        }.isSuccess
         record(
             packageName = "engine",
             label = "Configuration",
             action = "ADOPT",
-            detail = "${packages.size} application(s) reprises du moteur (${uids.size} UID)",
-            success = true,
+            detail = if (saved) {
+                "${packages.size} application(s) reprises du moteur (${uids.size} UID)"
+            } else {
+                "Reprise impossible : configuration non enregistrée"
+            },
+            success = saved,
         )
+        return saved
     }
 
     private fun uidsFor(rules: RuleSet, apps: List<AppEntry>): List<Int> =

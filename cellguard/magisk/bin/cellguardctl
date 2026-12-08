@@ -19,7 +19,7 @@ LOG="$STATE/engine.log"
 LOCK="$STATE/.lock"
 PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
-VERSION="1.0.4"
+VERSION="1.0.5"
 LAST_ERROR=""
 WARNING=""
 
@@ -106,6 +106,8 @@ read_conf() {
     CFG_MODE=reject
     CFG_UIDS=""
     CFG_ERROR=""
+    SEEN_MODE=""
+    SEEN_ENABLED=""
     [ -f "$conf" ] || { CFG_ERROR="config_missing"; return 0; }
     header=$(head -n 1 "$conf" 2>/dev/null)
     case "$header" in
@@ -115,18 +117,36 @@ read_conf() {
     while IFS= read -r line || [ -n "$line" ]; do
         case "$line" in
             ''|\#*) continue ;;
-            enabled=*) CFG_ENABLED=${line#enabled=} ;;
-            mode=*) CFG_MODE=${line#mode=} ;;
+            "CELLGUARD 1"*) continue ;;
+            enabled=*)
+                if [ -n "${SEEN_ENABLED:-}" ]; then CFG_ERROR="duplicate_enabled"; fi
+                SEEN_ENABLED=1
+                CFG_ENABLED=${line#enabled=}
+                ;;
+            mode=*)
+                if [ -n "${SEEN_MODE:-}" ]; then CFG_ERROR="duplicate_mode"; fi
+                SEEN_MODE=1
+                CFG_MODE=${line#mode=}
+                ;;
             blocked=*)
                 uid=${line#blocked=}
                 if uid_is_app "$uid"; then
                     CFG_UIDS="$CFG_UIDS $uid"
+                else
+                    CFG_ERROR="bad_uid"
                 fi
+                ;;
+            *)
+                CFG_ERROR="unknown_line"
                 ;;
         esac
     done < "$conf"
-    case "$CFG_ENABLED" in 0|1) : ;; *) CFG_ENABLED=0; CFG_ERROR="bad_enabled";; esac
-    case "$CFG_MODE" in reject|drop) : ;; *) CFG_MODE=reject;; esac
+    # A missing or unknown value is invalid, never silently replaced by a
+    # valid-looking default: a corrupted mode must not become REJECT.
+    case "$CFG_ENABLED" in 0|1) : ;; *) CFG_ENABLED=0; CFG_ERROR="bad_enabled" ;; esac
+    case "$CFG_MODE" in reject|drop) : ;; *) CFG_ERROR="bad_mode" ;; esac
+    [ -n "$SEEN_ENABLED" ] || CFG_ERROR="bad_enabled"
+    [ -n "$SEEN_MODE" ] || CFG_ERROR="bad_mode"
     CFG_UIDS=$(echo $CFG_UIDS | tr ' ' '\n' | sort -n -u | tr '\n' ' ')
     CFG_UIDS=${CFG_UIDS% }
     return 0
@@ -170,7 +190,115 @@ iface_signature() {
 
 # ---------------------------------------------------------------- firewall
 
+# The whole verification rests on one canonical description of the filter table,
+# produced by a single `iptables -S` per family:
+#   C|<fam>|<chain>                        CELLGUARD chain present
+#   J|<fam>|OUTPUT|<to>|<pos>|<act>|<cond> jump from OUTPUT to a CELLGUARD chain
+#   F|<fam>|<from>|<to>|<pos>              CELLGUARD jump from any other chain
+#   R|<fam>|<chain>|<uid>|<iface>|<target>|<reject-with>
+#   U|<fam>|<chain>|<raw>                  shape CELLGUARD never writes
+# A rule is only described as "R" when its shape is exactly the one the engine
+# writes: one owner match, one output interface, one jump, no negation, no extra
+# condition. Anything else is "U" and makes the family unverifiable.
+
+CANON_AWK='
+function is_app_uid(v) {
+    if (v !~ /^[0-9]+$/) return 0
+    if (v + 0 < 10000) return 0
+    a = (v + 0) % 100000
+    return (a >= 10000 && a <= 19999)
+}
+function is_iface(v) {
+    if (v !~ /^[A-Za-z0-9_.-]+$/) return 0
+    if (v ~ /^[.-]/) return 0
+    if (length(v) > 15) return 0
+    return 1
+}
+BEGIN { fam = ENVIRON["CG_FAM"]; want_rw = (fam == "6") ? "icmp6-port-unreachable" : "icmp-port-unreachable" }
+$1 == "-N" && $2 ~ /^CELLGUARD/ { printf "C|%s|%s\n", fam, $2; next }
+$1 == "-A" {
+    chain = $2
+    if (chain ~ /^CELLGUARD/) {
+        uid = ""; iface = ""; target = ""; rw = ""
+        nuid = 0; nif = 0; ntgt = 0; nrw = 0; bad = 0
+        i = 3
+        while (i <= NF) {
+            t = $i
+            if (t == "-m") {
+                if ($(i + 1) == "owner") { i += 2; continue }
+                bad = 1; break
+            }
+            if (t == "--uid-owner") { nuid++; uid = $(i + 1); i += 2; continue }
+            if (t == "-o" || t == "--out-interface") { nif++; iface = $(i + 1); i += 2; continue }
+            if (t == "-j" || t == "--jump") { ntgt++; target = $(i + 1); i += 2; continue }
+            if (t == "--reject-with") { nrw++; rw = $(i + 1); i += 2; continue }
+            bad = 1; break
+        }
+        if (bad == 0 && nuid == 1 && nif == 1 && ntgt == 1 && is_app_uid(uid) && is_iface(iface)) {
+            if (target == "REJECT" && nrw == 1 && rw == want_rw)
+                printf "R|%s|%s|%s|%s|REJECT|%s\n", fam, chain, uid, iface, rw
+            else if (target == "DROP" && nrw == 0)
+                printf "R|%s|%s|%s|%s|DROP|-\n", fam, chain, uid, iface
+            else
+                printf "U|%s|%s|%s\n", fam, chain, $0
+        } else {
+            printf "U|%s|%s|%s\n", fam, chain, $0
+        }
+        next
+    }
+    # Jumps to a CELLGUARD chain, from OUTPUT or from anywhere else.
+    pos[chain]++
+    tgt = ""; act = ""; ntgt = 0
+    for (i = 3; i <= NF; i++) {
+        if ($i == "-j" || $i == "--jump") { tgt = $(i + 1); act = "jump"; ntgt++; i++ }
+        else if ($i == "-g" || $i == "--goto") { tgt = $(i + 1); act = "goto"; ntgt++; i++ }
+    }
+    if (ntgt != 1 || tgt !~ /^CELLGUARD/) next
+    cond = (NF == 4 && act == "jump") ? 0 : 1
+    if (chain == "OUTPUT")
+        printf "J|%s|OUTPUT|%s|%d|%s|%d\n", fam, tgt, pos[chain], act, cond
+    else
+        printf "F|%s|%s|%s|%d\n", fam, chain, tgt, pos[chain]
+}
+'
+
+# Full, atomic view of one family. Returns non-zero when the table cannot be
+# read: an unreadable family is never reported as an empty one.
+snapshot_family() {
+    # $1 = ipt binary, $2 = family
+    ipt=$1
+    fam=$2
+    [ -n "$ipt" ] || return 1
+    out=$($ipt -S 2>/dev/null) || return 1
+    [ -n "$out" ] || return 1
+    printf '%s\n' "$out" | CG_FAM=$fam awk "$CANON_AWK"
+    return 0
+}
+
+# Rules the engine is expected to write, in the exact order it writes them.
+expected_lines() {
+    # $1 = family, $2 = chain, $3 = uids, $4 = interfaces, $5 = mode
+    fam=$1
+    ch=$2
+    uids=$3
+    ifs=$4
+    mode=$5
+    if [ "$mode" = "drop" ]; then
+        spec="DROP|-"
+    elif [ "$fam" = "6" ]; then
+        spec="REJECT|icmp6-port-unreachable"
+    else
+        spec="REJECT|icmp-port-unreachable"
+    fi
+    for uid in $uids; do
+        for iface in $ifs; do
+            printf 'R|%s|%s|%s|%s|%s\n' "$fam" "$ch" "$uid" "$iface" "$spec"
+        done
+    done
+}
+
 init_bins() {
+    # A backend only counts when it really answers: `command -v` is not a proof.
     [ -n "$IPT4" ] || IPT4=$(resolve_bin iptables) || IPT4=""
     [ -n "$IPT6" ] || IPT6=$(resolve_bin ip6tables) || IPT6=""
     if [ -z "$IPT4" ]; then
@@ -178,6 +306,12 @@ init_bins() {
     fi
     if [ -z "$IPT6" ]; then
         IPT6=$(resolve_bin ip6tables-legacy) || IPT6=""
+    fi
+    if [ -n "$IPT4" ] && ! $IPT4 -S OUTPUT >/dev/null 2>&1; then
+        IPT4=""
+    fi
+    if [ -n "$IPT6" ] && ! $IPT6 -S OUTPUT >/dev/null 2>&1; then
+        IPT6=""
     fi
     [ -n "$IPT4" ] && [ -n "$IPT6" ]
 }
@@ -206,15 +340,22 @@ chain_names() {
 }
 
 active_chain() {
-    # $1 = ipt binary, $2 = family
-    chain_names "$2"
-    found=$($1 -S OUTPUT 2>/dev/null | grep -o "CELLGUARD[46]_[AB]" | head -n 1)
-    echo "$found"
+    # $1 = ipt binary, $2 = family -> first CELLGUARD chain jumped from OUTPUT
+    # (kept for diagnostics; verification uses family_proof).
+    ipt=$1
+    fam=$2
+    [ -n "$ipt" ] || return 0
+    $ipt -S OUTPUT 2>/dev/null | awk '
+        $1 == "-A" && $2 == "OUTPUT" {
+            for (i = 3; i <= NF; i++)
+                if (($i == "-j" || $i == "--jump") && $(i + 1) ~ /^CELLGUARD/) { print $(i + 1); exit }
+        }'
 }
 
 ensure_chain() {
     # $1 = ipt binary, $2 = chain
-    $1 -n -L "$2" >/dev/null 2>&1 || $1 -N "$2" >/dev/null 2>&1
+    $1 -n -L "$2" >/dev/null 2>&1 && return 0
+    $1 -N "$2" >/dev/null 2>&1 || return 1
     $1 -n -L "$2" >/dev/null 2>&1
 }
 
@@ -238,74 +379,173 @@ build_chain() {
 }
 
 count_chain_rules() {
-    # $1 = ipt, $2 = chain
-    $1 -S "$2" 2>/dev/null | grep -c '^-A' || true
+    # $1 = ipt, $2 = chain. Echoes the rule count, or "?" when the chain cannot
+    # be read (an unreadable chain is not an empty chain).
+    ipt=$1
+    ch=$2
+    out=$($ipt -S "$ch" 2>/dev/null) || { echo "?"; return 1; }
+    printf '%s\n' "$out" | grep -c '^-A'
+    return 0
 }
 
+# Remove every CELLGUARD jump of a family from OUTPUT and both chains, then
+# prove it. Returns non-zero when anything is left behind.
+remove_family() {
+    # $1 = ipt, $2 = family
+    ipt=$1
+    fam=$2
+    [ -n "$ipt" ] || return 1
+    chain_names "$fam"
+    rc=0
+    for ch in "$CH_A" "$CH_B"; do
+        n=0
+        while $ipt -C OUTPUT -j "$ch" >/dev/null 2>&1; do
+            $ipt -D OUTPUT -j "$ch" >/dev/null 2>&1 || { rc=1; break; }
+            n=$((n + 1))
+            [ "$n" -ge 8 ] && { rc=1; break; }
+        done
+        $ipt -F "$ch" >/dev/null 2>&1 || true
+        $ipt -X "$ch" >/dev/null 2>&1 || true
+    done
+    for ch in "$CH_A" "$CH_B"; do
+        $ipt -C OUTPUT -j "$ch" >/dev/null 2>&1 && rc=1
+        $ipt -n -L "$ch" >/dev/null 2>&1 && rc=1
+    done
+    return $rc
+}
+
+# Make `target` the only CELLGUARD jump in OUTPUT, at position 1.
 switch_jump() {
     # $1 = ipt, $2 = family, $3 = target chain
     ipt=$1
     fam=$2
     target=$3
     chain_names "$fam"
-    # Insert the new jump first (union of both chains during the swap => no gap).
-    if ! $ipt -C OUTPUT -j "$target" 2>/dev/null; then
-        $ipt -I OUTPUT 1 -j "$target" 2>/dev/null || return 1
+    if ! $ipt -C OUTPUT -j "$target" >/dev/null 2>&1; then
+        $ipt -I OUTPUT 1 -j "$target" >/dev/null 2>&1 || return 1
     fi
     for other in "$CH_A" "$CH_B"; do
         [ "$other" = "$target" ] && continue
         n=0
-        while $ipt -C OUTPUT -j "$other" 2>/dev/null; do
-            $ipt -D OUTPUT -j "$other" 2>/dev/null || break
+        while $ipt -C OUTPUT -j "$other" >/dev/null 2>&1; do
+            $ipt -D OUTPUT -j "$other" >/dev/null 2>&1 || return 1
             n=$((n + 1))
-            [ "$n" -ge 8 ] && break
+            [ "$n" -ge 8 ] && return 1
         done
     done
-    $ipt -C OUTPUT -j "$target" 2>/dev/null
-}
-
-remove_family() {
-    # $1 = ipt, $2 = family
-    ipt=$1
-    fam=$2
-    chain_names "$fam"
-    for ch in "$CH_A" "$CH_B"; do
-        n=0
-        while $ipt -C OUTPUT -j "$ch" 2>/dev/null; do
-            $ipt -D OUTPUT -j "$ch" 2>/dev/null || break
-            n=$((n + 1))
-            [ "$n" -ge 8 ] && break
-        done
-        $ipt -F "$ch" 2>/dev/null
-        $ipt -X "$ch" 2>/dev/null
-    done
+    # The jump must be the first rule of OUTPUT: anything before it could accept
+    # or return traffic without ever reaching our chain.
+    first=$($ipt -S OUTPUT 2>/dev/null | awk '$1 == "-A" { for (i = 3; i <= NF; i++) if ($i == "-j" || $i == "--jump") { print $(i + 1); exit } }')
+    if [ "$first" != "$target" ]; then
+        $ipt -D OUTPUT -j "$target" >/dev/null 2>&1 || return 1
+        $ipt -I OUTPUT 1 -j "$target" >/dev/null 2>&1 || return 1
+        first=$($ipt -S OUTPUT 2>/dev/null | awk '$1 == "-A" { for (i = 3; i <= NF; i++) if ($i == "-j" || $i == "--jump") { print $(i + 1); exit } }')
+        [ "$first" = "$target" ] || return 1
+    fi
     return 0
 }
 
-rules_intact() {
-    # $1 = ipt, $2 = family, $3 = expected rule count
+# Structural proof of one family. Sets PROOF_REASON on failure.
+family_proof() {
+    # $1 = ipt, $2 = family, $3 = uids, $4 = ifaces, $5 = mode
     ipt=$1
     fam=$2
-    expected=$3
-    act=$(active_chain "$ipt" "$fam")
-    if [ "$expected" -eq 0 ]; then
-        # Nothing should be installed at all.
-        [ -z "$act" ] || return 1
-        chain_names "$fam"
-        [ "$(count_chain_rules "$ipt" "$CH_A")" = "0" ] || return 1
-        [ "$(count_chain_rules "$ipt" "$CH_B")" = "0" ] || return 1
-        return 0
+    uids=$3
+    ifs=$4
+    mode=$5
+    PROOF_REASON=""
+    [ -n "$ipt" ] || { PROOF_REASON="no_backend"; return 1; }
+    snap="$STATE/.proof.$fam"
+    if ! snapshot_family "$ipt" "$fam" > "$snap" 2>/dev/null; then
+        PROOF_REASON="unreadable"
+        rm -f "$snap" 2>/dev/null
+        return 1
     fi
-    [ -n "$act" ] || return 1
-    $ipt -C OUTPUT -j "$act" 2>/dev/null || return 1
-    have=$(count_chain_rules "$ipt" "$act")
-    [ "$have" = "$expected" ] || return 1
-    # Any stale jump on the sibling chain is a defect too.
     chain_names "$fam"
-    if [ "$act" = "$CH_A" ]; then
-        $ipt -C OUTPUT -j "$CH_B" 2>/dev/null && return 1
-    else
-        $ipt -C OUTPUT -j "$CH_A" 2>/dev/null && return 1
+    rc=0
+    if grep -q '^U|' "$snap" 2>/dev/null; then PROOF_REASON="unparsed_rule"; rc=1; fi
+    if [ "$rc" = "0" ] && grep -q '^F|' "$snap" 2>/dev/null; then PROOF_REASON="foreign_jump"; rc=1; fi
+    if [ "$rc" = "0" ]; then
+        foreign=$(grep '^C|' "$snap" 2>/dev/null | cut -d'|' -f3 | grep -v -x -e "$CH_A" -e "$CH_B")
+        [ -z "$foreign" ] || { PROOF_REASON="foreign_chain"; rc=1; }
+    fi
+    if [ "$rc" = "0" ]; then
+        if [ -z "$uids" ] || [ -z "$ifs" ]; then
+            # Nothing may be installed at all.
+            if grep -q '^J|' "$snap" 2>/dev/null; then PROOF_REASON="residual_jump"; rc=1
+            elif grep -q '^R|' "$snap" 2>/dev/null; then PROOF_REASON="residual_rule"; rc=1
+            elif grep -q '^C|' "$snap" 2>/dev/null; then PROOF_REASON="residual_chain"; rc=1
+            fi
+        else
+            jumps=$(grep -c '^J|' "$snap" 2>/dev/null || echo 0)
+            if [ "$jumps" != "1" ]; then
+                PROOF_REASON="jump_count"
+                rc=1
+            else
+                jline=$(grep '^J|' "$snap")
+                jto=$(printf '%s' "$jline" | cut -d'|' -f4)
+                jpos=$(printf '%s' "$jline" | cut -d'|' -f5)
+                jact=$(printf '%s' "$jline" | cut -d'|' -f6)
+                jcond=$(printf '%s' "$jline" | cut -d'|' -f7)
+                if [ "$jact" != "jump" ]; then PROOF_REASON="jump_goto"; rc=1
+                elif [ "$jcond" != "0" ]; then PROOF_REASON="jump_conditional"; rc=1
+                elif [ "$jpos" != "1" ]; then PROOF_REASON="jump_not_first"; rc=1
+                elif [ "$jto" != "$CH_A" ] && [ "$jto" != "$CH_B" ]; then PROOF_REASON="jump_target"; rc=1
+                else
+                    want=$(expected_lines "$fam" "$jto" "$uids" "$ifs" "$mode")
+                    have=$(grep "^R|$fam|$jto|" "$snap" 2>/dev/null)
+                    if [ "$have" != "$want" ]; then
+                        PROOF_REASON="rules_mismatch"
+                        rc=1
+                    else
+                        if [ "$jto" = "$CH_A" ]; then other=$CH_B; else other=$CH_A; fi
+                        if grep -q "^R|$fam|$other|" "$snap" 2>/dev/null; then
+                            PROOF_REASON="residual_rule"
+                            rc=1
+                        fi
+                    fi
+                fi
+            fi
+        fi
+    fi
+    rm -f "$snap" 2>/dev/null
+    [ "$rc" = "0" ] || log "proof v$fam failed: $PROOF_REASON"
+    return $rc
+}
+
+rules_intact() {
+    # $1 = ipt, $2 = family, $3 = uids, $4 = interfaces, $5 = mode.
+    # A count is never a proof: the installed rules are compared with the ones the
+    # configuration requires.
+    ipt=$1
+    fam=$2
+    uids=$3
+    ifs=$4
+    mode=$5
+    family_proof "$ipt" "$fam" "$uids" "$ifs" "$mode"
+    return $?
+}
+
+revert_family() {
+    # $1 = ipt, $2 = family, $3 = previously active chain, $4 = chain built by the
+    # failed attempt. Removes our own half-built work so the previous state stays
+    # exactly as it was, then re-asserts the previous jump.
+    ipt=$1
+    fam=$2
+    act=$3
+    target=$4
+    [ -n "$ipt" ] || return 0
+    n=0
+    while $ipt -C OUTPUT -j "$target" >/dev/null 2>&1; do
+        $ipt -D OUTPUT -j "$target" >/dev/null 2>&1 || break
+        n=$((n + 1))
+        [ "$n" -ge 4 ] && break
+    done
+    $ipt -F "$target" >/dev/null 2>&1 || true
+    if [ -n "$act" ]; then
+        if ! $ipt -C OUTPUT -j "$act" >/dev/null 2>&1; then
+            $ipt -I OUTPUT 1 -j "$act" >/dev/null 2>&1 || return 1
+        fi
     fi
     return 0
 }
@@ -333,7 +573,7 @@ apply_family() {
         done
     done
     if [ "$expected" -eq 0 ]; then
-        remove_family "$ipt" "$fam"
+        remove_family "$ipt" "$fam" || { log "apply_family $fam: remove_family failed"; return 1; }
         return 0
     fi
     build_chain "$ipt" "$fam" "$target" "$uids" "$ifs" "$spec" || {
@@ -342,23 +582,19 @@ apply_family() {
     }
     switch_jump "$ipt" "$fam" "$target" || {
         log "apply_family $fam: switch_jump failed"
+        revert_family "$ipt" "$fam" "$act" "$target" || log "apply_family $fam: revert failed"
         return 1
     }
-    have=$(count_chain_rules "$ipt" "$target")
-    if [ "$have" != "$expected" ]; then
-        log "apply_family $fam: rule count mismatch have=$have expected=$expected"
-        # Put the previous chain back in front of traffic before giving up.
-        if [ -n "$act" ] && [ "$(count_chain_rules "$ipt" "$act")" -gt 0 ]; then
-            switch_jump "$ipt" "$fam" "$act" || log "apply_family $fam: restore jump failed"
-        fi
-        return 1
-    fi
-    # Drop the previous chain now that the new one is live.
-    chain_names "$fam"
+    # The previous chain may still hold rules: drop them, the new one is live.
     for old in "$CH_A" "$CH_B"; do
         [ "$old" = "$target" ] && continue
-        $ipt -F "$old" 2>/dev/null
+        $ipt -F "$old" >/dev/null 2>&1 || true
     done
+    if ! family_proof "$ipt" "$fam" "$uids" "$ifs" "$mode"; then
+        log "apply_family $fam: proof failed ($PROOF_REASON)"
+        revert_family "$ipt" "$fam" "$act" "$target" || log "apply_family $fam: revert failed"
+        return 1
+    fi
     return 0
 }
 
@@ -383,11 +619,10 @@ apply_all() {
     fi
 
     if [ -n "$CFG_ERROR" ]; then
+        # Never tear down a working firewall because the saved configuration is
+        # unreadable: keep the rules in force and report the error instead.
         LAST_ERROR="config_$CFG_ERROR"
-        log "invalid config: $CFG_ERROR"
-        remove_family "$IPT4" 4
-        remove_family "$IPT6" 6
-        rm -f "$SIGFILE"
+        log "invalid config ($CFG_ERROR): installed rules left untouched"
         if [ "$src_conf" = "$CONF" ]; then
             printf '%s\n' "$LAST_ERROR" > "$STATE/last_error" 2>/dev/null
         fi
@@ -395,10 +630,18 @@ apply_all() {
     fi
 
     if [ "$CFG_ENABLED" != "1" ]; then
-        if ! rules_intact "$IPT4" 4 0 || ! rules_intact "$IPT6" 6 0; then
-            remove_family "$IPT4" 4
-            remove_family "$IPT6" 6
-            log "engine disabled: rules removed"
+        if ! rules_intact "$IPT4" 4 "" "" "$CFG_MODE" || ! rules_intact "$IPT6" 6 "" "" "$CFG_MODE"; then
+            remove_family "$IPT4" 4 || log "engine disabled: ipv4 cleanup incomplete"
+            remove_family "$IPT6" 6 || log "engine disabled: ipv6 cleanup incomplete"
+            if ! family_proof "$IPT4" 4 "" "" "$CFG_MODE" || ! family_proof "$IPT6" 6 "" "" "$CFG_MODE"; then
+                LAST_ERROR="disable_not_verified"
+                log "engine disabled: cleanup could not be proven ($PROOF_REASON)"
+                if [ "$src_conf" = "$CONF" ]; then
+                    printf '%s\n' "$LAST_ERROR" > "$STATE/last_error" 2>/dev/null
+                fi
+                return 1
+            fi
+            log "engine disabled: rules removed and verified"
         fi
         rm -f "$SIGFILE"
         if [ "$src_conf" = "$CONF" ]; then
@@ -418,9 +661,9 @@ apply_all() {
         want="$CFG_MODE|$CFG_UIDS|$IFACES"
         have=""
         [ -f "$SIGFILE" ] && have=$(cat "$SIGFILE" 2>/dev/null)
-        expected=$(echo $CFG_UIDS | wc -w)
-        expected=$((expected * $(echo $IFACES | wc -w)))
-        if [ "$want" = "$have" ] && rules_intact "$IPT4" 4 "$expected" && rules_intact "$IPT6" 6 "$expected"; then
+        if [ "$want" = "$have" ] &&
+            rules_intact "$IPT4" 4 "$CFG_UIDS" "$IFACES" "$CFG_MODE" &&
+            rules_intact "$IPT6" 6 "$CFG_UIDS" "$IFACES" "$CFG_MODE"; then
             return 0
         fi
     fi
@@ -464,49 +707,12 @@ module_present() {
     [ -f "$MODDIR/module.prop" ]
 }
 
-rules_out() {
-    # Canonical, machine-readable view of the CELLGUARD rules really present in
-    # the kernel. Parsed by the app and compared with the expected rule set:
-    #   R|<family>|<chain>|<uid>|<iface>|<target>|<reject-with>
-    #   J|<family>|<from>|<to>
-    #   U|<family>|<chain>|<raw>   rule shape not understood -> unverifiable
-    for fam in 4 6; do
-        if [ "$fam" = "4" ]; then ipt="$IPT4"; else ipt="$IPT6"; fi
-        if [ -z "$ipt" ] || ! $ipt -S OUTPUT >/dev/null 2>&1; then
-            echo "rules_dump_$fam=0"
-            continue
-        fi
-        echo "rules_dump_$fam=1"
-        chain_names "$fam"
-        for ch in "$CH_A" "$CH_B"; do
-            $ipt -S "$ch" 2>/dev/null | awk -v fam="$fam" -v ch="$ch" '
-                $1 == "-A" {
-                    uid = ""; iface = ""; target = ""; rw = "-"
-                    for (i = 3; i <= NF; i++) {
-                        if ($i == "--uid-owner") uid = $(i + 1)
-                        else if ($i == "-o" || $i == "--out-interface") iface = $(i + 1)
-                        else if ($i == "-j" || $i == "--jump") target = $(i + 1)
-                        else if ($i == "--reject-with") rw = $(i + 1)
-                    }
-                    if (uid != "" && iface != "" && target != "")
-                        printf "R|%s|%s|%s|%s|%s|%s\n", fam, ch, uid, iface, target, rw
-                    else
-                        printf "U|%s|%s|%s\n", fam, ch, $0
-                }'
-        done
-        $ipt -S OUTPUT 2>/dev/null | awk -v fam="$fam" '
-            $1 == "-A" {
-                for (i = 2; i <= NF; i++)
-                    if (($i == "-j" || $i == "--jump") && $(i + 1) ~ /^CELLGUARD/)
-                        printf "J|%s|OUTPUT|%s\n", fam, $(i + 1)
-            }'
-    done
-}
 
 status_out() {
     init_bins
     read_conf
     read_interfaces
+    echo "proto=2"
     echo "version=$VERSION"
     if module_present; then echo "module=1"; else echo "module=0"; fi
     if daemon_running; then echo "daemon=1"; else echo "daemon=0"; fi
@@ -518,36 +724,50 @@ status_out() {
     blocked_count=$(echo $CFG_UIDS | wc -w)
     [ "$CFG_ENABLED" = "1" ] || blocked_count=0
     echo "blocked_uids=$blocked_count"
-    if [ -n "$IPT4" ]; then
-        echo "iptables=1"
-        act=$(active_chain "$IPT4" 4)
-        if [ -n "$act" ]; then
-            echo "jump_v4=1"
-            echo "rules_v4=$(count_chain_rules "$IPT4" "$act")"
+
+    rm -f "$STATE/.snap4" "$STATE/.snap6" 2>/dev/null
+    for fam in 4 6; do
+        if [ "$fam" = "4" ]; then ipt="$IPT4"; else ipt="$IPT6"; fi
+        if [ -n "$ipt" ]; then
+            if [ "$fam" = "4" ]; then echo "iptables=1"; else echo "ip6tables=1"; fi
+            if snapshot_family "$ipt" "$fam" > "$STATE/.snap$fam" 2>/dev/null; then
+                echo "rules_dump_$fam=1"
+                rules=$(grep -c '^R|' "$STATE/.snap$fam" 2>/dev/null || true)
+                rules=${rules:-0}
+                chains=$(grep -c '^C|' "$STATE/.snap$fam" 2>/dev/null || true)
+                chains=${chains:-0}
+                jumps=$(grep -c '^J|' "$STATE/.snap$fam" 2>/dev/null || true)
+                jumps=${jumps:-0}
+                foreign=$(grep -c '^F|' "$STATE/.snap$fam" 2>/dev/null || true)
+                foreign=${foreign:-0}
+                unparsed=$(grep -c '^U|' "$STATE/.snap$fam" 2>/dev/null || true)
+                unparsed=${unparsed:-0}
+            else
+                echo "rules_dump_$fam=0"
+                rules=0; chains=0; jumps=0; foreign=0; unparsed=0
+            fi
+            echo "rules_v$fam=$rules"
+            echo "chains_v$fam=$chains"
+            echo "foreign_jumps_v$fam=$foreign"
+            echo "unparsed_v$fam=$unparsed"
+            # A jump only counts when it is the single one, first in OUTPUT.
+            if [ "$jumps" = "1" ]; then
+                first=$(grep '^J|' "$STATE/.snap$fam" | cut -d'|' -f5)
+                if [ "$first" = "1" ]; then echo "jump_v$fam=1"; else echo "jump_v$fam=0"; fi
+            else
+                echo "jump_v$fam=0"
+            fi
         else
-            echo "jump_v4=0"
-            echo "rules_v4=0"
+            if [ "$fam" = "4" ]; then echo "iptables=0"; else echo "ip6tables=0"; fi
+            echo "rules_dump_$fam=0"
+            echo "rules_v$fam=0"
+            echo "chains_v$fam=0"
+            echo "foreign_jumps_v$fam=0"
+            echo "unparsed_v$fam=0"
+            echo "jump_v$fam=0"
         fi
-    else
-        echo "iptables=0"
-        echo "jump_v4=0"
-        echo "rules_v4=0"
-    fi
-    if [ -n "$IPT6" ]; then
-        echo "ip6tables=1"
-        act=$(active_chain "$IPT6" 6)
-        if [ -n "$act" ]; then
-            echo "jump_v6=1"
-            echo "rules_v6=$(count_chain_rules "$IPT6" "$act")"
-        else
-            echo "jump_v6=0"
-            echo "rules_v6=0"
-        fi
-    else
-        echo "ip6tables=0"
-        echo "jump_v6=0"
-        echo "rules_v6=0"
-    fi
+    done
+
     la=""
     [ -f "$STATE/last_apply" ] && la=$(cat "$STATE/last_apply" 2>/dev/null)
     if [ -z "$LAST_ERROR" ] && [ -f "$STATE/last_error" ]; then
@@ -563,7 +783,14 @@ status_out() {
     if [ -n "$CFG_ERROR" ]; then
         echo "config_error=$CFG_ERROR"
     fi
-    rules_out
+
+    # Canonical listing, then an explicit completeness marker: a truncated reply
+    # is never mistaken for a clean kernel.
+    for fam in 4 6; do
+        [ -f "$STATE/.snap$fam" ] && cat "$STATE/.snap$fam"
+    done
+    rm -f "$STATE/.snap4" "$STATE/.snap6" 2>/dev/null
+    echo "END=ok"
     return 0
 }
 
@@ -588,6 +815,8 @@ cmd_apply() {
 validate_config_file() {
     # $1 = candidate file. Sets VALIDATE_ERROR on failure.
     VALIDATE_ERROR=""
+    seen_mode=""
+    seen_enabled=""
     src=$1
     [ -n "$src" ] || { VALIDATE_ERROR=missing_file; return 1; }
     case "$src" in
@@ -602,7 +831,9 @@ validate_config_file() {
     bad=0
     while IFS= read -r line || [ -n "$line" ]; do
         case "$line" in
-            ''|\#*|"CELLGUARD 1"*|enabled=0|enabled=1|mode=reject|mode=drop) : ;;
+            ''|\#*|"CELLGUARD 1"*) : ;;
+            enabled=0|enabled=1) seen_enabled=1 ;;
+            mode=reject|mode=drop) seen_mode=1 ;;
             blocked=*)
                 uid=${line#blocked=}
                 uid_is_app "$uid" || bad=1
@@ -612,6 +843,16 @@ validate_config_file() {
     done < "$src"
     if [ "$bad" = "1" ]; then
         VALIDATE_ERROR=invalid_config
+        return 1
+    fi
+    # A candidate without an explicit mode or enabled flag is ambiguous: the
+    # engine never guesses a value that changes what is blocked.
+    if [ -z "${seen_mode:-}" ]; then
+        VALIDATE_ERROR=missing_mode
+        return 1
+    fi
+    if [ -z "${seen_enabled:-}" ]; then
+        VALIDATE_ERROR=missing_enabled
         return 1
     fi
     return 0
@@ -628,10 +869,11 @@ restore_validated() {
     # The rebuild may fail while the previous chain is still live: what matters
     # is the effective kernel state, not the exit code of the re-apply.
     apply_all force "$CONF" >/dev/null 2>&1
-    n=$(echo ${CFG_UIDS:-} | wc -w)
-    i=$(echo ${IFACES:-} | wc -w)
-    exp=$((n * i))
-    rules_intact "$IPT4" 4 "$exp" && rules_intact "$IPT6" 6 "$exp"
+    read_conf "$CONF"
+    read_interfaces
+    [ "$CFG_ENABLED" = "1" ] || CFG_UIDS=""
+    family_proof "$IPT4" 4 "$CFG_UIDS" "$IFACES" "$CFG_MODE" &&
+        family_proof "$IPT6" 6 "$CFG_UIDS" "$IFACES" "$CFG_MODE"
 }
 
 cmd_sync() {
@@ -700,27 +942,26 @@ cmd_interfaces() {
 }
 
 cmd_panic() {
-    init_bins
+    init_bins || { echo "RESULT=error"; echo "ERROR=no_iptables"; return 1; }
     lock_acquire || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
-    if [ -n "$IPT4" ]; then remove_family "$IPT4" 4; fi
-    if [ -n "$IPT6" ]; then remove_family "$IPT6" 6; fi
+    ok=1
+    remove_family "$IPT4" 4 || ok=0
+    remove_family "$IPT6" 6 || ok=0
     rm -f "$SIGFILE"
     if [ -f "$CONF" ]; then
-        sed 's/^enabled=1$/enabled=0/' "$CONF" > "$CONF.tmp" 2>/dev/null && mv "$CONF.tmp" "$CONF"
+        sed 's/^enabled=1$/enabled=0/' "$CONF" > "$CONF.tmp" 2>/dev/null && mv "$CONF.tmp" "$CONF" || ok=0
+        enabled_now=$(sed -n 's/^enabled=//p' "$CONF" 2>/dev/null | head -n 1)
+        [ "$enabled_now" = "0" ] || ok=0
     fi
-    ok=1
-    if [ -n "$IPT4" ]; then
-        act=$(active_chain "$IPT4" 4)
-        [ -z "$act" ] || ok=0
-    fi
-    if [ -n "$IPT6" ]; then
-        act=$(active_chain "$IPT6" 6)
-        [ -z "$act" ] || ok=0
-    fi
-    log "panic: all CELLGUARD rules removed (verified=$ok)"
+    # Success requires the kernel to prove both families are empty: no rule, no
+    # jump, no CELLGUARD chain left, and both families readable.
+    CFG_MODE=reject
+    if ! family_proof "$IPT4" 4 "" "" reject; then ok=0; fi
+    if ! family_proof "$IPT6" 6 "" "" reject; then ok=0; fi
+    log "panic: cleanup verified=$ok reason=$PROOF_REASON"
     lock_release
     status_out
-    if [ "$ok" = "1" ]; then echo "RESULT=ok"; else echo "RESULT=error"; echo "ERROR=residual_rules"; return 1; fi
+    if [ "$ok" = "1" ]; then echo "RESULT=ok"; else echo "RESULT=error"; echo "ERROR=cleanup_not_verified"; return 1; fi
     return 0
 }
 
@@ -754,21 +995,29 @@ cmd_selftest() {
     failures=""
     for fam in 4 6; do
         if [ "$fam" = "4" ]; then ipt=$IPT4; else ipt=$IPT6; fi
-        ch=CELLGUARD_TEST
-        $ipt -N "$ch" 2>/dev/null
-        $ipt -F "$ch" 2>/dev/null
-        if $ipt -A "$ch" -m owner --uid-owner 19999 -o cgtest0 -j REJECT 2>/dev/null; then
-            if $ipt -C "$ch" -m owner --uid-owner 19999 -o cgtest0 -j REJECT 2>/dev/null; then
-                echo "owner_match_v$fam=1"
-                echo "oif_match_v$fam=1"
-            else
-                echo "owner_match_v$fam=0"; failures="$failures v$fam-rule"
-            fi
-        else
-            echo "owner_match_v$fam=0"; failures="$failures v$fam-add"
+        # Unique name, created by this run only: an existing chain of any name is
+        # never flushed, and only our own chain is ever removed.
+        ch="CELLGUARD_T$$_$fam"
+        if ! $ipt -N "$ch" >/dev/null 2>&1; then
+            echo "owner_match_v$fam=0"
+            failures="$failures v$fam-create"
+            continue
         fi
-        $ipt -F "$ch" 2>/dev/null
-        $ipt -X "$ch" 2>/dev/null
+        if $ipt -A "$ch" -m owner --uid-owner 19999 -o cgtest0 -j REJECT >/dev/null 2>&1 &&
+            $ipt -C "$ch" -m owner --uid-owner 19999 -o cgtest0 -j REJECT >/dev/null 2>&1; then
+            echo "owner_match_v$fam=1"
+            echo "oif_match_v$fam=1"
+        else
+            echo "owner_match_v$fam=0"
+            failures="$failures v$fam-rule"
+        fi
+        $ipt -F "$ch" >/dev/null 2>&1
+        if ! $ipt -X "$ch" >/dev/null 2>&1; then
+            failures="$failures v$fam-cleanup"
+        fi
+        if $ipt -n -L "$ch" >/dev/null 2>&1; then
+            failures="$failures v$fam-leftover"
+        fi
     done
     echo "RESULT=$([ -z "$failures" ] && echo ok || echo error)"
     [ -z "$failures" ] || echo "ERROR=$failures"
@@ -810,7 +1059,7 @@ usage() {
 }
 
 case "${1:-}" in
-    status) status_out; echo "RESULT=ok" ;;
+    status) echo "RESULT=ok"; status_out ;;
     apply) cmd_apply "${2:-}" ;;
     sync) cmd_sync "${2:-}" ;;
     interfaces) cmd_interfaces "${2:-}" ;;

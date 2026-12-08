@@ -24,7 +24,7 @@ data class DashboardUiState(
     val rules: RuleSet = RuleSet(),
     val status: EngineStatus = EngineStatus(),
     val network: NetInfo = NetInfo(),
-    val protection: ProtectionState = ProtectionState.OFF,
+    val protection: ProtectionState = ProtectionState.CHECKING,
     val protectionIssue: ProtectionIssue? = null,
     val rootAvailable: Boolean? = null,
     val busy: Boolean = false,
@@ -83,17 +83,19 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
             _state.update { it.copy(loading = true) }
             val apps = container.appRepository.load()
             val root = container.coordinator.isRootAvailable()
-            var status = container.coordinator.refresh(apps)
             var warning: String? = null
-            if (root && status.moduleInstalled) {
-                container.coordinator.syncInterfaces(force = true)
+            // One verification, one published state: reconcile() queries the
+            // engine, pushes the interfaces, proves the result and publishes it.
+            val status = if (root) {
                 val result = container.coordinator.reconcile(apps)
-                status = result.status
-                if (!result.success) {
+                if (!result.success && result.error != "module_missing") {
                     notify(EngineErrors.message(result.error), error = true)
                 } else if (result.warning == "no_cell_interface") {
                     warning = "Aucune interface cellulaire détectée : les règles seront appliquées dès que les données mobiles seront actives."
                 }
+                result.status
+            } else {
+                container.coordinator.refresh(apps)
             }
             _state.update {
                 it.copy(apps = apps, rootAvailable = root, status = status, loading = false)

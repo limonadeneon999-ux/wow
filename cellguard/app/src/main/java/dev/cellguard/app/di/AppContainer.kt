@@ -1,7 +1,6 @@
 package dev.cellguard.app.di
 
 import android.content.Context
-import dev.cellguard.app.core.model.Transport
 import dev.cellguard.app.data.engine.EngineCoordinator
 import dev.cellguard.app.data.engine.EngineRepository
 import dev.cellguard.app.data.net.NetworkMonitor
@@ -59,9 +58,10 @@ class AppContainer(context: Context) {
         applicationScope.launch {
             networkMonitor.observe().collectLatest { info ->
                 coordinator.onNetworkChanged(info)
-                if (info.transport == Transport.CELLULAR) {
-                    coordinator.syncInterfaces()
-                }
+                // Every network event may add or remove a cellular interface, even
+                // when the active network is Wi-Fi: the full list is always
+                // recomputed, and the coordinator only pushes it when it changed.
+                coordinator.syncInterfaces()
             }
         }
         packageMonitor.start()

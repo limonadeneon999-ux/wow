@@ -104,8 +104,19 @@ dernière application.
 | **VÉRIFICATION** (gris) | L'application lit le noyau ; aucun état n'est encore prouvé (premier lancement, réouverture après erreur). | Patienter une seconde. |
 | **ACTIVE** (turquoise) | Les règles installées **et leur contenu** ont été comparés aux règles attendues, dans les deux familles. | Rien. |
 | **EN ATTENTE** (ambre) | La configuration est enregistrée mais aucune interface cellulaire n'est disponible (Wi-Fi seul, mode avion, pas de SIM). | Rien : les règles s'appliqueront dès la connexion cellulaire. |
-| **ERREUR** (rouge) | Le moteur a refusé la dernière modification ; la configuration précédente a été conservée. | Ouvrir Diagnostic, lire la dernière erreur, relancer un auto-test. |
+| **ERREUR** (rouge) | La protection n'est **pas prouvée** : refus du moteur, règle contournée ou modifiée, backend manquant, module trop ancien, interfaces non confirmées. La configuration précédente est conservée. | Ouvrir Diagnostic → **Intégrité du noyau** : la ligne en rouge donne la cause exacte. |
 | **INACTIVE** (gris) | Vous avez désactivé la protection **et** le noyau ne contient plus aucune règle CELLGUARD. | Réactiver l'interrupteur pour protéger. |
+
+Les causes d'erreur les plus fréquentes, telles qu'affichées :
+
+| Message | Cause réelle |
+|---|---|
+| Renvoi pare-feu contournable | Une règle a été insérée avant le renvoi CELLGUARD dans `OUTPUT` (autre module, VPN, outil manuel). |
+| Règles du noyau non conformes | Le contenu d'une chaîne CELLGUARD ne correspond plus à la configuration (UID, interface, cible). |
+| Module trop ancien | Le module installé est antérieur à la 1.0.5 : réinstaller le module depuis l'application. |
+| Réponse du moteur incomplète | `cellguardctl` a été interrompu (mémoire, délai) : relancer la vérification. |
+| Interfaces non confirmées | Le moteur n'a pas enregistré la liste d'interfaces envoyée : vérifier l'espace disque de `/data/adb/cellguard`. |
+| Chaîne CELLGUARD inconnue | Une chaîne `CELLGUARD*` a été créée par autre chose : l'application refuse de la supprimer d'elle-même. |
 
 Dans la liste des applications, une application bloquée affiche
 « Blocage en attente du réseau cellulaire » tant que l'état global est

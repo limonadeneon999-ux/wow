@@ -10,19 +10,19 @@ réseau normal.
 
 > **Dépôt** : <https://github.com/limonadeneon999-ux/wow>
 > **Branche** : [`feature/cellguard-android-firewall`](https://github.com/limonadeneon999-ux/wow/tree/feature/cellguard-android-firewall)
-> **Release** : [`cellguard-v1.0.4`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.4)
-> **Version** : 1.0.4
+> **Release** : [`cellguard-v1.0.5`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.5)
+> **Version** : 1.0.5
 
 Téléchargements directs :
 
-- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.4/cellguard-1.0.4.apk>
-- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.4/cellguard-module.zip>
+- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.5/cellguard-1.0.5.apk>
+- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.5/cellguard-module.zip>
 
 > ⚠️ **Sécurité — la clé de signature de la 1.0.0 est compromise** (elle était
 > versionnée dans ce dépôt public). La 1.0.1 est signée avec une **nouvelle
 > identité** et **ne peut pas remplacer la 1.0.0 en place** : il faut désinstaller
 > puis réinstaller, sans perdre les règles (le moteur les conserve). Les versions
-> 1.0.1 à 1.0.4 partagent cette identité : elles se mettent à jour normalement.
+> 1.0.1 à 1.0.5 partagent cette identité : elles se mettent à jour normalement.
 > Procédure et vérification : [docs/SECURITY.md](docs/SECURITY.md).
 
 ---
@@ -36,8 +36,8 @@ Ce dépôt contient une application complète, compilable et installable :
 | Application Android (Kotlin / Jetpack Compose / Material 3) | Compilée, APK signé produit |
 | Moteur de filtrage root (iptables / ip6tables) | Écrit, testé par harnais automatisé |
 | Module Magisk (installation, démarrage, désinstallation, action d'urgence) | Complet, ZIP produit |
-| Tests unitaires JVM | 107 tests, tous verts |
-| Tests du moteur (harnais shell avec faux iptables) | 159 assertions, toutes vertes (27 scénarios, dont pannes IPv4/IPv6/bascule/écriture injectées, liste canonique des règles et restauration impossible) |
+| Tests unitaires JVM | 117 tests, tous verts |
+| Tests du moteur (harnais shell avec faux iptables) | 209 assertions, toutes vertes (35 scénarios, dont pannes IPv4/IPv6/bascule/écriture injectées, liste canonique des règles, jump déplacé, règle conditionnelle, chaîne étrangère, `-S` illisible, `panic` vérifié et dérive à effectif constant) |
 | Tests sur appareil physique (Pixel 8 Pro / Android 17) | **Non réalisés** — aucun appareil accessible dans l'environnement de développement |
 
 Aucune des affirmations ci-dessous ne prétend avoir été validée sur un téléphone
@@ -163,7 +163,7 @@ Détails complets : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Méthode A — depuis l'application (recommandée)
 
-1. Installer `dist/cellguard-1.0.4.apk`.
+1. Installer `dist/cellguard-1.0.5.apk`.
 2. Ouvrir CELLGUARD, accorder l'accès superutilisateur à la demande Magisk.
 3. Sur l'accueil, appuyer sur **Installer maintenant** (carte « Installer le moteur »).
    L'APK extrait son module embarqué, vérifie son empreinte SHA-256, l'installe
@@ -173,7 +173,7 @@ Détails complets : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Méthode B — module via Magisk
 
-1. Installer `dist/cellguard-1.0.4.apk` (interface).
+1. Installer `dist/cellguard-1.0.5.apk` (interface).
 2. Dans Magisk : **Modules → Installer depuis un fichier** →
    `dist/cellguard-module.zip`, puis redémarrer.
 3. Ouvrir l'application : l'accueil doit afficher « Moteur opérationnel ».
@@ -242,7 +242,7 @@ cd cellguard && ANDROID_HOME=/chemin/vers/android-sdk ./tools/build-all.sh
 Sorties :
 - `app/build/outputs/apk/release/app-release.apk`
 - `app/build/outputs/module/cellguard-module.zip`
-- `dist/cellguard-1.0.4.apk`
+- `dist/cellguard-1.0.5.apk`
 - `dist/cellguard-module.zip`
 
 La clé de release n'est **jamais** dans le dépôt. Fournir au build
@@ -257,10 +257,10 @@ Git). Sans clé, le script refuse de produire une release non signée. Détails 
 
 | Fichier | Rôle |
 |---|---|
-| `dist/cellguard-1.0.4.apk` | Application signée (interface + installeur de module) |
+| `dist/cellguard-1.0.5.apk` | Application signée (interface + installeur de module) |
 | `dist/cellguard-module.zip` | Module Magisk (moteur root) |
 | `dist/SHA256SUMS` | Empreintes SHA-256 des deux fichiers |
-| [Release GitHub](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.4) | Même APK et ZIP en pièces jointes téléchargeables |
+| [Release GitHub](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.5) | Même APK et ZIP en pièces jointes téléchargeables |
 | `docs/` | Documentation complète |
 | `engine-tests/` | Harnais de test du moteur |
 | `app/src/test/` | Tests unitaires JVM |

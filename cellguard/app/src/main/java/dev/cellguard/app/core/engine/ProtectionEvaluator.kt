@@ -39,9 +39,15 @@ object ProtectionEvaluator {
         status: EngineStatus,
         apps: List<AppEntry>,
         lastApplyFailed: Boolean,
+        /** Set when the interfaces could not be read or confirmed. */
+        interfaceIssue: ProtectionIssue? = null,
     ): ProtectionEvaluation {
         if (lastApplyFailed) return error(ProtectionIssue.APPLY_FAILED)
         if (!status.reachable) return error(ProtectionIssue.ENGINE_UNREACHABLE)
+        if (status.proto < EngineStatusParser.PROTOCOL_VERSION) {
+            return error(ProtectionIssue.MODULE_OUTDATED)
+        }
+        if (!status.complete) return error(ProtectionIssue.PROTOCOL_INCOMPLETE)
         if (!status.moduleInstalled) {
             // Without the module nothing is enforced; a saved "enabled" cannot be
             // honoured and must not be presented as protection.
@@ -56,7 +62,13 @@ object ProtectionEvaluator {
             return ProtectionEvaluation.OFF
         }
 
-        if (!status.iptables && !status.ip6tables) return error(ProtectionIssue.NO_FIREWALL_BACKEND)
+        // Both families are required: a single backend leaves half the traffic
+        // unfiltered, which is not protection.
+        // The expected rules depend on the interface list Android reported: if it
+        // could not be read or confirmed, nothing can be proven.
+        if (interfaceIssue != null) return error(interfaceIssue)
+        if (!status.iptables) return error(ProtectionIssue.IPV4_BACKEND_MISSING)
+        if (!status.ip6tables) return error(ProtectionIssue.IPV6_BACKEND_MISSING)
         if (!status.enabled) return pending(ProtectionIssue.NOT_APPLIED)
         if (status.mode != rules.mode) return error(ProtectionIssue.MODE_MISMATCH)
         if (status.cellInterfaces.isEmpty()) return pending(ProtectionIssue.NO_CELLULAR_INTERFACE)

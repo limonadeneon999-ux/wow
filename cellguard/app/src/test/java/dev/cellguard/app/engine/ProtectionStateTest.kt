@@ -50,8 +50,8 @@ class ProtectionStateTest {
             if (withV6) addAll(RuleVerifier.expected(6, "CELLGUARD6_A", uids, ifaces, mode))
         }
         val jumps = buildList {
-            if (withV4 && uids.isNotEmpty()) add(InstalledJump(4, "OUTPUT", "CELLGUARD4_A"))
-            if (withV6 && uids.isNotEmpty()) add(InstalledJump(6, "OUTPUT", "CELLGUARD6_A"))
+            if (withV4 && uids.isNotEmpty()) add(InstalledJump(4, "OUTPUT", "CELLGUARD4_A", position = 1))
+            if (withV6 && uids.isNotEmpty()) add(InstalledJump(6, "OUTPUT", "CELLGUARD6_A", position = 1))
         }
         return EngineStatus(
             reachable = true,
@@ -71,6 +71,12 @@ class ProtectionStateTest {
             jumps = jumps,
             rulesReadableV4 = withV4,
             rulesReadableV6 = withV6,
+            proto = 2,
+            complete = true,
+            chains = buildList {
+                if (withV4 && uids.isNotEmpty()) add("CELLGUARD4_A")
+                if (withV6 && uids.isNotEmpty()) add("CELLGUARD6_A")
+            },
         )
     }
 
@@ -123,9 +129,13 @@ class ProtectionStateTest {
     }
 
     @Test
-    fun `blocked package no longer installed is not expected by the engine`() {
-        val s = coherent(uids = emptyList())
-        assertEquals(ProtectionState.ACTIVE, state(rules, s, emptyList()))
+    fun `a rule kept for an uninstalled package is never silently accepted`() {
+        // The kernel still holds the rule of a package that is gone: the expected
+        // set no longer contains it, so the state is ERROR until the coordinator
+        // reconciles the configuration.
+        val s = coherent()
+        assertEquals(ProtectionState.ERROR, state(rules, s, emptyList()))
+        assertEquals(ProtectionIssue.UID_MISMATCH, issue(rules, s, emptyList()))
     }
 
     // --- structural verification ----------------------------------------------
@@ -206,7 +216,7 @@ class ProtectionStateTest {
     @Test
     fun `no firewall backend is ERROR`() {
         val s = coherent(withV4 = false, withV6 = false).copy(rules = emptyList(), jumps = emptyList())
-        assertEquals(ProtectionIssue.NO_FIREWALL_BACKEND, issue(rules, s))
+        assertEquals(ProtectionIssue.IPV4_BACKEND_MISSING, issue(rules, s))
     }
 
     @Test
@@ -244,6 +254,50 @@ class ProtectionStateTest {
         val s = coherent(uids = emptyList(), enabled = false)
         assertEquals(ProtectionState.OFF, state(off, s))
         assertEquals(null, issue(off, s))
+    }
+
+    @Test
+    fun `an incomplete engine reply is never ACTIVE`() {
+        val s = coherent().copy(complete = false)
+        assertEquals(ProtectionState.ERROR, state(rules, s))
+        assertEquals(ProtectionIssue.PROTOCOL_INCOMPLETE, issue(rules, s))
+    }
+
+    @Test
+    fun `an outdated module is never ACTIVE`() {
+        val s = coherent().copy(proto = 1)
+        assertEquals(ProtectionState.ERROR, state(rules, s))
+        assertEquals(ProtectionIssue.MODULE_OUTDATED, issue(rules, s))
+    }
+
+    @Test
+    fun `a jump that is not first is never ACTIVE`() {
+        val s = coherent().copy(
+            jumps = coherent().jumps.map { if (it.family == 4) it.copy(position = 2) else it },
+        )
+        assertEquals(ProtectionState.ERROR, state(rules, s))
+        assertEquals(ProtectionIssue.JUMP_NOT_FIRST, issue(rules, s))
+    }
+
+    @Test
+    fun `an unconfirmed interface list is never ACTIVE`() {
+        assertEquals(
+            ProtectionIssue.INTERFACE_SYNC_FAILED,
+            ProtectionEvaluator.evaluate(
+                rules,
+                coherent(),
+                apps,
+                lastApplyFailed = false,
+                interfaceIssue = ProtectionIssue.INTERFACE_SYNC_FAILED,
+            ).issue,
+        )
+    }
+
+    @Test
+    fun `a foreign CELLGUARD chain is never ACTIVE`() {
+        val s = coherent().copy(chains = listOf("CELLGUARD4_A", "CELLGUARD6_A", "CELLGUARD4_C"))
+        assertEquals(ProtectionState.ERROR, state(rules, s))
+        assertEquals(ProtectionIssue.FOREIGN_CHAIN, issue(rules, s))
     }
 
     @Test

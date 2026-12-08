@@ -22,6 +22,8 @@ data class DiagnosticsUiState(
     val network: NetInfo = NetInfo(),
     val root: Boolean? = null,
     val interfaces: List<String> = emptyList(),
+    /** True when Android could not report the cellular interfaces. */
+    val interfacesUnknown: Boolean = false,
     val dump: String = "",
     val selfTestReport: String? = null,
     val message: UiMessage? = null,
@@ -64,7 +66,8 @@ class DiagnosticsViewModel(private val container: AppContainer) : ViewModel() {
                     loading = false,
                     root = root,
                     status = status,
-                    interfaces = interfaces,
+                    interfaces = interfaces.orEmpty(),
+                    interfacesUnknown = interfaces == null,
                     network = container.networkMonitor.snapshot(),
                 )
             }
@@ -107,10 +110,24 @@ class DiagnosticsViewModel(private val container: AppContainer) : ViewModel() {
         appendLine("Démon actif: ${s.daemonRunning}")
         appendLine("Protection: ${if (s.enabled) "activée" else "désactivée"}")
         appendLine("Version moteur: ${s.version}")
-        appendLine("Mode: ${s.mode.wire}")
-        appendLine("Interfaces cellulaires: ${s.cellInterfaces.joinToString(", ").ifBlank { "aucune" }}")
+        appendLine("Protocole: ${s.proto}${if (s.complete) "" else " (réponse incomplète)"}")
+        appendLine("Mode: ${s.mode?.wire ?: "inconnu"}")
+        appendLine(
+            "Interfaces cellulaires: " + if (_state.value.interfacesUnknown) "ILLISIBLES"
+            else s.cellInterfaces.joinToString(", ").ifBlank { "aucune" }
+        )
         appendLine("Règles IPv4: ${s.rulesV4} / IPv6: ${s.rulesV6}")
         appendLine("Jump OUTPUT v4: ${s.jumpV4} / v6: ${s.jumpV6}")
+        appendLine("Chaînes CELLGUARD: ${s.chains.joinToString(", ").ifBlank { "aucune" }}")
+        appendLine(
+            "Renvois vus: " + s.jumps.joinToString(" ") { "${it.family}:${it.from}->${it.to}@${it.position}" }
+                .ifBlank { "aucun" }
+        )
+        appendLine(
+            "Renvois externes: " + s.foreignJumps.joinToString(" ") { "${it.family}:${it.from}->${it.to}" }
+                .ifBlank { "aucun" }
+        )
+        appendLine("Règles illisibles: ${s.unparsedRules.size}")
         appendLine("iptables: ${s.iptables} / ip6tables: ${s.ip6tables}")
         appendLine("Dernière application: ${s.lastApplyAt ?: "jamais"}")
         appendLine("Dernière erreur: ${s.lastError ?: "aucune"}")
