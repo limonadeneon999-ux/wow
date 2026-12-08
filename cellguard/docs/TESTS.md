@@ -214,7 +214,7 @@ adb shell su -c 'iptables -S OUTPUT'
 ## 6. Empreintes des fichiers livrés
 
 ```
-9145c0166e62be98c2ccd830fe6f9c202a2290424c48fc9876e0cd34015c02f0  cellguard-1.0.5.apk
+5a4e533d0bb4c2c8faa13418faa3690fc0a5bc1f8d98df78ece3dee8ac10a085  cellguard-1.0.5.apk
 3489bb2e6a14c628e6ec639754ae35abba8798d69e343e86221dabc1f9983db9  cellguard-module.zip
 ```
 
