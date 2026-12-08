@@ -57,6 +57,14 @@ data class EngineStatus(
     val lastApplyAt: Long? = null,
     val lastError: String? = null,
     val warnings: List<String> = emptyList(),
+    /** Rules actually read from the kernel, in canonical form. */
+    val rules: List<InstalledRule> = emptyList(),
+    /** CELLGUARD jumps actually present in OUTPUT. */
+    val jumps: List<InstalledJump> = emptyList(),
+    /** Rules whose shape could not be understood: the family is not verifiable. */
+    val unparsedRules: List<String> = emptyList(),
+    val rulesReadableV4: Boolean = false,
+    val rulesReadableV6: Boolean = false,
 ) {
     /** True when the configured rules are actually enforced by the kernel. */
     val enforced: Boolean

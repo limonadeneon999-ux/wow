@@ -3,6 +3,7 @@ package dev.cellguard.app.data.engine
 import dev.cellguard.app.core.engine.ApplyVerifier
 import dev.cellguard.app.core.engine.ProtectionEvaluator
 import dev.cellguard.app.core.engine.RuleTransaction
+import dev.cellguard.app.core.engine.RuleVerifier
 import dev.cellguard.app.core.model.AppEntry
 import dev.cellguard.app.core.model.ApplyResult
 import dev.cellguard.app.core.model.EngineStatus
@@ -46,7 +47,7 @@ class EngineCoordinator(
     private val _network = MutableStateFlow(NetInfo())
     val network: StateFlow<NetInfo> = _network.asStateFlow()
 
-    private val _protection = MutableStateFlow(ProtectionState.OFF)
+    private val _protection = MutableStateFlow(INITIAL_STATE)
     val protection: StateFlow<ProtectionState> = _protection.asStateFlow()
 
     private val _protectionIssue = MutableStateFlow<ProtectionIssue?>(null)
@@ -58,6 +59,7 @@ class EngineCoordinator(
     suspend fun isRootAvailable(): Boolean = engine.isRootAvailable()
 
     suspend fun refresh(apps: List<AppEntry>): EngineStatus = mutex.withLock {
+        beginCheck()
         val fresh = engine.status()
         _status.value = fresh
         val rules = rulesRepository.current()
@@ -68,6 +70,31 @@ class EngineCoordinator(
     private fun publish(evaluation: ProtectionEvaluation) {
         _protection.value = evaluation.state
         _protectionIssue.value = evaluation.issue
+    }
+
+    /**
+     * A verification is about to run. The previous state is kept when it was
+     * ACTIVE (it was proven a moment ago); otherwise the interface shows
+     * CHECKING instead of a stale OFF or ERROR.
+     */
+    private fun beginCheck() {
+        if (_protection.value != ProtectionState.ACTIVE) {
+            _protection.value = ProtectionState.CHECKING
+            _protectionIssue.value = null
+        }
+    }
+
+    /**
+     * True when the kernel proves the configuration was applied: rules in force,
+     * a verified absence of rules, or a verified wait for a cellular interface.
+     */
+    private fun proven(rules: RuleSet, apps: List<AppEntry>, status: EngineStatus): Boolean {
+        val evaluation = ProtectionEvaluator.evaluate(rules, status, apps, false)
+        return when (evaluation.state) {
+            ProtectionState.ACTIVE, ProtectionState.OFF -> true
+            ProtectionState.PENDING -> evaluation.issue == ProtectionIssue.NO_CELLULAR_INTERFACE
+            else -> false
+        }
     }
 
     fun onNetworkChanged(info: NetInfo) {
@@ -103,6 +130,7 @@ class EngineCoordinator(
                 state = _protection.value,
             )
         }
+        beginCheck()
         syncInterfacesLocked()
         val previousUids = uidsFor(previous, apps)
         val nextUids = uidsFor(next, apps)
@@ -117,7 +145,9 @@ class EngineCoordinator(
             commandError = command.result.error,
         )
 
-        if (decision.commit) {
+        // A zero exit code is not enough: the kernel listing must match the
+        // candidate exactly before anything is committed to DataStore.
+        if (decision.commit && proven(next, apps, command.status)) {
             rulesRepository.replace(next)
             lastApplyFailed = false
             _status.value = command.status
@@ -134,11 +164,11 @@ class EngineCoordinator(
         // Rejected: the engine rolled back by itself. Prove it, and push the
         // previous configuration back if anything still diverges.
         var status = command.status
-        var restored = !decision.restore
+        var restored = !decision.restore && proven(previous, apps, status)
         if (!restored) {
             val restore = engine.sync(previous, previousUids)
             status = restore.status
-            restored = ApplyVerifier.verify(previous.enabled, previousUids.size, status, restore.result.ok)
+            restored = restore.result.ok && proven(previous, apps, status)
         }
         lastApplyFailed = true
         _status.value = status
@@ -148,7 +178,7 @@ class EngineCoordinator(
             label = "Moteur",
             action = "APPLY",
             detail = buildString {
-                append(decision.error ?: "verification_failed")
+                append(decision.error ?: if (decision.commit) "kernel_mismatch" else "verification_failed")
                 append(if (restored) " · état précédent restauré" else " · RESTAURATION IMPOSSIBLE")
             },
             success = false,
@@ -171,12 +201,15 @@ class EngineCoordinator(
     }
 
     private suspend fun reconcileLocked(apps: List<AppEntry>): ApplyResult {
+        beginCheck()
         adoptEngineConfigurationLocked(apps)
         syncInterfacesLocked()
         val rules = rulesRepository.current()
         val uids = uidsFor(rules, apps)
         val command = engine.sync(rules, uids)
-        val verified = ApplyVerifier.verify(rules.enabled, uids.size, command.status, command.result.ok)
+        val verified = command.result.ok &&
+            ApplyVerifier.verify(rules.enabled, uids.size, command.status, true) &&
+            proven(rules, apps, command.status)
         lastApplyFailed = !verified
         _status.value = command.status
         publish(ProtectionEvaluator.evaluate(rules, command.status, apps, !verified))
@@ -193,8 +226,11 @@ class EngineCoordinator(
         val command = engine.panic()
         val status = command.status
         _status.value = status
-        val verified = command.result.ok && status.rulesV4 == 0 && status.rulesV6 == 0 &&
-            !status.jumpV4 && !status.jumpV6
+        val verified = command.result.ok &&
+            status.rulesV4 == 0 && status.rulesV6 == 0 &&
+            !status.jumpV4 && !status.jumpV6 &&
+            RuleVerifier.checkEmpty(4, status).ok &&
+            RuleVerifier.checkEmpty(6, status).ok
         if (verified) {
             rulesRepository.replace(rulesRepository.current().copy(enabled = false))
             lastApplyFailed = false
@@ -214,6 +250,7 @@ class EngineCoordinator(
     }
 
     suspend fun installModule(apps: List<AppEntry>): ApplyResult = mutex.withLock {
+        beginCheck()
         val result = engine.installModule()
         if (!result.ok) {
             val status = engine.status()
@@ -245,6 +282,7 @@ class EngineCoordinator(
     }
 
     suspend fun restartDaemon(apps: List<AppEntry>): ApplyResult = mutex.withLock {
+        beginCheck()
         val command = engine.restartDaemon()
         val status = engine.status()
         _status.value = status
@@ -311,4 +349,9 @@ class EngineCoordinator(
 
     private fun uidsFor(rules: RuleSet, apps: List<AppEntry>): List<Int> =
         ProtectionEvaluator.expectedUids(rules, apps)
+
+    companion object {
+        /** Nothing is claimed until the first complete verification. */
+        val INITIAL_STATE: ProtectionState = ProtectionState.CHECKING
+    }
 }

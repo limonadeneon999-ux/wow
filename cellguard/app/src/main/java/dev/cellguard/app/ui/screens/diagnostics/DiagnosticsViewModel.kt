@@ -3,6 +3,8 @@ package dev.cellguard.app.ui.screens.diagnostics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.cellguard.app.core.model.EngineStatus
+import dev.cellguard.app.core.model.ProtectionIssue
+import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.model.NetInfo
 import dev.cellguard.app.core.model.UiMessage
 import dev.cellguard.app.di.AppContainer
@@ -15,6 +17,8 @@ import kotlinx.coroutines.launch
 data class DiagnosticsUiState(
     val loading: Boolean = true,
     val status: EngineStatus = EngineStatus(),
+    val protection: ProtectionState = ProtectionState.CHECKING,
+    val protectionIssue: ProtectionIssue? = null,
     val network: NetInfo = NetInfo(),
     val root: Boolean? = null,
     val interfaces: List<String> = emptyList(),
@@ -34,6 +38,16 @@ class DiagnosticsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.coordinator.network.collect { net ->
                 _state.update { it.copy(network = net) }
+            }
+        }
+        viewModelScope.launch {
+            container.coordinator.protection.collect { protection ->
+                _state.update { it.copy(protection = protection) }
+            }
+        }
+        viewModelScope.launch {
+            container.coordinator.protectionIssue.collect { issue ->
+                _state.update { it.copy(protectionIssue = issue) }
             }
         }
         refresh()

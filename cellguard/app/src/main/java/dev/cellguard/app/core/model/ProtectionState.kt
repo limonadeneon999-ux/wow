@@ -2,6 +2,9 @@ package dev.cellguard.app.core.model
 
 /** What the interface is allowed to claim about the cellular firewall. */
 enum class ProtectionState {
+    /** No complete verification has been done yet: nothing may be claimed. */
+    CHECKING,
+
     /** Protection disabled by the user, and the absence of rules is verified. */
     OFF,
 
@@ -44,8 +47,20 @@ enum class ProtectionIssue {
     /** The engine holds a different number of UIDs than the installed apps. */
     UID_MISMATCH,
 
-    /** A family has fewer or more rules than expected. */
-    RULES_INCOMPLETE,
+    /** The kernel listing could not be read or a rule shape is unknown. */
+    RULES_UNREADABLE,
+
+    /** Installed rules differ from the expected rules (field, missing, extra, duplicate). */
+    RULES_MISMATCH,
+
+    /** Same rules, unexpected order: the chain was not written by CELLGUARD. */
+    RULE_ORDER_MISMATCH,
+
+    /** Several jumps from OUTPUT to CELLGUARD chains for the same family. */
+    JUMP_DUPLICATED,
+
+    /** A jump exists but does not come from OUTPUT or does not target a CELLGUARD chain. */
+    JUMP_MISMATCH,
 
     /** A family has no jump from OUTPUT: its rules are not in the traffic path. */
     JUMP_MISSING,

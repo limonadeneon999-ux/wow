@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.cellguard.app.core.model.EngineStatus
+import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.model.Transport
 import dev.cellguard.app.ui.components.CgButton
 import dev.cellguard.app.ui.components.CgCard
@@ -73,6 +74,7 @@ fun DiagnosticsScreen(
     onDismissSelfTest: () -> Unit,
 ) {
     val palette = LocalCgPalette.current
+    val verified = state.protection == ProtectionState.ACTIVE
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf("") }
@@ -123,15 +125,15 @@ fun DiagnosticsScreen(
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
-                                    (if (state.status.active) CgAccents.Turquoise else palette.warning)
+                                    (if (verified) CgAccents.Turquoise else palette.warning)
                                         .copy(alpha = 0.14f)
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = if (state.status.active) CgIcons.ShieldCheck else CgIcons.Shield,
+                                imageVector = if (verified) CgIcons.ShieldCheck else CgIcons.Shield,
                                 contentDescription = null,
-                                tint = if (state.status.active) CgAccents.Turquoise else palette.warning,
+                                tint = if (verified) CgAccents.Turquoise else palette.warning,
                                 modifier = Modifier.size(21.dp),
                             )
                         }
@@ -139,10 +141,14 @@ fun DiagnosticsScreen(
                         Column {
                             Text(
                                 text = when {
-                                    state.status.active -> "Moteur opérationnel"
+                                    state.protection == ProtectionState.CHECKING -> "Vérification en cours"
+                                    state.protection == ProtectionState.ACTIVE && state.status.daemonRunning ->
+                                        "Moteur opérationnel et vérifié"
+                                    state.protection == ProtectionState.ACTIVE -> "Règles vérifiées · démon arrêté"
+                                    state.protection == ProtectionState.OFF -> "Protection désactivée"
+                                    state.protection == ProtectionState.PENDING -> "En attente du réseau cellulaire"
                                     !state.status.moduleInstalled -> "Module absent"
-                                    !state.status.daemonRunning -> "Démon arrêté"
-                                    else -> "Moteur en attente"
+                                    else -> "Vérification en échec"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = palette.textPrimary,

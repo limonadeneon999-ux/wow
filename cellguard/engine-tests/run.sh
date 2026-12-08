@@ -158,6 +158,36 @@ check "stored UID applies no rule" "0" "$(rules_of 4)"
 check "traffic allowed while disabled" "ACCEPT" "$(sim 10123 rmnet_data0)"
 
 # ---------------------------------------------------------------------------
+section "T4c - canonical rule listing for the app verifier"
+reset_env
+"$CTL" apply force >/dev/null
+LIST=$("$CTL" status)
+check "one v4 line per uid and interface" "2" "$(echo "$LIST" | grep -c '^R|4|')"
+check "v4 line carries every field" \
+    "4|CELLGUARD4_A|10123|rmnet_data0|REJECT|icmp-port-unreachable" \
+    "$(echo "$LIST" | grep '^R|4|' | grep '|10123|' | head -n 1 | sed 's/^R|//')"
+check "v6 line uses the icmp6 reject code" "icmp6-port-unreachable" \
+    "$(echo "$LIST" | grep '^R|6|' | head -n 1 | cut -d'|' -f7)"
+check "the jump is reported" "J|4|OUTPUT|CELLGUARD4_A" "$(echo "$LIST" | grep '^J|4|')"
+check "v4 listing is readable" "1" "$(echo "$LIST" | grep '^rules_dump_4=' | cut -d= -f2)"
+check "v6 listing is readable" "1" "$(echo "$LIST" | grep '^rules_dump_6=' | cut -d= -f2)"
+"$CTL" interfaces rmnet_data0,rmnet_data1 >/dev/null
+check "a new interface appears in the listing" "2" "$("$CTL" status | grep -c '^R|4|.*rmnet_data1')"
+"$CTL" interfaces rmnet_data0 >/dev/null
+check "a removed interface leaves no line" "0" "$("$CTL" status | grep -c '^R|4|.*rmnet_data1')"
+printf 'CELLGUARD 1\nenabled=1\nmode=drop\nblocked=10123\nblocked=10145\n' > "$CELLGUARD_STATE/rules.conf"
+"$CTL" apply force >/dev/null
+check "drop mode is listed without a reject code" "DROP|-" \
+    "$("$CTL" status | grep '^R|4|' | head -n 1 | cut -d'|' -f6,7 | sed 's/^DROP-$/DROP|-/')"
+ACT=$("$CTL" status | grep '^J|4|' | cut -d'|' -f4)
+"$IPT" -A "$ACT" -m owner --uid-owner 10123 -o rmnet_data0 -j ACCEPT
+check "a foreign rule is listed with its own target" "1" "$("$CTL" status | grep -c '^R|4|.*|ACCEPT|')"
+"$IPT" -F "$ACT"
+"$IPT" -A "$ACT" -j LOG
+check "an unknown rule shape is flagged" "1" "$("$CTL" status | grep -c '^U|4|')"
+"$IPT" -F "$ACT"
+
+# ---------------------------------------------------------------------------
 section "T5 - invalid configurations are rejected"
 reset_env
 printf 'CELLGUARD 1\nenabled=1\nblocked=1000\n' > "$WORK/bad1.conf"
@@ -434,6 +464,18 @@ check "rules still applied" "2" "$(rules_of 4)"
 check "daemon restarted after failure" "yes" "$([ -f "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
 "$CELLGUARD_MODDIR/bin/cellguardctl" daemon stop >/dev/null 2>&1
 
+
+# ---------------------------------------------------------------------------
+section "T25 - a restore that cannot be proven is reported as failed"
+reset_env
+"$CTL" apply force >/dev/null
+conf_before=$(cat "$CELLGUARD_STATE/rules.conf")
+"$IPT" -F CELLGUARD4_A   # external damage: the live chain lost its rules
+OUT=$(FAKE_FAIL=N:CELLGUARD4_A,N:CELLGUARD4_B "$CTL" sync "$WORK/cand3.conf")
+check "sync reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "rollback is reported failed, not ok" "failed" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
+check "config unchanged after a failed restore" "$conf_before" "$(cat "$CELLGUARD_STATE/rules.conf")"
+check "the damage stays visible in the status" "0" "$(status_field rules_v4)"
 
 # ---------------------------------------------------------------------------
 printf '\n==========================================\n'

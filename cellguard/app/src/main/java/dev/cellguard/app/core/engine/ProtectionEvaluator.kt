@@ -9,9 +9,13 @@ import dev.cellguard.app.core.model.RuleSet
 
 /**
  * Turns the verified engine status into the only states the interface may
- * display. ACTIVE requires proof: same mode, same UIDs, and for each family a
- * jump plus (blocked UIDs × cellular interfaces) rules. OFF requires proof too:
- * a disabled engine with no UID, no rule and no jump.
+ * display. Nothing is claimed without proof:
+ *
+ * - ACTIVE: same mode, same UIDs, and the exact expected rules in both families,
+ *   behind exactly one jump, with nothing left in the other chain;
+ * - OFF: reachable engine, disabled configuration, no UID, no rule, no jump;
+ * - PENDING: saved but not adopted yet, or no cellular interface;
+ * - ERROR: anything that cannot be proven.
  */
 object ProtectionEvaluator {
 
@@ -45,36 +49,29 @@ object ProtectionEvaluator {
         }
 
         if (!rules.enabled) {
-            val clean = !status.enabled &&
-                status.blockedUidCount == 0 &&
-                status.rulesV4 == 0 && status.rulesV6 == 0 &&
-                !status.jumpV4 && !status.jumpV6
-            return if (clean) ProtectionEvaluation.OFF else error(ProtectionIssue.DISABLE_NOT_VERIFIED)
+            if (status.enabled) return error(ProtectionIssue.DISABLE_NOT_VERIFIED)
+            if (status.blockedUidCount != 0) return error(ProtectionIssue.DISABLE_NOT_VERIFIED)
+            RuleVerifier.checkEmpty(4, status).let { if (!it.ok) return error(it.issue!!) }
+            RuleVerifier.checkEmpty(6, status).let { if (!it.ok) return error(it.issue!!) }
+            return ProtectionEvaluation.OFF
         }
 
-        // A missing family is never "safe by default": its traffic would escape.
         if (!status.iptables && !status.ip6tables) return error(ProtectionIssue.NO_FIREWALL_BACKEND)
-        if (!status.iptables) return error(ProtectionIssue.IPV4_BACKEND_MISSING)
-        if (!status.ip6tables) return error(ProtectionIssue.IPV6_BACKEND_MISSING)
-
         if (!status.enabled) return pending(ProtectionIssue.NOT_APPLIED)
         if (status.mode != rules.mode) return error(ProtectionIssue.MODE_MISMATCH)
         if (status.cellInterfaces.isEmpty()) return pending(ProtectionIssue.NO_CELLULAR_INTERFACE)
 
-        val expectedUids = expectedUids(rules, apps).size
-        if (status.blockedUidCount != expectedUids) return error(ProtectionIssue.UID_MISMATCH)
+        val uids = expectedUids(rules, apps)
+        if (status.blockedUidCount != uids.size) return error(ProtectionIssue.UID_MISMATCH)
 
-        if (expectedUids == 0) {
-            val clean = status.rulesV4 == 0 && status.rulesV6 == 0 && !status.jumpV4 && !status.jumpV6
-            return if (clean) active() else error(ProtectionIssue.RESIDUAL_RULES)
+        if (uids.isEmpty()) {
+            RuleVerifier.checkEmpty(4, status).let { if (!it.ok) return error(it.issue!!) }
+            RuleVerifier.checkEmpty(6, status).let { if (!it.ok) return error(it.issue!!) }
+            return active()
         }
 
-        if (!status.jumpV4 || !status.jumpV6) return error(ProtectionIssue.JUMP_MISSING)
-
-        val expected = expectedUids * status.cellInterfaces.size
-        if (status.rulesV4 != expected || status.rulesV6 != expected) {
-            return error(ProtectionIssue.RULES_INCOMPLETE)
-        }
+        RuleVerifier.checkFamily(4, status, uids, rules.mode).let { if (!it.ok) return error(it.issue!!) }
+        RuleVerifier.checkFamily(6, status, uids, rules.mode).let { if (!it.ok) return error(it.issue!!) }
         return active()
     }
 

@@ -61,7 +61,7 @@ import java.util.Date
 import java.util.Locale
 
 private val COUNTER_ISSUES = setOf(
-    ProtectionIssue.RULES_INCOMPLETE,
+    ProtectionIssue.RULES_MISMATCH,
     ProtectionIssue.JUMP_MISSING,
     ProtectionIssue.UID_MISMATCH,
     ProtectionIssue.RESIDUAL_RULES,
@@ -229,6 +229,7 @@ private fun HeroCard(
     val protection = state.protection
     val active = protection == ProtectionState.ACTIVE
     val accent = when (protection) {
+        ProtectionState.CHECKING -> palette.textSecondary
         ProtectionState.ACTIVE -> CgAccents.Turquoise
         ProtectionState.PENDING -> palette.warning
         ProtectionState.ERROR -> palette.danger
@@ -263,6 +264,7 @@ private fun HeroCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = when (protection) {
+                                ProtectionState.CHECKING -> "VÉRIFICATION"
                                 ProtectionState.ACTIVE -> "ACTIVE"
                                 ProtectionState.PENDING -> "EN ATTENTE"
                                 ProtectionState.ERROR -> "ERREUR"
@@ -277,6 +279,7 @@ private fun HeroCard(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = when (protection) {
+                                ProtectionState.CHECKING -> "Lecture du noyau en cours"
                                 ProtectionState.OFF -> "Aucune restriction n'est appliquée"
                                 ProtectionState.ERROR -> state.protectionIssue.shortLabel()
                                 ProtectionState.PENDING ->
@@ -292,20 +295,22 @@ private fun HeroCard(
                         Spacer(Modifier.height(12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = if (state.status.active) CgIcons.ShieldCheck else CgIcons.Shield,
+                                imageVector = if (active) CgIcons.ShieldCheck else CgIcons.Shield,
                                 contentDescription = null,
-                                tint = if (state.status.active) CgAccents.Turquoise else palette.textMuted,
+                                tint = if (active) CgAccents.Turquoise else palette.textMuted,
                                 modifier = Modifier.size(14.dp),
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = when {
-                                    state.status.active -> "Moteur opérationnel"
-                                    state.status.enforced -> "Règles actives · démon arrêté"
+                                    protection == ProtectionState.CHECKING -> "Vérification en cours"
+                                    protection == ProtectionState.ACTIVE && state.status.daemonRunning ->
+                                        "Moteur opérationnel"
+                                    protection == ProtectionState.ACTIVE -> "Règles vérifiées · démon arrêté"
                                     else -> "Moteur inactif"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (state.status.active) CgAccents.Turquoise else palette.textMuted,
+                                color = if (active) CgAccents.Turquoise else palette.textMuted,
                             )
                         }
                     }

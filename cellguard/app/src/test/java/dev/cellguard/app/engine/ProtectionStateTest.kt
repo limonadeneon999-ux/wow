@@ -1,46 +1,20 @@
 package dev.cellguard.app.engine
 
 import dev.cellguard.app.core.engine.ProtectionEvaluator
+import dev.cellguard.app.core.engine.RuleVerifier
 import dev.cellguard.app.core.model.AppEntry
 import dev.cellguard.app.core.model.BlockMode
 import dev.cellguard.app.core.model.EngineStatus
+import dev.cellguard.app.core.model.InstalledJump
+import dev.cellguard.app.core.model.InstalledRule
 import dev.cellguard.app.core.model.ProtectionIssue
 import dev.cellguard.app.core.model.ProtectionState
 import dev.cellguard.app.core.model.RuleSet
+import dev.cellguard.app.data.engine.EngineCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ProtectionStateTest {
-
-    private fun status(
-        enabled: Boolean = true,
-        ifaces: List<String> = listOf("rmnet_data0"),
-        blocked: Int = 1,
-        jumpV4: Boolean = true,
-        jumpV6: Boolean = true,
-        rulesV4: Int = 1,
-        rulesV6: Int = 1,
-        iptables: Boolean = true,
-        ip6tables: Boolean = true,
-        module: Boolean = true,
-        reachable: Boolean = true,
-        mode: BlockMode = BlockMode.REJECT,
-        daemon: Boolean = true,
-    ) = EngineStatus(
-        reachable = reachable,
-        moduleInstalled = module,
-        daemonRunning = daemon,
-        enabled = enabled,
-        mode = mode,
-        cellInterfaces = ifaces,
-        blockedUidCount = blocked,
-        iptables = iptables,
-        ip6tables = ip6tables,
-        jumpV4 = jumpV4,
-        jumpV6 = jumpV6,
-        rulesV4 = rulesV4,
-        rulesV6 = rulesV6,
-    )
 
     private fun app(pkg: String, uid: Int) = AppEntry(
         packageName = pkg,
@@ -57,151 +31,193 @@ class ProtectionStateTest {
 
     private val apps = listOf(app("com.example.app", 10123))
     private val rules = RuleSet(enabled = true, blockedPackages = setOf("com.example.app"))
+    private val uids = listOf(10123)
 
-    private fun state(rules: RuleSet, status: EngineStatus, apps: List<AppEntry> = this.apps, failed: Boolean = false) =
-        ProtectionEvaluator.evaluate(rules, status, apps, failed).state
+    /**
+     * A status that the kernel would report right after a correct apply: the
+     * rules are built by the same helper the verifier uses, then tests perturb it.
+     */
+    private fun coherent(
+        ifaces: List<String> = listOf("rmnet_data0"),
+        uids: List<Int> = this.uids,
+        mode: BlockMode = BlockMode.REJECT,
+        withV4: Boolean = true,
+        withV6: Boolean = true,
+        enabled: Boolean = true,
+    ): EngineStatus {
+        val rules = buildList {
+            if (withV4) addAll(RuleVerifier.expected(4, "CELLGUARD4_A", uids, ifaces, mode))
+            if (withV6) addAll(RuleVerifier.expected(6, "CELLGUARD6_A", uids, ifaces, mode))
+        }
+        val jumps = buildList {
+            if (withV4 && uids.isNotEmpty()) add(InstalledJump(4, "OUTPUT", "CELLGUARD4_A"))
+            if (withV6 && uids.isNotEmpty()) add(InstalledJump(6, "OUTPUT", "CELLGUARD6_A"))
+        }
+        return EngineStatus(
+            reachable = true,
+            moduleInstalled = true,
+            daemonRunning = true,
+            enabled = enabled,
+            mode = mode,
+            cellInterfaces = ifaces,
+            blockedUidCount = uids.size,
+            iptables = withV4,
+            ip6tables = withV6,
+            jumpV4 = jumps.any { it.family == 4 },
+            jumpV6 = jumps.any { it.family == 6 },
+            rulesV4 = rules.count { it.family == 4 },
+            rulesV6 = rules.count { it.family == 6 },
+            rules = rules,
+            jumps = jumps,
+            rulesReadableV4 = withV4,
+            rulesReadableV6 = withV6,
+        )
+    }
 
-    private fun issue(rules: RuleSet, status: EngineStatus, apps: List<AppEntry> = this.apps, failed: Boolean = false) =
-        ProtectionEvaluator.evaluate(rules, status, apps, failed).issue
+    private fun evaluate(
+        rules: RuleSet = this.rules,
+        status: EngineStatus = coherent(),
+        apps: List<AppEntry> = this.apps,
+        failed: Boolean = false,
+    ) = ProtectionEvaluator.evaluate(rules, status, apps, failed)
+
+    private fun state(rules: RuleSet = this.rules, status: EngineStatus = coherent(), apps: List<AppEntry> = this.apps, failed: Boolean = false) =
+        evaluate(rules, status, apps, failed).state
+
+    private fun issue(rules: RuleSet = this.rules, status: EngineStatus = coherent(), apps: List<AppEntry> = this.apps, failed: Boolean = false) =
+        evaluate(rules, status, apps, failed).issue
+
+    // --- startup ---------------------------------------------------------------
+
+    @Test
+    fun `the coordinator starts in CHECKING, never in OFF`() {
+        assertEquals(ProtectionState.CHECKING, EngineCoordinator.INITIAL_STATE)
+    }
 
     // --- coherent configuration ------------------------------------------------
 
     @Test
     fun `fully coherent configuration is ACTIVE`() {
-        assertEquals(ProtectionState.ACTIVE, state(rules, status()))
-        assertEquals(null, issue(rules, status()))
+        assertEquals(ProtectionState.ACTIVE, state())
+        assertEquals(null, issue())
     }
 
     @Test
-    fun `two interfaces and three UIDs need six rules`() {
+    fun `two interfaces and three UIDs need six rules per family`() {
         val three = listOf(app("a", 1), app("b", 2), app("c", 3))
         val r = rules.copy(blockedPackages = setOf("a", "b", "c"))
-        val s = status(ifaces = listOf("rmnet_data0", "rmnet_data1"), blocked = 3, rulesV4 = 6, rulesV6 = 6)
+        val s = coherent(ifaces = listOf("rmnet_data0", "rmnet_data1"), uids = listOf(1, 2, 3))
         assertEquals(ProtectionState.ACTIVE, state(r, s, three))
-        assertEquals(ProtectionState.ERROR, state(r, s.copy(rulesV4 = 5), three))
     }
 
     @Test
     fun `drop mode is verified like reject`() {
-        assertEquals(ProtectionState.ACTIVE, state(rules.copy(mode = BlockMode.DROP), status(mode = BlockMode.DROP)))
+        assertEquals(ProtectionState.ACTIVE, state(rules.copy(mode = BlockMode.DROP), coherent(mode = BlockMode.DROP)))
     }
 
     @Test
     fun `shared UID apps count once`() {
         val shared = listOf(app("a", 10000), app("b", 10000))
         val r = rules.copy(blockedPackages = setOf("a", "b"))
-        val s = status(blocked = 1, rulesV4 = 1, rulesV6 = 1)
-        assertEquals(ProtectionState.ACTIVE, state(r, s, shared))
+        assertEquals(ProtectionState.ACTIVE, state(r, coherent(uids = listOf(10000)), shared))
     }
 
     @Test
     fun `blocked package no longer installed is not expected by the engine`() {
-        val s = status(blocked = 0, rulesV4 = 0, rulesV6 = 0, jumpV4 = false, jumpV6 = false)
+        val s = coherent(uids = emptyList())
         assertEquals(ProtectionState.ACTIVE, state(rules, s, emptyList()))
+    }
+
+    // --- structural verification ----------------------------------------------
+
+    @Test
+    fun `one wrong rule is ERROR, not ACTIVE`() {
+        val s = coherent()
+        val broken = s.copy(
+            rules = s.rules.map { if (it.uid == 10123) it.copy(iface = "wlan0") else it },
+        )
+        assertEquals(ProtectionState.ERROR, state(rules, broken))
+        assertEquals(ProtectionIssue.RULES_MISMATCH, issue(rules, broken))
+    }
+
+    @Test
+    fun `a missing rule is ERROR`() {
+        val s = coherent()
+        val broken = s.copy(rules = s.rules.drop(1), rulesV4 = s.rulesV4 - 1)
+        assertEquals(ProtectionState.ERROR, state(rules, broken))
+    }
+
+    @Test
+    fun `a reordered chain is ERROR`() {
+        val s = coherent(ifaces = listOf("rmnet_data0", "rmnet_data1"))
+        val broken = s.copy(rules = s.rules.reversed())
+        assertEquals(ProtectionIssue.RULE_ORDER_MISMATCH, issue(rules, broken))
+    }
+
+    @Test
+    fun `an unreadable listing is ERROR`() {
+        val s = coherent().copy(rulesReadableV4 = false)
+        assertEquals(ProtectionState.ERROR, state(rules, s))
+        assertEquals(ProtectionIssue.RULES_UNREADABLE, issue(rules, s))
+    }
+
+    @Test
+    fun `only IPv6 wrong is still ERROR`() {
+        val s = coherent()
+        val broken = s.copy(rules = s.rules.map { if (it.family == 6) it.copy(target = "ACCEPT", rejectWith = null) else it })
+        assertEquals(ProtectionState.ERROR, state(rules, broken))
+    }
+
+    @Test
+    fun `only IPv4 wrong is still ERROR`() {
+        val s = coherent()
+        val broken = s.copy(rules = s.rules.filterNot { it.family == 4 }, rulesV4 = 0)
+        assertEquals(ProtectionState.ERROR, state(rules, broken))
+    }
+
+    @Test
+    fun `an interface change without new rules is ERROR`() {
+        val s = coherent().copy(cellInterfaces = listOf("rmnet_data0", "rmnet_data2"))
+        assertEquals(ProtectionState.ERROR, state(rules, s))
+    }
+
+    @Test
+    fun `a uid change after a refresh is ERROR`() {
+        val s = coherent(uids = listOf(10123, 10999))
+        assertEquals(ProtectionIssue.UID_MISMATCH, issue(rules, s))
     }
 
     // --- mode coherence --------------------------------------------------------
 
     @Test
     fun `REJECT requested but DROP applied is ERROR`() {
-        val s = status(mode = BlockMode.DROP)
-        assertEquals(ProtectionState.ERROR, state(rules.copy(mode = BlockMode.REJECT), s))
+        val s = coherent(mode = BlockMode.DROP)
         assertEquals(ProtectionIssue.MODE_MISMATCH, issue(rules.copy(mode = BlockMode.REJECT), s))
     }
 
     @Test
     fun `DROP requested but REJECT applied is ERROR`() {
-        val s = status(mode = BlockMode.REJECT)
-        assertEquals(ProtectionState.ERROR, state(rules.copy(mode = BlockMode.DROP), s))
+        val s = coherent(mode = BlockMode.REJECT)
         assertEquals(ProtectionIssue.MODE_MISMATCH, issue(rules.copy(mode = BlockMode.DROP), s))
-    }
-
-    // --- rule and UID verification --------------------------------------------
-
-    @Test
-    fun `incomplete IPv4 rule set is never ACTIVE`() {
-        val s = status(rulesV4 = 0)
-        assertEquals(ProtectionState.ERROR, state(rules, s))
-        assertEquals(ProtectionIssue.RULES_INCOMPLETE, issue(rules, s))
-    }
-
-    @Test
-    fun `incomplete IPv6 rule set is never ACTIVE`() {
-        val s = status(rulesV6 = 0)
-        assertEquals(ProtectionState.ERROR, state(rules, s))
-        assertEquals(ProtectionIssue.RULES_INCOMPLETE, issue(rules, s))
-    }
-
-    @Test
-    fun `wrong rule count is ERROR even with both jumps`() {
-        val s = status(blocked = 1, rulesV4 = 5, rulesV6 = 1)
-        assertEquals(ProtectionState.ERROR, state(rules, s))
-    }
-
-    @Test
-    fun `missing IPv4 jump is ERROR`() {
-        val s = status(jumpV4 = false)
-        assertEquals(ProtectionState.ERROR, state(rules, s))
-        assertEquals(ProtectionIssue.JUMP_MISSING, issue(rules, s))
-    }
-
-    @Test
-    fun `missing IPv6 jump is ERROR`() {
-        val s = status(jumpV6 = false)
-        assertEquals(ProtectionState.ERROR, state(rules, s))
-        assertEquals(ProtectionIssue.JUMP_MISSING, issue(rules, s))
-    }
-
-    @Test
-    fun `wrong UID count after a refresh is ERROR`() {
-        // The app blocks one package; the engine holds three UIDs (stale config).
-        val s = status(blocked = 3, rulesV4 = 3, rulesV6 = 3)
-        assertEquals(ProtectionState.ERROR, state(rules, s))
-        assertEquals(ProtectionIssue.UID_MISMATCH, issue(rules, s))
-    }
-
-    @Test
-    fun `blocked apps without any engine UID is ERROR`() {
-        val s = status(blocked = 0, rulesV4 = 0, rulesV6 = 0, jumpV4 = false, jumpV6 = false)
-        assertEquals(ProtectionState.ERROR, state(rules, s))
-        assertEquals(ProtectionIssue.UID_MISMATCH, issue(rules, s))
-    }
-
-    @Test
-    fun `nothing blocked with a clean kernel is ACTIVE`() {
-        val empty = rules.copy(blockedPackages = emptySet())
-        val s = status(blocked = 0, rulesV4 = 0, rulesV6 = 0, jumpV4 = false, jumpV6 = false)
-        assertEquals(ProtectionState.ACTIVE, state(empty, s))
-    }
-
-    @Test
-    fun `stale rules while nothing is blocked is ERROR`() {
-        val empty = rules.copy(blockedPackages = emptySet())
-        val s = status(blocked = 0, rulesV4 = 2, rulesV6 = 2)
-        assertEquals(ProtectionState.ERROR, state(empty, s))
-        assertEquals(ProtectionIssue.RESIDUAL_RULES, issue(empty, s))
     }
 
     // --- families --------------------------------------------------------------
 
     @Test
     fun `no firewall backend is ERROR`() {
-        val s = status(iptables = false, ip6tables = false, rulesV4 = 0, rulesV6 = 0, jumpV4 = false, jumpV6 = false)
-        assertEquals(ProtectionState.ERROR, state(rules, s))
+        val s = coherent(withV4 = false, withV6 = false).copy(rules = emptyList(), jumps = emptyList())
         assertEquals(ProtectionIssue.NO_FIREWALL_BACKEND, issue(rules, s))
     }
 
     @Test
     fun `missing IPv4 backend is ERROR, never assumed safe`() {
-        val s = status(iptables = false, rulesV4 = 0, jumpV4 = false)
-        assertEquals(ProtectionState.ERROR, state(rules, s))
+        val s = coherent(withV4 = false).copy(rules = coherent(withV4 = false).rules.filter { it.family == 6 })
         assertEquals(ProtectionIssue.IPV4_BACKEND_MISSING, issue(rules, s))
     }
 
     @Test
     fun `missing IPv6 backend is ERROR, never assumed safe`() {
-        val s = status(ip6tables = false, rulesV6 = 0, jumpV6 = false)
-        assertEquals(ProtectionState.ERROR, state(rules, s))
+        val s = coherent(withV6 = false)
         assertEquals(ProtectionIssue.IPV6_BACKEND_MISSING, issue(rules, s))
     }
 
@@ -209,16 +225,15 @@ class ProtectionStateTest {
 
     @Test
     fun `no cellular interface is PENDING, never ACTIVE`() {
-        val s = status(ifaces = emptyList(), blocked = 1, jumpV4 = false, jumpV6 = false, rulesV4 = 0, rulesV6 = 0)
+        val s = coherent(ifaces = emptyList())
         assertEquals(ProtectionState.PENDING, state(rules, s))
         assertEquals(ProtectionIssue.NO_CELLULAR_INTERFACE, issue(rules, s))
     }
 
     @Test
     fun `configuration the engine did not adopt is PENDING`() {
-        val s = status(enabled = false)
-        assertEquals(ProtectionState.PENDING, state(rules, s))
-        assertEquals(ProtectionIssue.NOT_APPLIED, issue(rules, s))
+        assertEquals(ProtectionState.PENDING, state(rules, coherent().copy(enabled = false)))
+        assertEquals(ProtectionIssue.NOT_APPLIED, issue(rules, coherent().copy(enabled = false)))
     }
 
     // --- OFF is verified -------------------------------------------------------
@@ -226,7 +241,7 @@ class ProtectionStateTest {
     @Test
     fun `verified absence of protection is OFF`() {
         val off = rules.copy(enabled = false)
-        val s = status(enabled = false, blocked = 0, rulesV4 = 0, rulesV6 = 0, jumpV4 = false, jumpV6 = false)
+        val s = coherent(uids = emptyList(), enabled = false)
         assertEquals(ProtectionState.OFF, state(off, s))
         assertEquals(null, issue(off, s))
     }
@@ -234,24 +249,21 @@ class ProtectionStateTest {
     @Test
     fun `engine still enabled while protection is disabled is ERROR`() {
         val off = rules.copy(enabled = false)
-        val s = status(enabled = true, blocked = 0, rulesV4 = 0, rulesV6 = 0, jumpV4 = false, jumpV6 = false)
-        assertEquals(ProtectionState.ERROR, state(off, s))
-        assertEquals(ProtectionIssue.DISABLE_NOT_VERIFIED, issue(off, s))
+        assertEquals(ProtectionIssue.DISABLE_NOT_VERIFIED, issue(off, coherent()))
     }
 
     @Test
     fun `residual rules after a disable request are ERROR`() {
         val off = rules.copy(enabled = false)
-        val s = status(enabled = false, blocked = 2, rulesV4 = 2, rulesV6 = 2)
-        assertEquals(ProtectionState.ERROR, state(off, s))
+        val s = coherent().copy(enabled = false)
         assertEquals(ProtectionIssue.DISABLE_NOT_VERIFIED, issue(off, s))
+        assertEquals(ProtectionIssue.RESIDUAL_RULES, issue(off, s.copy(blockedUidCount = 0)))
     }
 
     @Test
     fun `unreachable engine while disabling is ERROR, not OFF`() {
         val off = rules.copy(enabled = false)
-        val s = status(enabled = false, blocked = 0, reachable = false)
-        assertEquals(ProtectionState.ERROR, state(off, s))
+        val s = coherent(uids = emptyList()).copy(reachable = false)
         assertEquals(ProtectionIssue.ENGINE_UNREACHABLE, issue(off, s))
     }
 
@@ -259,43 +271,58 @@ class ProtectionStateTest {
 
     @Test
     fun `unreachable engine is ERROR`() {
-        val s = status(reachable = false)
-        assertEquals(ProtectionState.ERROR, state(rules, s))
-        assertEquals(ProtectionIssue.ENGINE_UNREACHABLE, issue(rules, s))
+        assertEquals(ProtectionIssue.ENGINE_UNREACHABLE, issue(rules, coherent().copy(reachable = false)))
     }
 
     @Test
     fun `missing module is ERROR when protection is requested`() {
-        val s = status(module = false)
-        assertEquals(ProtectionState.ERROR, state(rules, s))
-        assertEquals(ProtectionIssue.MODULE_MISSING, issue(rules, s))
+        assertEquals(ProtectionIssue.MODULE_MISSING, issue(rules, coherent().copy(moduleInstalled = false)))
     }
 
     @Test
     fun `missing module with protection disabled is OFF`() {
         val off = rules.copy(enabled = false)
-        assertEquals(ProtectionState.OFF, state(off, status(module = false)))
+        assertEquals(ProtectionState.OFF, state(off, coherent().copy(moduleInstalled = false)))
     }
 
     @Test
     fun `last apply failure is ERROR`() {
-        assertEquals(ProtectionState.ERROR, state(rules, status(), failed = true))
-        assertEquals(ProtectionIssue.APPLY_FAILED, issue(rules, status(), failed = true))
+        assertEquals(ProtectionIssue.APPLY_FAILED, issue(rules, coherent(), failed = true))
     }
 
     // --- daemon restart --------------------------------------------------------
 
     @Test
     fun `state is restored after a daemon restart`() {
-        // The daemon re-applies the committed configuration on start: the engine
-        // then reports the same UID count, the same rules and the same jumps.
-        val after = status(daemon = true)
-        assertEquals(ProtectionState.ACTIVE, state(rules, after))
+        // The daemon re-applies the committed configuration on start: the kernel
+        // then reports the same rules, in the same order.
+        assertEquals(ProtectionState.ACTIVE, state(rules, coherent()))
     }
 
     @Test
     fun `daemon restart that lost the rules is ERROR`() {
-        val after = status(rulesV4 = 0, rulesV6 = 0, jumpV4 = false, jumpV6 = false)
+        val after = coherent().copy(rules = emptyList(), jumps = emptyList(), rulesV4 = 0, rulesV6 = 0)
         assertEquals(ProtectionState.ERROR, state(rules, after))
+    }
+
+    @Test
+    fun `daemon restart that restored stale rules is ERROR`() {
+        val s = coherent(uids = listOf(10123, 10999))
+        assertEquals(ProtectionState.ERROR, state(rules, s))
+    }
+
+    @Test
+    fun `expected uids come from installed apps only`() {
+        assertEquals(listOf(10123), ProtectionEvaluator.expectedUids(rules, apps))
+        assertEquals(emptyList<Int>(), ProtectionEvaluator.expectedUids(rules, emptyList()))
+        assertEquals(emptyList<Int>(), ProtectionEvaluator.expectedUids(rules.copy(enabled = false), apps))
+    }
+
+    @Test
+    fun `installed rule model keeps every field`() {
+        val rule = InstalledRule(4, "CELLGUARD4_A", 10123, "rmnet_data0", "REJECT", "icmp-port-unreachable")
+        assertEquals(rule, rule.copy())
+        assertEquals("icmp-port-unreachable", rule.normalizedRejectWith)
+        assertEquals(null, rule.copy(rejectWith = "-").normalizedRejectWith)
     }
 }

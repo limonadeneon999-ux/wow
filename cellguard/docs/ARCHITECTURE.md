@@ -130,8 +130,8 @@ l'interface ne ment jamais sur l'état du noyau.
 ### 2.3.2 États de protection : chacun doit être prouvé
 
 L'interface n'affiche que des états dérivés du statut **vérifié**. La preuve
-repose sur trois sources croisées : la configuration enregistrée (DataStore), les
-applications installées (UID réels) et le noyau (règles comptées).
+croise trois sources : la configuration enregistrée (DataStore), les
+applications installées (UID réels) et le noyau (contenu des règles).
 
 `ProtectionEvaluator.expectedUids(rules, apps)` calcule les UID **distincts**
 réellement attendus : les applications installées dont le package est bloqué.
@@ -140,9 +140,10 @@ peuvent pas diverger. Une configuration désactivée ne demande **aucun** UID.
 
 | État | Condition (toutes obligatoires) | Affichage |
 |---|---|---|
-| `ACTIVE` | moteur joignable et module installé ; `enabled=1` ; **même mode** que celui demandé ; au moins une interface cellulaire ; `blocked_uids == UID attendus` ; pour **chaque** famille : jump présent **et** `rules == UID attendus × interfaces` | turquoise « ACTIVE » |
-| `PENDING` | configuration enregistrée, mais le moteur ne l'a pas encore adoptée (`enabled=0`), ou aucune interface cellulaire | ambre « EN ATTENTE » + explication |
-| `ERROR` | dernier apply refusé, moteur injoignable, module absent alors que la protection est demandée, backend IPv4 **ou** IPv6 absent, mode divergent, nombre d'UID divergent, règles incomplètes, jump absent, règles résiduelles, ou désactivation non vérifiée | rouge « ERREUR » + explication précise |
+| `CHECKING` | aucune vérification complète n'a encore abouti (démarrage, réouverture après erreur) | gris « VÉRIFICATION » |
+| `ACTIVE` | moteur joignable et module installé ; `enabled=1` ; même mode que la demande ; au moins une interface cellulaire ; `blocked_uids == UID attendus` ; pour **chaque** famille : un seul jump depuis `OUTPUT` vers une chaîne CELLGUARD, aucune règle dans l'autre chaîne, et les règles de la chaîne active **identiques champ par champ** aux règles attendues (UID, interface, cible, `reject-with`, ordre) | turquoise « ACTIVE » |
+| `PENDING` | configuration enregistrée mais moteur pas encore aligné (`enabled=0`), ou aucune interface cellulaire | ambre « EN ATTENTE » + explication |
+| `ERROR` | dernier apply refusé, moteur injoignable, module absent alors que la protection est demandée, backend IPv4 **ou** IPv6 absent, mode divergent, nombre d'UID divergent, **règles différentes, manquantes, en trop, dupliquées, réordonnées ou illisibles**, jump absent/dupliqué/mal formé, règles résiduelles, désactivation non vérifiée | rouge « ERREUR » + explication précise |
 | `OFF` | moteur joignable ; `enabled=0` ; `blocked_uids == 0` ; zéro règle IPv4 et IPv6 ; aucun jump CELLGUARD | gris « INACTIVE » |
 
 Deux asymétries assumées, écrites ici pour ne pas les redécouvrir :
@@ -157,13 +158,54 @@ Deux asymétries assumées, écrites ici pour ne pas les redécouvrir :
   installé) et `ERROR` quand elle est demandée.
 
 Chaque état `PENDING`/`ERROR` porte une `ProtectionIssue` (`MODE_MISMATCH`,
-`IPV6_BACKEND_MISSING`, `UID_MISMATCH`, `DISABLE_NOT_VERIFIED`, …) que
-l'interface traduit en une phrase. Le bandeau du tableau de bord ajoute les
-compteurs réels du noyau quand ils expliquent l'écart.
+`RULES_MISMATCH`, `RULE_ORDER_MISMATCH`, `JUMP_DUPLICATED`,
+`DISABLE_NOT_VERIFIED`, …) que l'interface traduit en une phrase. Le bandeau du
+tableau de bord ajoute les compteurs réels du noyau quand ils expliquent
+l'écart.
 
-`PENDING` n'est jamais présenté comme actif : les lignes d'application bloquée
-affichent « Blocage en attente du réseau cellulaire » et un bandeau explique
-pourquoi.
+### 2.3.3 Comparaison exacte des règles
+
+Compter les règles ne prouve pas leur contenu. Le moteur expose donc le contenu
+réel de ses chaînes, dans un format canonique indépendant de la mise en forme
+d'`iptables` :
+
+```
+R|<famille>|<chaîne>|<uid>|<interface>|<cible>|<reject-with>
+J|<famille>|OUTPUT|<chaîne cible>
+U|<famille>|<chaîne>|<ligne brute>        règle de forme inconnue
+rules_dump_<famille>=0|1                  le listing a-t-il pu être lu
+```
+
+`cellguardctl` produit ces lignes en analysant sa propre sortie `iptables -S`
+(awk, champ par champ) : l'application ne dépend jamais de l'espacement.
+
+Côté application, `RuleVerifier` reconstruit les règles attendues avec la même
+règle que le moteur (`RuleVerifier.expected` : UID puis interface, cible `REJECT`/`DROP`,
+code ICMPv4/v6) et compare :
+
+1. la famille est lisible, aucune règle de forme inconnue ;
+2. exactement un jump `OUTPUT -> CELLGUARDn_A|B` ;
+3. aucune règle dans l'autre chaîne (résidu) ;
+4. même nombre de règles ;
+5. même ensemble (détecte manquante, en trop, dupliquée, mauvais champ) ;
+6. même ordre (une chaîne écrite par CELLGUARD est déterministe).
+
+Toute différence ⇒ `ERROR`. `ACTIVE` n'est jamais atteint par approximation.
+
+### 2.3.4 Transactions vérifiées
+
+Une modification n'est promue dans DataStore qu'après preuve :
+
+1. configuration candidate écrite dans le cache ;
+2. `cellguardctl sync` valide, applique, puis promeut ;
+3. l'application relit le statut complet (règles incluses) ;
+4. `ApplyVerifier` (comptage) **et** `proven()` (structure) doivent réussir ;
+5. seulement alors `rulesRepository.replace(next)`.
+
+En cas d'échec, la configuration précédente est repoussée et **re-vérifiée
+structurellement** : `restored` n'est vrai que si le noyau prouve l'état
+précédent. Sinon le journal indique « RESTAURATION IMPOSSIBLE » et l'état reste
+`ERROR`.
 
 ### 2.4 Démon `cellguardd`
 

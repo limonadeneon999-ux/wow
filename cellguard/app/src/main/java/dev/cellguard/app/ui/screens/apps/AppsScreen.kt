@@ -306,6 +306,8 @@ private fun ScopeItem(label: String, value: AppScope, selected: AppScope, onClic
 private fun ProtectionBanner(state: ProtectionState, issue: ProtectionIssue?, lastError: String?) {
     val palette = LocalCgPalette.current
     val (text, tone) = when (state) {
+        ProtectionState.CHECKING ->
+            "Vérification du noyau en cours…" to palette.textMuted
         ProtectionState.PENDING ->
             (issue.explain() ?: "Configuration enregistrée : le moteur ne l'a pas encore appliquée.") to palette.warning
         ProtectionState.ERROR -> {

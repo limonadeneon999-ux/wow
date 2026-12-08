@@ -22,6 +22,15 @@ pour que `cellguardctl enable` puisse la restaurer. L'application, elle, envoie
 zéro UID quand la protection est désactivée : le fichier du moteur et l'état
 affiché ne peuvent pas se contredire.
 
+### Qui vérifie quoi
+L'application vérifie le **contenu** des règles (UID, interface, cible, code
+ICMP, ordre, jumps) à chaque lecture du moteur. Le démon, lui, compare le
+**nombre** de règles et les jumps : il répare vite et souvent, sans lancer des
+centaines de commandes `iptables` toutes les 90 s (batterie). Une divergence de
+contenu est donc détectée par l'application — qui reconstruit la chaîne au
+prochain `reconcile` — et non par le démon. En pratique, seul un autre outil
+modifiant les chaînes CELLGUARD peut créer cet écart.
+
 ### VPN
 Le filtrage s'applique aux sockets créés par l'application bloquée, en
 correspondance avec l'interface de sortie cellulaire. Lorsqu'un VPN est actif,

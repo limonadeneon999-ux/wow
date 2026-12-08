@@ -21,18 +21,19 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **77 tests, 77 réussis, 0 échec** (BUILD SUCCESSFUL).
+Résultat : **107 tests, 107 réussis, 0 échec** (BUILD SUCCESSFUL).
 
 | Classe | Couverture |
 |---|---|
 | `UidValidatorTest` (4) | UID applicatifs, UID multi-utilisateur, rejet root/système/isolé, validation des noms d'interface |
 | `RuleConfigBuilderTest` (4) | en-tête et drapeaux, configuration désactivée, tri/déduplication/validation des UID, terminaison des lignes |
-| `EngineStatusParserTest` (8) | statut complet, module absent, jump manquant, moteur sans UID bloqué, moteur désactivé, parsing `RESULT`/`ERROR`, lignes invalides |
+| `EngineStatusParserTest` (11) | statut complet, module absent, jump manquant, moteur sans UID bloqué, moteur désactivé, parsing `RESULT`/`ERROR`, lignes invalides, **lignes `R`/`J`/`U` champ par champ**, lignes répétées non fusionnées, ligne `R` malformée ignorée (jamais devinée) |
 | `AppQueryTest` (7) | tri alphabétique, recherche nom/package, filtres bloquées/autorisées, portée système/utilisateur, masquage des composants système, tris bloquées/autorisation d'abord, filtres combinés |
 | `CriticalAppsTest` (4) | protection téléphonie/System UI/réseau/IMS, auto-protection, applications normales modifiables, GMS sensible mais non protégé |
 | `ApplyVerifierTest` (9) | vérification post-application : comptage exact par UID et par interface, commande en échec, jump manquant, famille absente tolérée, état désactivé, zéro UID, aucune interface, nombre d'UID incohérent |
 | `RuleTransactionTest` (8) | décision transactionnelle : candidat vérifié → commit ; échec IPv4 avec moteur déjà revenu à l'état précédent → pas de seconde poussée ; jump IPv6 manquant ou application partielle → restauration explicite demandée ; changement de mode non appliqué → restauration ; désactivation attendant zéro règle ; cohérence `enabled`/`mode`/nombre d'UID **et** règles réellement installées |
-| `ProtectionStateTest` (31) | `ACTIVE` exige : même mode, `blocked_uids == UID attendus`, jump présent et `rules == UID attendus × interfaces` par famille ; mode divergent (REJECT↔DROP), IPv4/IPv6 incomplet, jump absent, compte faux, UID faux, backend IPv4 ou IPv6 absent, règles résiduelles, désactivation non vérifiée, moteur injoignable → `ERROR` avec la bonne `ProtectionIssue` ; `OFF` seulement si `enabled=0`, zéro UID, zéro règle et aucun jump ; module absent ⇒ `OFF` si désactivé, `ERROR` si demandé ; UID partagés comptés une fois ; paquet désinstallé non attendu ; état restauré après redémarrage du démon |
+| `ProtectionStateTest` (34) | état initial `CHECKING` ; `ACTIVE` exige : même mode, `blocked_uids == UID attendus`, et **règles structurellement identiques** dans les deux familles ; une règle fausse, manquante, réordonnée ou illisible → `ERROR` ; une seule famille incorrecte suffit ; changement d'interface ou d'UID → `ERROR` ; mode divergent, backend absent, désactivation non vérifiée, moteur injoignable → `ERROR` avec la bonne `ProtectionIssue` ; `OFF` seulement si `enabled=0`, zéro UID, zéro règle et aucun jump ; module absent ⇒ `OFF` si désactivé, `ERROR` si demandé ; reprise après redémarrage du démon |
+| `RuleVerifierTest` (24) | comparaison exacte : règle manquante, en trop, dupliquée, mauvais UID, mauvaise interface, mauvaise cible, mauvais `reject-with`, mauvaise chaîne, ordre différent, REJECT↔DROP croisés, jump absent/dupliqué/mal formé, règle résiduelle dans la chaîne inactive, famille illisible, forme de règle inconnue, code ICMPv6, `checkEmpty` (noyau propre, résiduel, backend absent, listing illisible) |
 | `EngineDumpParserTest` (3) | extraction des UID bloqués du `dump` (section config uniquement), absence de section, entrées malformées et doublons |
 
 Ce que ces tests garantissent : la génération du fichier de configuration est
@@ -55,7 +56,7 @@ Harnais : `engine-tests/run.sh` + `engine-tests/seed.py`, avec de faux binaires
 cd cellguard/engine-tests && ./run.sh
 ```
 
-Résultat : **144 assertions, 144 réussies, 0 échec** (25 sections).
+Résultat : **159 assertions, 159 réussies, 0 échec** (27 sections).
 
 Le faux `iptables` accepte une injection de panne (`FAKE_FAIL="N:CELLGUARD4_B,I:OUTPUT,…"`)
 qui permet de tester réellement les chemins d'échec : création de chaîne,
@@ -102,7 +103,7 @@ Couverture des scénarios :
 | `:app:collectDist` | APK + ZIP copiés dans `dist/` |
 | Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` (nouvelle clé 1.0.1) |
 | `minSdkVersion` / `targetSdkVersion` | 30 / 37 |
-| `versionCode` / `versionName` | 4 / 1.0.3 |
+| `versionCode` / `versionName` | 5 / 1.0.4 |
 | Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
 | Contenu de l'APK | `assets/cellguard-module.zip` présent et **identique octet pour octet** au ZIP livré |
 | Contenu du ZIP module | 9 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh` |
@@ -203,8 +204,8 @@ adb shell su -c 'iptables -S OUTPUT'
 ## 6. Empreintes des fichiers livrés
 
 ```
-0bfab2d9dc38f204b11dd79e63823cf693d8ff862096270271629b34a49594af  cellguard-1.0.3.apk
-45c53fa75aa3db041dce662fd7a378cf7c9b2af07f5bdd4910bdf946a1dffd29  cellguard-module.zip
+729b8fd2189f5096b22606acdffa7c0fa8a7b94d6af312adc73367bab3a48614  cellguard-1.0.4.apk
+9f4ac51498fc1d38a8d9bc78e8ca9b8cbdb36235e7d6a44d1a07f7da1e79035e  cellguard-module.zip
 ```
 
 Empreintes des livraisons précédentes (toujours publiées) :
@@ -213,6 +214,8 @@ Empreintes des livraisons précédentes (toujours publiées) :
 4b42e6d14cfb1ca91431b7f77c2bf556337dbbb5bc0ed433d09491337b598031  cellguard-1.0.1.apk
 5fc9798eb2db4fd7d38c9127832ab131a68625ba54b313ff0fdd80ab26acabbd  cellguard-1.0.2.apk
 a22feea53e1447494be9ce26d924974df82513ae769b9a0195e78c81aa636dad  cellguard-1.0.2 module
+0bfab2d9dc38f204b11dd79e63823cf693d8ff862096270271629b34a49594af  cellguard-1.0.3.apk
+45c53fa75aa3db041dce662fd7a378cf7c9b2af07f5bdd4910bdf946a1dffd29  cellguard-1.0.3 module
 ```
 
 Empreinte du certificat de signature :
@@ -276,6 +279,54 @@ désactivée est acceptée, ne pose ni règle ni jump, et un UID conservé dans 
 fichier n'est **pas** compté tant que `enabled=0` (`blocked_uids` reflète l'état
 effectif, pas la liste stockée). Le vrai redémarrage du démon est couvert par la
 section « daemon restart after failure » du harnais.
+
+---
+
+## 6.3 Vérification structurelle des règles (1.0.4)
+
+Le moteur expose désormais le contenu réel des chaînes, pas seulement leur
+nombre de règles. `cellguardctl status` ajoute une section canonique :
+
+```
+R|4|CELLGUARD4_A|10123|rmnet_data0|REJECT|icmp-port-unreachable
+J|4|OUTPUT|CELLGUARD4_A
+U|4|CELLGUARD4_A|-A CELLGUARD4_A -j LOG      (forme inconnue => non vérifiable)
+rules_dump_4=1
+```
+
+L'application reconstruit les règles attendues avec la même règle de
+construction que le moteur (UID puis interface, même cible, même code ICMP) et
+compare **champ par champ**, en ensemble **et** dans l'ordre. Toute différence
+donne `ERREUR`, jamais `ACTIVE`.
+
+| Cas | Attendu | Test |
+|---|---|---|
+| UID incorrect | `ERREUR · RULES_MISMATCH` | `a wrong uid is detected` |
+| Interface incorrecte | `ERREUR · RULES_MISMATCH` | `a wrong interface is detected` |
+| Cible incorrecte (ACCEPT) | `ERREUR · RULES_MISMATCH` | `a wrong target is detected` |
+| `reject-with` incorrect | `ERREUR · RULES_MISMATCH` | `a wrong reject-with is detected` |
+| Règle manquante | `ERREUR · RULES_MISMATCH` | `a missing rule is detected` |
+| Règle supplémentaire | `ERREUR · RULES_MISMATCH` | `an extra rule is detected` |
+| Règle dupliquée | `ERREUR · RULES_MISMATCH` | `a duplicated rule is detected` |
+| Ordre inattendu | `ERREUR · RULE_ORDER_MISMATCH` | `a reordered chain is detected` |
+| Jump absent | `ERREUR · JUMP_MISSING` | `a missing jump is detected` |
+| Jump vers une chaîne étrangère | `ERREUR · JUMP_MISMATCH` | `a jump to a foreign chain is detected` |
+| Deux jumps | `ERREUR · JUMP_DUPLICATED` | `two jumps are detected` |
+| Règle dans la chaîne inactive | `ERREUR · RESIDUAL_RULES` | `rules left in the inactive chain are detected` |
+| Listing illisible / forme inconnue | `ERREUR · RULES_UNREADABLE` | `an unreadable family is never validated`, `an unknown rule shape makes the family unverifiable` |
+| REJECT attendu, DROP installé | `ERREUR · RULES_MISMATCH` | `REJECT requested but DROP installed is detected` |
+| DROP attendu, REJECT installé | `ERREUR · RULES_MISMATCH` | `DROP requested but REJECT installed is detected` |
+| IPv4 seule incorrecte | `ERREUR` | `only IPv4 wrong is still ERROR` |
+| IPv6 seule incorrecte | `ERREUR` | `only IPv6 wrong is still ERROR` |
+| Interface ajoutée sans règle | `ERREUR` | `an interface change without new rules is ERROR` |
+| UID modifié après actualisation | `ERREUR · UID_MISMATCH` | `a uid change after a refresh is ERROR` |
+| Noyau propre, rien de bloqué | `ACTIVE` | `nothing blocked with a clean kernel is ACTIVE` |
+| Démarrage | `CHECKING` | `the coordinator starts in CHECKING, never in OFF` |
+
+Côté moteur (harnais), deux sections couvrent le contrat de sortie :
+`T4c` vérifie la liste canonique (champs, code ICMPv6, mode DROP, interface
+retirée, règle étrangère visible, forme inconnue signalée `U|`) et `T25` vérifie
+qu'une restauration impossible est rapportée `ROLLBACK=failed`, jamais `ok`.
 
 ---
 

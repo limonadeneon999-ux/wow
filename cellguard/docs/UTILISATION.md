@@ -101,10 +101,11 @@ dernière application.
 
 | État | Signification | Ce que vous devez faire |
 |---|---|---|
-| **ACTIVE** (turquoise) | Les règles sont installées et contrôlées dans le noyau. | Rien. |
+| **VÉRIFICATION** (gris) | L'application lit le noyau ; aucun état n'est encore prouvé (premier lancement, réouverture après erreur). | Patienter une seconde. |
+| **ACTIVE** (turquoise) | Les règles installées **et leur contenu** ont été comparés aux règles attendues, dans les deux familles. | Rien. |
 | **EN ATTENTE** (ambre) | La configuration est enregistrée mais aucune interface cellulaire n'est disponible (Wi-Fi seul, mode avion, pas de SIM). | Rien : les règles s'appliqueront dès la connexion cellulaire. |
 | **ERREUR** (rouge) | Le moteur a refusé la dernière modification ; la configuration précédente a été conservée. | Ouvrir Diagnostic, lire la dernière erreur, relancer un auto-test. |
-| **INACTIVE** (gris) | Vous avez désactivé la protection. | Réactiver l'interrupteur pour protéger. |
+| **INACTIVE** (gris) | Vous avez désactivé la protection **et** le noyau ne contient plus aucune règle CELLGUARD. | Réactiver l'interrupteur pour protéger. |
 
 Dans la liste des applications, une application bloquée affiche
 « Blocage en attente du réseau cellulaire » tant que l'état global est
