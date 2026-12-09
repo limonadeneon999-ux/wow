@@ -334,9 +334,13 @@ class ProtectionStateTest {
     }
 
     @Test
-    fun `missing module with protection disabled is OFF`() {
+    fun `missing module with protection disabled is not OFF without a clean kernel`() {
+        // 1.0.6 answered OFF as soon as the module was absent, without looking at
+        // the kernel: chains left by the module were hidden behind "module absent".
         val off = rules.copy(enabled = false)
-        assertEquals(ProtectionState.OFF, state(off, coherent().copy(moduleInstalled = false)))
+        val status = coherent().copy(moduleInstalled = false)
+        assertEquals(ProtectionState.ERROR, state(off, status))
+        assertEquals(ProtectionIssue.RESIDUAL_RULES, issue(off, status))
     }
 
     @Test
@@ -370,6 +374,99 @@ class ProtectionStateTest {
         assertEquals(listOf(10123), ProtectionEvaluator.expectedUids(rules, apps))
         assertEquals(emptyList<Int>(), ProtectionEvaluator.expectedUids(rules, emptyList()))
         assertEquals(emptyList<Int>(), ProtectionEvaluator.expectedUids(rules.copy(enabled = false), apps))
+    }
+
+    // --- interface list of the engine -----------------------------------------
+
+    @Test
+    fun `an invalid engine interface list forbids ACTIVE`() {
+        val status = coherent().copy(interfacesSource = "invalid")
+        assertEquals(ProtectionState.ERROR, state(rules, status))
+        assertEquals(ProtectionIssue.INTERFACE_SOURCE_INVALID, issue(rules, status))
+    }
+
+    @Test
+    fun `a sysfs or app interface list is accepted`() {
+        assertEquals(ProtectionState.ACTIVE, state(rules, coherent().copy(interfacesSource = "sysfs")))
+        assertEquals(ProtectionState.ACTIVE, state(rules, coherent().copy(interfacesSource = "app")))
+    }
+
+    // --- module absent ---------------------------------------------------------
+
+    @Test
+    fun `a missing module alone never proves OFF`() {
+        // The module is gone, so no backend answers: nothing proves the kernel clean.
+        val status = EngineStatus(reachable = true, moduleInstalled = false, proto = 2, complete = true)
+        assertEquals(ProtectionState.ERROR, state(rules.copy(enabled = false), status))
+        assertEquals(ProtectionIssue.MODULE_MISSING, issue(rules.copy(enabled = false), status))
+    }
+
+    @Test
+    fun `a missing module with residual rules is ERROR, not OFF`() {
+        val status = coherent().copy(moduleInstalled = false)
+        assertEquals(ProtectionState.ERROR, state(rules.copy(enabled = false), status))
+        assertEquals(ProtectionIssue.RESIDUAL_RULES, issue(rules.copy(enabled = false), status))
+    }
+
+    @Test
+    fun `a missing module with unreadable families is ERROR, not OFF`() {
+        val status = EngineStatus(
+            reachable = true,
+            moduleInstalled = false,
+            iptables = true,
+            ip6tables = true,
+            rulesReadableV4 = true,
+            rulesReadableV6 = false,
+            proto = 2,
+            complete = true,
+        )
+        assertEquals(ProtectionState.ERROR, state(rules.copy(enabled = false), status))
+        assertEquals(ProtectionIssue.RULES_UNREADABLE, issue(rules.copy(enabled = false), status))
+    }
+
+    @Test
+    fun `a missing module with a readable clean kernel is OFF`() {
+        // The module was uninstalled but its engine binary still answers: both
+        // families are readable and hold nothing CELLGUARD.
+        val status = EngineStatus(
+            reachable = true,
+            moduleInstalled = false,
+            iptables = true,
+            ip6tables = true,
+            rulesReadableV4 = true,
+            rulesReadableV6 = true,
+            proto = 2,
+            complete = true,
+        )
+        assertEquals(ProtectionState.OFF, state(rules.copy(enabled = false), status))
+    }
+
+    @Test
+    fun `residual rules never become OFF through a missing module`() {
+        val status = EngineStatus(
+            reachable = true,
+            moduleInstalled = false,
+            iptables = true,
+            ip6tables = true,
+            rulesReadableV4 = true,
+            rulesReadableV6 = true,
+            proto = 2,
+            complete = true,
+            chains = listOf("CELLGUARD4_A"),
+        )
+        assertEquals(ProtectionState.ERROR, state(rules.copy(enabled = false), status))
+        assertEquals(ProtectionIssue.RESIDUAL_RULES, issue(rules.copy(enabled = false), status))
+    }
+
+    // --- protocol values -------------------------------------------------------
+
+    @Test
+    fun `an invalid protocol value forbids every claim`() {
+        val status = coherent().copy(invalidKeys = listOf("rules_v4"))
+        assertEquals(ProtectionState.ERROR, state(rules, status))
+        assertEquals(ProtectionIssue.PROTOCOL_VALUE_INVALID, issue(rules, status))
+        // Even a disabled configuration cannot be proven OFF.
+        assertEquals(ProtectionState.ERROR, state(rules.copy(enabled = false), status))
     }
 
     @Test

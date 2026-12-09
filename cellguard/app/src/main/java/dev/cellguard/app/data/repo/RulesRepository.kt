@@ -19,7 +19,7 @@ private val Context.rulesStore by preferencesDataStore(
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
-class RulesRepository(private val context: Context) {
+class RulesRepository(private val context: Context) : RulesStore {
 
     private object Keys {
         val enabled = booleanPreferencesKey("enabled")
@@ -39,13 +39,13 @@ class RulesRepository(private val context: Context) {
     }
 
     /** Snapshot of the committed configuration. */
-    suspend fun current(): RuleSet = rules.first()
+    override suspend fun current(): RuleSet = rules.first()
 
     /**
      * Commits a configuration. This is the only writer: the coordinator calls it
      * after the engine proved the rules are installed, and on rollback.
      */
-    suspend fun replace(rules: RuleSet) {
+    override suspend fun replace(rules: RuleSet) {
         context.rulesStore.edit { prefs ->
             prefs[Keys.enabled] = rules.enabled
             prefs[Keys.mode] = rules.mode.wire

@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
-class JournalRepository(private val context: Context) {
+class JournalRepository(private val context: Context) : JournalSink {
 
     companion object {
         private const val MAX_ENTRIES = 500
@@ -36,7 +36,7 @@ class JournalRepository(private val context: Context) {
         _entries.value = loaded.takeLast(MAX_ENTRIES)
     }
 
-    suspend fun record(entry: JournalEntry) = withContext(Dispatchers.IO) {
+    override suspend fun record(entry: JournalEntry) = withContext(Dispatchers.IO) {
         runCatching { file.appendText(json.encodeToString(JournalEntry.serializer(), entry) + "\n") }
         _entries.update { (it + entry).takeLast(MAX_ENTRIES) }
         if (runCatching { file.readLines().size }.getOrDefault(0) > COMPACT_THRESHOLD) compact()

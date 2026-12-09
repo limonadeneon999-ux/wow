@@ -31,6 +31,9 @@ object EngineStatusParser {
 
     /** The protocol issue that makes a reply unusable, or null when it is fine. */
     fun protocolIssue(status: EngineStatus): ProtectionIssue? = when {
+        // A proto value that is not a number is not an older protocol: it is an
+        // unreadable reply, and "older module" would be a guess.
+        "proto" in status.invalidKeys -> ProtectionIssue.PROTOCOL_VALUE_INVALID
         status.proto < PROTOCOL_VERSION -> ProtectionIssue.MODULE_OUTDATED
         // A newer protocol may change the meaning of every field: accepting it
         // would mean guessing what the engine actually installed.
@@ -42,15 +45,37 @@ object EngineStatusParser {
         val pairs = parsePairsStrict(raw)
         val map = pairs.values
         val listing = ruleListing(raw)
-        fun flag(key: String) = map[key] == "1"
-        fun int(key: String) = map[key]?.toIntOrNull()
+        // A value that is not a protocol value is recorded, never read as false or
+        // 0: "rules_v4=?" must not become "no rule installed".
+        val invalid = mutableListOf<String>()
+        fun flag(key: String): Boolean = when (map[key]) {
+            "0" -> false
+            "1" -> true
+            null -> false
+            else -> {
+                invalid += key
+                false
+            }
+        }
+        fun int(key: String): Int {
+            val parsed = map[key]?.toIntOrNull()
+            if (map[key] != null && (parsed == null || parsed < 0)) {
+                invalid += key
+                return 0
+            }
+            return parsed ?: 0
+        }
+        val mode = BlockMode.fromWire(map["mode"])
+        if (map["mode"] != null && mode == null) invalid += "mode"
+        val lastApply = map["last_apply"]?.toLongOrNull()
+        if (map["last_apply"] != null && lastApply == null) invalid += "last_apply"
         return EngineStatus(
             reachable = true,
             version = map["version"].orEmpty(),
             moduleInstalled = flag("module"),
             daemonRunning = flag("daemon"),
             enabled = flag("enabled"),
-            mode = BlockMode.fromWire(map["mode"]),
+            mode = mode,
             cellInterfaces = map["cell_ifaces"].orEmpty().split(' ').filter { it.isNotBlank() },
             blockedUidCount = int("blocked_uids") ?: 0,
             iptables = flag("iptables"),
@@ -59,7 +84,7 @@ object EngineStatusParser {
             jumpV6 = flag("jump_v6"),
             rulesV4 = int("rules_v4") ?: 0,
             rulesV6 = int("rules_v6") ?: 0,
-            lastApplyAt = map["last_apply"]?.toLongOrNull()?.takeIf { it > 0 },
+            lastApplyAt = lastApply?.takeIf { it > 0 },
             lastError = map["last_error"]?.takeIf { it.isNotBlank() },
             warnings = map["warnings"].orEmpty().split(' ').filter { it.isNotBlank() },
             rules = listing.rules,
@@ -69,9 +94,9 @@ object EngineStatusParser {
             rulesReadableV6 = flag("rules_dump_6"),
             proto = int("proto") ?: 0,
             // A reply is complete only when it ended with END=ok AND carries every
-            // mandatory key exactly once.
+            // mandatory key exactly once, with values the protocol allows.
             complete = map["END"] == "ok" && pairs.duplicates.isEmpty() &&
-                REQUIRED_KEYS.all { it in map },
+                REQUIRED_KEYS.all { it in map } && invalid.isEmpty(),
             chains = listing.chains,
             foreignJumps = listing.foreignJumps,
             missingKeys = REQUIRED_KEYS.filter { it !in map },
@@ -79,6 +104,7 @@ object EngineStatusParser {
             configError = map["config_error"]?.takeIf { it.isNotBlank() },
             interfacesSource = map["interfaces_source"]?.takeIf { it.isNotBlank() },
             racySnapshot = map["snapshot"] == "racy",
+            invalidKeys = invalid.distinct(),
         )
     }
 
@@ -207,9 +233,27 @@ object EngineStatusParser {
             else -> "?"
         }
 
+    /**
+     * Verdict of a command.
+     *
+     * An ambiguous reply is never a success: a repeated RESULT, a missing RESULT,
+     * or RESULT=ok alongside an ERROR all mean the engine and this app disagree
+     * on what happened.
+     */
     fun result(raw: String): CommandResult {
-        val map = parsePairs(raw)
-        return CommandResult(ok = map["RESULT"] == "ok", error = map["ERROR"]?.takeIf { it.isNotBlank() })
+        val pairs = parsePairsStrict(raw)
+        val map = pairs.values
+        val error = map["ERROR"]?.takeIf { it.isNotBlank() }
+        val verdict = map["RESULT"]
+        return when {
+            pairs.duplicates.isNotEmpty() ->
+                CommandResult(ok = false, error = error ?: "ambiguous_reply")
+            verdict == null -> CommandResult(ok = false, error = error ?: "missing_result")
+            verdict == "ok" && error != null ->
+                CommandResult(ok = false, error = error)
+            verdict == "ok" -> CommandResult(ok = true, error = null)
+            else -> CommandResult(ok = false, error = error ?: "command_failed")
+        }
     }
 
     private class Pairs(val values: Map<String, String>, val duplicates: List<String>)
@@ -228,7 +272,9 @@ object EngineStatusParser {
             val value = line.substring(index + 1).trim()
             if (key.isEmpty() || key.contains(' ')) return@forEach
             val previous = values.put(key, value)
-            if (previous != null && previous != value && key !in duplicates) duplicates += key
+            // Any repetition is ambiguous, even with the same value: the protocol
+            // prints one line per fact, so a repeated key means a damaged reply.
+            if (previous != null && key !in duplicates) duplicates += key
         }
         return Pairs(values, duplicates)
     }

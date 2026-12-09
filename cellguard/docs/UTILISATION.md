@@ -113,7 +113,7 @@ Les causes d'erreur les plus fréquentes, telles qu'affichées :
 |---|---|
 | Renvoi pare-feu contournable | Une règle a été insérée avant le renvoi CELLGUARD dans `OUTPUT` (autre module, VPN, outil manuel). |
 | Règles du noyau non conformes | Le contenu d'une chaîne CELLGUARD ne correspond plus à la configuration (UID, interface, cible). |
-| Module trop ancien | Le module installé est antérieur à la 1.0.6 : réinstaller le module depuis l'application. |
+| Module trop ancien | Le module installé est antérieur à la 1.0.7 : réinstaller le module depuis l'application. |
 | Réponse du moteur incomplète | `cellguardctl` a été interrompu (mémoire, délai) : relancer la vérification. |
 | Interfaces non confirmées | Le moteur n'a pas enregistré la liste d'interfaces envoyée : vérifier l'espace disque de `/data/adb/cellguard`. |
 | Chaîne CELLGUARD inconnue | Une chaîne `CELLGUARD*` a été créée par autre chose : l'application refuse de la supprimer d'elle-même. |

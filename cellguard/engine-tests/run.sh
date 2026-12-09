@@ -236,7 +236,7 @@ check "blocked again" "REJECT" "$(sim 10123 rmnet_data0)"
 # ---------------------------------------------------------------------------
 section "T8 - unknown interface is never blocked"
 reset_env
-rm -rf "$CELLGUARD_SYSFS"/*
+rm -rf "${CELLGUARD_SYSFS:?}"/*
 : > "$CELLGUARD_STATE/interfaces.conf"
 "$CTL" panic >/dev/null
 printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\n' > "$CELLGUARD_STATE/rules.conf"
@@ -280,7 +280,7 @@ OUT=$("$CTL" apply force)
 check "unreadable list refuses the apply" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
 check "unreadable list is not an empty list" "2" "$(rules_of 4)"
 chmod 600 "$CELLGUARD_STATE/interfaces.conf"
-rm -rf "$CELLGUARD_SYSFS"/*
+rm -rf "${CELLGUARD_SYSFS:?}"/*
 
 # ---------------------------------------------------------------------------
 section "T10 - daemon repairs an externally deleted jump"
@@ -452,7 +452,7 @@ check "rules.conf matches the last update" "6" "$(grep -c '^blocked=' "$CELLGUAR
 section "T22 - configuration without cellular interface is pending, applied on return"
 reset_env
 : > "$CELLGUARD_STATE/interfaces.conf"
-rm -rf "$CELLGUARD_SYSFS"/*
+rm -rf "${CELLGUARD_SYSFS:?}"/*
 "$CTL" panic >/dev/null
 printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\n' > "$WORK/noif.conf"
 OUT=$("$CTL" sync "$WORK/noif.conf")
@@ -723,7 +723,9 @@ while [ "$i" -lt 8 ]; do
     i=$((i + 1))
 done
 check "8 concurrent status replies are each complete and correct" "0" "$bad"
-check "no snapshot file left behind" "0" "$(ls -a "$CELLGUARD_STATE" | grep -c '^\.status')"
+set -- "$CELLGUARD_STATE"/.status*
+if [ -e "$1" ]; then snapshots=$#; else snapshots=0; fi
+check "no snapshot file left behind" "0" "$snapshots"
 OUT=$(FAKE_FAIL=S:TABLE "$CTL" status)
 check "an unreadable family is not counted as empty" "?" "$(echo "$OUT" | grep '^rules_v4=' | cut -d= -f2)"
 check "an unreadable family is flagged" "0" "$(echo "$OUT" | grep '^rules_dump_4=' | cut -d= -f2)"

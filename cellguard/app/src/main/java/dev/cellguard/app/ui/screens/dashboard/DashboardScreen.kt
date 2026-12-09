@@ -191,6 +191,16 @@ fun DashboardScreen(
                 }
             }
 
+            if (state.network.subscriptionFailed) {
+                item {
+                    InfoBanner(
+                        text = "Android ne transmet plus les changements de réseau : l'application ne peut pas savoir si le réseau a changé. " +
+                            "Aucun état n'est présenté comme actuel jusqu'au rétablissement de la surveillance (nouvelle tentative automatique).",
+                        tone = palette.danger,
+                    )
+                }
+            }
+
             if (state.network.vpnActive) {
                 item {
                     InfoBanner(

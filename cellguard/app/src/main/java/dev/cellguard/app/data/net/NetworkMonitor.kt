@@ -3,34 +3,140 @@ package dev.cellguard.app.data.net
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
 import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
 import dev.cellguard.app.core.model.NetInfo
 import dev.cellguard.app.core.model.Transport
-import androidx.core.content.ContextCompat
 import java.net.Inet4Address
 import java.net.Inet6Address
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.isActive
 
-class NetworkMonitor(private val context: Context) {
+/** Change notifications the monitor subscribes to, free of Android types. */
+interface NetworkEvents {
+    fun onChanged()
+}
+
+/**
+ * Everything the monitor needs from Android. Kept behind an interface so the
+ * subscription logic (failure, retry, recovery) can be exercised without a
+ * device: a silent failure there would leave the app showing a stale network.
+ */
+interface NetworkBackend {
+    /** True when the subscription was accepted. */
+    fun register(events: NetworkEvents): Boolean
+
+    fun unregister(events: NetworkEvents)
+
+    fun snapshot(): NetInfo
+
+    fun cellularInterfaces(): List<String>?
+}
+
+class NetworkMonitor internal constructor(private val backend: NetworkBackend) {
+
+    constructor(context: Context) : this(AndroidNetworkBackend(context))
+
+    fun snapshot(): NetInfo = runCatching { backend.snapshot() }
+        .getOrElse { NetInfo(readFailed = true) }
+
+    /**
+     * Cellular interfaces currently known to Android.
+     *
+     * Returns null when the list could not be read: an unreadable list is not an
+     * empty list, and pushing an empty list to the engine would silently remove
+     * every rule. The caller must treat null as "unknown", never as "none".
+     */
+    fun cellularInterfaces(): List<String>? = runCatching { backend.cellularInterfaces() }
+        .getOrNull()
+
+    /**
+     * Network changes, with explicit subscription failures.
+     *
+     * A refused registration is reported as [NetInfo.subscriptionFailed] instead
+     * of being swallowed: without a subscription the app would never learn that
+     * the network changed, so nothing it displays can be presented as current.
+     * Registration is retried until it succeeds, and a successful retry emits a
+     * fresh snapshot so the caller can recover.
+     */
+    fun observe(): Flow<NetInfo> = flow {
+        while (currentCoroutineContext().isActive) {
+            var failed = false
+            callbackFlow {
+                val events = object : NetworkEvents {
+                    override fun onChanged() {
+                        trySend(snapshot())
+                    }
+                }
+                if (!backend.register(events)) {
+                    failed = true
+                    close()
+                    return@callbackFlow
+                }
+                trySend(snapshot())
+                awaitClose { runCatching { backend.unregister(events) } }
+            }.collect { emit(it) }
+            if (!failed) return@flow
+            emit(NetInfo(subscriptionFailed = true))
+            delay(RETRY_DELAY_MS)
+        }
+    }.distinctUntilChanged()
+
+    companion object {
+        /** Short enough to recover before the user notices, long enough not to spin. */
+        const val RETRY_DELAY_MS = 5_000L
+    }
+}
+
+private class AndroidNetworkBackend(private val context: Context) : NetworkBackend {
 
     private val connectivity: ConnectivityManager? =
         context.getSystemService(ConnectivityManager::class.java)
     private val telephony: TelephonyManager? =
         context.getSystemService(TelephonyManager::class.java)
 
-    fun snapshot(): NetInfo = runCatching { readSnapshot() }
-        .getOrElse { NetInfo(readFailed = true) }
+    private val callbacks = mutableMapOf<NetworkEvents, ConnectivityManager.NetworkCallback>()
 
-    private fun readSnapshot(): NetInfo {
+    override fun register(events: NetworkEvents): Boolean {
+        val cm = connectivity ?: return false
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = events.onChanged()
+            override fun onLost(network: Network) = events.onChanged()
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
+                events.onChanged()
+
+            override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) =
+                events.onChanged()
+        }
+        // TooManyRequestsException, SecurityException or a dead system service:
+        // the caller must know, and retry.
+        val registered = runCatching {
+            cm.registerNetworkCallback(NetworkRequest.Builder().build(), callback)
+        }.isSuccess
+        if (!registered) return false
+        callbacks[events] = callback
+        return true
+    }
+
+    override fun unregister(events: NetworkEvents) {
+        val cm = connectivity ?: return
+        val callback = callbacks.remove(events) ?: return
+        runCatching { cm.unregisterNetworkCallback(callback) }
+    }
+
+    override fun snapshot(): NetInfo {
         val cm = connectivity ?: return NetInfo()
         val network = cm.activeNetwork ?: return NetInfo()
         val caps = cm.getNetworkCapabilities(network) ?: return NetInfo()
@@ -62,14 +168,7 @@ class NetworkMonitor(private val context: Context) {
         )
     }
 
-    /**
-     * Cellular interfaces currently known to Android.
-     *
-     * Returns null when the list could not be read: an unreadable list is not an
-     * empty list, and pushing an empty list to the engine would silently remove
-     * every rule. The caller must treat null as "unknown", never as "none".
-     */
-    fun cellularInterfaces(): List<String>? {
+    override fun cellularInterfaces(): List<String>? {
         val cm = connectivity ?: return null
         return runCatching {
             val interfaces = mutableListOf<String>()
@@ -88,28 +187,6 @@ class NetworkMonitor(private val context: Context) {
             interfaces.distinct()
         }.getOrNull()
     }
-
-    fun observe(): Flow<NetInfo> = callbackFlow {
-        val cm = connectivity
-        if (cm == null) {
-            trySend(NetInfo())
-            awaitClose { }
-            return@callbackFlow
-        }
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { trySend(snapshot()) }
-            override fun onLost(network: Network) { trySend(snapshot()) }
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                trySend(snapshot())
-            }
-            override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
-                trySend(snapshot())
-            }
-        }
-        runCatching { cm.registerNetworkCallback(NetworkRequest.Builder().build(), callback) }
-        trySend(snapshot())
-        awaitClose { runCatching { cm.unregisterNetworkCallback(callback) } }
-    }.distinctUntilChanged()
 
     private fun cellularTech(): String? = runCatching {
         // getDataNetworkType needs READ_BASIC_PHONE_STATE (normal, API 33+).

@@ -149,6 +149,75 @@ class EngineStatusParserTest {
         assertEquals(1, status.unparsedRules.size)
     }
 
+    // --- strict values ---------------------------------------------------------
+
+    @Test
+    fun `a flag that is not 0 or 1 is invalid, never silently false`() {
+        val status = EngineStatusParser.parse(sample.replace("enabled=1", "enabled=2"))
+        assertTrue("enabled must be reported as invalid", "enabled" in status.invalidKeys)
+        assertFalse(status.trustworthy)
+        assertFalse(status.complete)
+    }
+
+    @Test
+    fun `an unreadable count is invalid, never silently zero`() {
+        val status = EngineStatusParser.parse(sample.replace("rules_v4=6", "rules_v4=?"))
+        assertTrue("rules_v4 must be reported as invalid", "rules_v4" in status.invalidKeys)
+        assertFalse(status.trustworthy)
+        assertFalse(status.complete)
+    }
+
+    @Test
+    fun `a negative count is invalid`() {
+        val status = EngineStatusParser.parse(sample.replace("blocked_uids=3", "blocked_uids=-1"))
+        assertTrue("blocked_uids" in status.invalidKeys)
+        assertFalse(status.trustworthy)
+    }
+
+    @Test
+    fun `an unknown mode is invalid`() {
+        val status = EngineStatusParser.parse(sample.replace("mode=reject", "mode=none"))
+        assertNull(status.mode)
+        assertTrue("mode" in status.invalidKeys)
+        assertFalse(status.trustworthy)
+    }
+
+    @Test
+    fun `a repeated key is ambiguous even with the same value`() {
+        val status = EngineStatusParser.parse(sample + "\nproto=2")
+        assertEquals(listOf("proto"), status.duplicateKeys)
+        assertFalse(status.trustworthy)
+        assertFalse(status.complete)
+    }
+
+    @Test
+    fun `a valid reply carries no invalid key`() {
+        val status = EngineStatusParser.parse(sample)
+        assertTrue(status.invalidKeys.isEmpty())
+        assertTrue(status.trustworthy)
+    }
+
+    // --- command verdicts ------------------------------------------------------
+
+    @Test
+    fun `an ambiguous command reply is never a success`() {
+        val repeated = EngineStatusParser.result("RESULT=ok\nRESULT=error")
+        assertFalse(repeated.ok)
+        assertEquals("ambiguous_reply", repeated.error)
+
+        val contradictory = EngineStatusParser.result("RESULT=ok\nERROR=apply_failed")
+        assertFalse(contradictory.ok)
+        assertEquals("apply_failed", contradictory.error)
+
+        val missing = EngineStatusParser.result("ERROR=apply_failed")
+        assertFalse(missing.ok)
+        assertEquals("apply_failed", missing.error)
+
+        val empty = EngineStatusParser.result("")
+        assertFalse(empty.ok)
+        assertEquals("missing_result", empty.error)
+    }
+
     @Test
     fun `result parsing`() {
         assertTrue(EngineStatusParser.result("RESULT=ok").ok)

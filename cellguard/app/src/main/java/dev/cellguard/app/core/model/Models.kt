@@ -42,6 +42,11 @@ data class NetInfo(
     val validated: Boolean = false,
     /** ConnectivityManager refused to answer: the network is unknown, not absent. */
     val readFailed: Boolean = false,
+    /**
+     * Live network observation is not registered: the network will not be
+     * reported when it changes, so no state may be presented as current.
+     */
+    val subscriptionFailed: Boolean = false,
 ) {
     val isCellular: Boolean get() = transport == Transport.CELLULAR
 }
@@ -91,12 +96,15 @@ data class EngineStatus(
     val interfacesSource: String? = null,
     /** True when the listing was taken without the engine lock (may catch a swap). */
     val racySnapshot: Boolean = false,
+    /** Keys whose value is not a valid protocol value: never read as false or 0. */
+    val invalidKeys: List<String> = emptyList(),
 ) {
     val ruleCount: Int get() = rulesV4 + rulesV6
 
     /** The reply is usable as a whole: complete, unambiguous and well formed. */
     val trustworthy: Boolean
-        get() = complete && missingKeys.isEmpty() && duplicateKeys.isEmpty()
+        get() = complete && missingKeys.isEmpty() && duplicateKeys.isEmpty() &&
+            invalidKeys.isEmpty()
 }
 
 data class CommandResult(val ok: Boolean, val error: String?)

@@ -87,6 +87,35 @@ cd engine-tests && ./run.sh
   `CELLGUARD_IPT4`, `CELLGUARD_IPT6`).
 - Aucun test sur appareil physique : ne jamais affirmer le contraire.
 
+## 1.0.7 — No unproven state claim survives (2026-12-07)
+
+Goal: every state the app shows must rest on a reply it can fully interpret, and
+every failure of the observation layer must be visible instead of silent.
+
+App:
+- `NetworkMonitor.observe()` no longer swallows a refused `registerNetworkCallback`:
+  `NetInfo.subscriptionFailed` is emitted, registration is retried every 5 s, and
+  `EngineCoordinator.onNetworkChanged` forces `ERROR`/`NETWORK_MONITOR_FAILED`
+  until it recovers, then `CHECKING` until a full verification. Banner on the
+  dashboard, row in diagnostics, re-verification when monitoring returns.
+- `NetworkBackend`/`NetworkEvents` seam so the subscription logic is unit tested.
+- `syncInterfacesLocked` always reads the list back from the engine (`usable()`
+  = complete + unambiguous + compatible + stable + module installed); the last
+  pushed list is informational only. The status returned by `setInterfaces` is
+  verified. `EngineApi`/`RulesStore`/`JournalSink` interfaces for tests.
+- `ProtectionEvaluator`: `interfaces_source=invalid` ⇒ `INTERFACE_SOURCE_INVALID`;
+  module absent no longer proves `OFF` (`offWithoutModule` requires two readable
+  families and zero CELLGUARD rules/chains/jumps); `invalidKeys` ⇒
+  `PROTOCOL_VALUE_INVALID` checked before `complete`.
+- `EngineStatusParser`: flags/counts must be exact (`0`/`1`, non-negative int);
+  any repeated key is ambiguous; `result()` rejects repeated/missing/contradicted
+  verdicts. `EngineRepository` rejects truncated `RootShell` replies, including
+  `installOutcome` (truncated/timeout/non-zero ⇒ failure).
+- Tests: 174 JVM (was 132). Each of the seven defects was reproduced by
+  re-introducing the 1.0.6 logic and observing the new test fail.
+- Engine unchanged: 274/274 harness assertions, protocol 2, `cellguardctl`
+  `VERSION=1.0.7`.
+
 ## Signature (depuis 1.0.1)
 
 **Aucune clé privée n'est versionnée.** La clé 1.0.0 (`signing/cellguard-release.jks`,

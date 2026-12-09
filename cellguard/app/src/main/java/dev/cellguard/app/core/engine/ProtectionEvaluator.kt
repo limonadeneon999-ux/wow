@@ -45,6 +45,9 @@ object ProtectionEvaluator {
         if (lastApplyFailed) return error(ProtectionIssue.APPLY_FAILED)
         if (!status.reachable) return error(ProtectionIssue.ENGINE_UNREACHABLE)
         EngineStatusParser.protocolIssue(status)?.let { return error(it) }
+        // A specific diagnosis is more useful than "incomplete": an invalid value
+        // also makes the reply incomplete, but the cause is the value.
+        if (status.invalidKeys.isNotEmpty()) return error(ProtectionIssue.PROTOCOL_VALUE_INVALID)
         if (!status.complete) return error(ProtectionIssue.PROTOCOL_INCOMPLETE)
         // A listing taken without the engine lock may have caught a chain swap:
         // the rules it shows cannot be used to claim anything.
@@ -55,7 +58,12 @@ object ProtectionEvaluator {
         if (!status.moduleInstalled) {
             // Without the module nothing is enforced; a saved "enabled" cannot be
             // honoured and must not be presented as protection.
-            return if (rules.enabled) error(ProtectionIssue.MODULE_MISSING) else ProtectionEvaluation.OFF
+            if (rules.enabled) return error(ProtectionIssue.MODULE_MISSING)
+            // A missing module is not a proof that the kernel is clean: the chains
+            // it installed can outlive it. OFF requires an independent proof that
+            // both families are readable and free of CELLGUARD rules, chains and
+            // jumps; anything else is reported.
+            return offWithoutModule(status)
         }
 
         if (!rules.enabled) {
@@ -71,6 +79,12 @@ object ProtectionEvaluator {
         // The expected rules depend on the interface list Android reported: if it
         // could not be read or confirmed, nothing can be proven.
         if (interfaceIssue != null) return error(interfaceIssue)
+        // The engine refuses to apply a configuration whose own interface list is
+        // unusable, so the rules in force are the previous ones: not what the
+        // configuration describes.
+        if (status.interfacesSource == "invalid") {
+            return error(ProtectionIssue.INTERFACE_SOURCE_INVALID)
+        }
         if (!status.iptables) return error(ProtectionIssue.IPV4_BACKEND_MISSING)
         if (!status.ip6tables) return error(ProtectionIssue.IPV6_BACKEND_MISSING)
         if (!status.enabled) return pending(ProtectionIssue.NOT_APPLIED)
@@ -89,6 +103,25 @@ object ProtectionEvaluator {
         RuleVerifier.checkFamily(4, status, uids, rules.mode).let { if (!it.ok) return error(it.issue!!) }
         RuleVerifier.checkFamily(6, status, uids, rules.mode).let { if (!it.ok) return error(it.issue!!) }
         return active()
+    }
+
+    /**
+     * OFF without the module: the kernel itself must prove that nothing is left.
+     * Unreadable families prove nothing, and residual chains are reported as such
+     * instead of being hidden behind "module absent".
+     */
+    private fun offWithoutModule(status: EngineStatus): ProtectionEvaluation {
+        if (status.rules.isNotEmpty() || status.jumps.isNotEmpty() || status.chains.isNotEmpty()) {
+            return error(ProtectionIssue.RESIDUAL_RULES)
+        }
+        if (!status.iptables || !status.ip6tables) return error(ProtectionIssue.MODULE_MISSING)
+        if (!status.rulesReadableV4 || !status.rulesReadableV6) {
+            return error(ProtectionIssue.RULES_UNREADABLE)
+        }
+        if (!status.complete || status.racySnapshot || status.configError != null) {
+            return error(ProtectionIssue.MODULE_MISSING)
+        }
+        return ProtectionEvaluation.OFF
     }
 
     private fun active() = ProtectionEvaluation(ProtectionState.ACTIVE)

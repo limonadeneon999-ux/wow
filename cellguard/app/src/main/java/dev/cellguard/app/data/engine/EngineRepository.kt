@@ -19,20 +19,38 @@ import kotlinx.coroutines.withContext
 class EngineRepository(
     private val context: Context,
     private val shell: RootShell,
-) {
+) : EngineApi {
     companion object {
         const val MODULE_DIR = "/data/adb/modules/cellguard"
         const val CTL = "$MODULE_DIR/bin/cellguardctl"
         const val MODULE_ZIP_ASSET = "cellguard-module.zip"
         private val SAFE_CACHE_FILE =
             Regex("^/data/(?:user/\\d+|data)/[A-Za-z0-9._]+/cache/[A-Za-z0-9._-]{1,80}$")
+
+        /**
+         * The installer's verdict. A truncated or failed run is never a success,
+         * whatever the text it managed to print: the tail of the output could have
+         * reported the opposite.
+         */
+        internal fun installOutcome(result: RootShell.ShellResult): CommandResult = when {
+            result.timedOut -> CommandResult(false, "timeout")
+            result.truncated -> CommandResult(false, "truncated")
+            !result.ok -> CommandResult(
+                false,
+                EngineStatusParser.result(result.output).error ?: "install_failed",
+            )
+            else -> EngineStatusParser.result(result.output)
+        }
     }
 
-    suspend fun status(): EngineStatus {
+    override suspend fun status(): EngineStatus {
         val result = shell.exec(
             "if [ -x $CTL ]; then $CTL status; else echo module=0; echo RESULT=error; echo ERROR=module_missing; fi"
         )
         if (result.timedOut) return EngineStatus(reachable = false, lastError = "timeout")
+        // A truncated reply is not a short one: the rest of it may have carried a
+        // different verdict, so it is discarded rather than parsed.
+        if (result.truncated) return EngineStatus(reachable = false, lastError = "truncated")
         if (!result.ok) {
             val reason = if (result.exitCode == -1) "spawn_failed" else "root_denied"
             return EngineStatus(reachable = false, lastError = reason)
@@ -44,16 +62,16 @@ class EngineRepository(
         )
     }
 
-    suspend fun isRootAvailable(): Boolean = shell.isAvailable()
+    override suspend fun isRootAvailable(): Boolean = shell.isAvailable()
 
-    suspend fun sync(rules: RuleSet, uids: Collection<Int>): EngineCommand = withContext(Dispatchers.IO) {
+    override suspend fun sync(rules: RuleSet, uids: Collection<Int>): EngineCommand = withContext(Dispatchers.IO) {
         val file = File(context.cacheDir, "cellguard-rules.conf")
         file.writeText(RuleConfigBuilder.build(rules.enabled, rules.mode, uids))
         if (!SAFE_CACHE_FILE.matches(file.absolutePath)) return@withContext failure("bad_path")
         execute("$CTL sync '${file.absolutePath}'")
     }
 
-    suspend fun setInterfaces(interfaces: List<String>): EngineCommand {
+    override suspend fun setInterfaces(interfaces: List<String>): EngineCommand {
         val valid = interfaces.filter(UidValidator::isValidInterfaceName).distinct()
         return execute("$CTL interfaces '${valid.joinToString(",")}'")
     }
@@ -65,21 +83,21 @@ class EngineRepository(
 
     suspend fun enable(): EngineCommand = execute("$CTL enable")
 
-    suspend fun panic(): EngineCommand = execute("$CTL panic")
+    override suspend fun panic(): EngineCommand = execute("$CTL panic")
 
-    suspend fun selfTest(): EngineCommand = execute("$CTL selftest")
+    override suspend fun selfTest(): EngineCommand = execute("$CTL selftest")
 
-    suspend fun dump(): String = shell.exec("$CTL dump").output
+    override suspend fun dump(): String = shell.exec("$CTL dump").output
 
     /**
      * UIDs the engine is currently configured to block, or null when the dump
      * cannot be read as a whole. Null is "unknown", never "nothing blocked".
      */
-    suspend fun blockedUids(): List<Int>? = EngineDumpParser.blockedUids(dump())
+    override suspend fun blockedUids(): List<Int>? = EngineDumpParser.blockedUids(dump())
 
-    suspend fun restartDaemon(): EngineCommand = execute("$CTL daemon restart")
+    override suspend fun restartDaemon(): EngineCommand = execute("$CTL daemon restart")
 
-    suspend fun installModule(): CommandResult = withContext(Dispatchers.IO) {
+    override suspend fun installModule(): CommandResult = withContext(Dispatchers.IO) {
         val zip = File(context.cacheDir, "cellguard-module.zip")
         context.assets.open(MODULE_ZIP_ASSET).use { input -> zip.outputStream().use { input.copyTo(it) } }
         if (!SAFE_CACHE_FILE.matches(zip.absolutePath)) return@withContext CommandResult(false, "bad_path")
@@ -91,8 +109,7 @@ class EngineRepository(
             archive.getInputStream(entry).use { input -> script.outputStream().use { input.copyTo(it) } }
         }
         if (!SAFE_CACHE_FILE.matches(script.absolutePath)) return@withContext CommandResult(false, "bad_path")
-        val result = shell.exec("sh '${script.absolutePath}' '${zip.absolutePath}' '$digest'")
-        if (result.timedOut) CommandResult(false, "timeout") else EngineStatusParser.result(result.output)
+        installOutcome(shell.exec("sh '${script.absolutePath}' '${zip.absolutePath}' '$digest'"))
     }
 
     private suspend fun execute(command: String): EngineCommand {
@@ -105,9 +122,13 @@ class EngineRepository(
             )
         }
         if (!result.ok) {
-            // A non-zero exit code is never a success, whatever the script printed
-            // before dying.
-            val reason = if (result.exitCode == -1) "spawn_failed" else "command_failed"
+            // A non-zero exit code or a truncated reply is never a success,
+            // whatever the script printed before dying.
+            val reason = when {
+                result.truncated -> "truncated"
+                result.exitCode == -1 -> "spawn_failed"
+                else -> "command_failed"
+            }
             return EngineCommand(
                 output = result.output,
                 status = EngineStatusParser.parse(result.output),

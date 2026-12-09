@@ -64,6 +64,7 @@ object RuleVerifier {
      */
     private fun common(family: Int, status: EngineStatus): RuleCheck {
         EngineStatusParser.protocolIssue(status)?.let { return RuleCheck.bad(it) }
+        if (status.invalidKeys.isNotEmpty()) return RuleCheck.bad(ProtectionIssue.PROTOCOL_VALUE_INVALID)
         if (!status.complete) return RuleCheck.bad(ProtectionIssue.PROTOCOL_INCOMPLETE)
         if (status.racySnapshot) return RuleCheck.bad(ProtectionIssue.SNAPSHOT_UNSTABLE)
         if (status.configError != null) return RuleCheck.bad(ProtectionIssue.CONFIG_INVALID)

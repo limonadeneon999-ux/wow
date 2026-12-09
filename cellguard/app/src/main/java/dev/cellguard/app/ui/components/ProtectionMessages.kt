@@ -35,6 +35,9 @@ fun ProtectionIssue?.shortLabel(): String = when (this) {
     ProtectionIssue.PROTOCOL_UNSUPPORTED -> "Module plus récent que l'application"
     ProtectionIssue.CONFIG_INVALID -> "Configuration moteur illisible"
     ProtectionIssue.SNAPSHOT_UNSTABLE -> "Relevé du noyau instable"
+    ProtectionIssue.PROTOCOL_VALUE_INVALID -> "Valeur du moteur invalide"
+    ProtectionIssue.INTERFACE_SOURCE_INVALID -> "Liste d'interfaces du moteur invalide"
+    ProtectionIssue.NETWORK_MONITOR_FAILED -> "Surveillance du réseau interrompue"
 }
 
 /** Full explanation, shown in the banners. */
@@ -100,4 +103,10 @@ fun ProtectionIssue?.explain(): String? = when (this) {
         "Le fichier de configuration du moteur est invalide. Les règles en vigueur sont les précédentes, pas ce que le fichier décrit : l'état ne peut pas être prouvé."
     ProtectionIssue.SNAPSHOT_UNSTABLE ->
         "Le relevé du noyau a été pris pendant une modification des règles : il ne prouve rien. Il sera refait automatiquement."
+    ProtectionIssue.PROTOCOL_VALUE_INVALID ->
+        "Le moteur a renvoyé une valeur qui n'appartient pas au protocole (par exemple rules_v4=?). Elle n'est pas lue comme 0 : l'état ne peut pas être prouvé. Réinstallez le module."
+    ProtectionIssue.INTERFACE_SOURCE_INVALID ->
+        "La liste d'interfaces enregistrée par le moteur est invalide : le moteur refuse d'appliquer une configuration sur une liste qu'il ne peut pas lire. Corrigez-la depuis l'application."
+    ProtectionIssue.NETWORK_MONITOR_FAILED ->
+        "Android ne transmet plus les changements de réseau : l'application ne peut plus savoir si le réseau a changé. Aucun état n'est affiché comme actuel jusqu'au rétablissement de la surveillance."
 }

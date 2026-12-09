@@ -88,10 +88,14 @@ class ProtocolStrictnessTest {
     }
 
     @Test
-    fun `a repeated identical key is not a duplicate`() {
+    fun `a repeated key is a duplicate even with the same value`() {
+        // 1.0.6 only flagged a repetition when the values differed: a reply that
+        // printed the same fact twice was accepted as a single one. The protocol
+        // prints one line per fact, so any repetition is a damaged reply.
         val parsed = EngineStatusParser.parse(status("rules_v4=1"))
-        assertTrue(parsed.duplicateKeys.isEmpty())
-        assertTrue(parsed.complete)
+        assertEquals(listOf("rules_v4"), parsed.duplicateKeys)
+        assertFalse(parsed.complete)
+        assertFalse(parsed.trustworthy)
     }
 
     @Test
@@ -161,10 +165,18 @@ class ProtocolStrictnessTest {
 
     @Test
     fun `an unreadable family is never counted as an empty one`() {
-        val raw = status().replace("rules_dump_4=1", "rules_dump_4=0").replace("rules_v4=1", "rules_v4=?")
+        val raw = status().replace("rules_dump_4=1", "rules_dump_4=0")
         val result = evaluate(raw)
         assertEquals(ProtectionState.ERROR, result.state)
         assertEquals(ProtectionIssue.RULES_UNREADABLE, result.issue)
+    }
+
+    @Test
+    fun `a non numeric count is a protocol value error`() {
+        val raw = status().replace("rules_v4=1", "rules_v4=?")
+        val result = evaluate(raw)
+        assertEquals(ProtectionState.ERROR, result.state)
+        assertEquals(ProtectionIssue.PROTOCOL_VALUE_INVALID, result.issue)
     }
 
     @Test

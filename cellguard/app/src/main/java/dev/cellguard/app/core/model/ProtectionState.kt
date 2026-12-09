@@ -112,6 +112,15 @@ enum class ProtectionIssue {
 
     /** The listing was read without the engine lock: it may catch a chain swap. */
     SNAPSHOT_UNSTABLE,
+
+    /** A protocol value is not a valid value: it is never read as false or 0. */
+    PROTOCOL_VALUE_INVALID,
+
+    /** The engine's own interface list is unusable: no rule can be proven. */
+    INTERFACE_SOURCE_INVALID,
+
+    /** Android no longer reports network changes: no state is current. */
+    NETWORK_MONITOR_FAILED,
 }
 
 /** Result of the evaluation: the state to display and, when relevant, why. */

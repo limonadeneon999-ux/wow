@@ -21,21 +21,24 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **132 tests, 132 réussis, 0 échec** (BUILD SUCCESSFUL).
+Résultat : **174 tests, 174 réussis, 0 échec** (BUILD SUCCESSFUL).
 
 | Classe | Couverture |
 |---|---|
 | `UidValidatorTest` (4) | UID applicatifs, UID multi-utilisateur, rejet root/système/isolé, validation des noms d'interface |
 | `RuleConfigBuilderTest` (4) | en-tête et drapeaux, configuration désactivée, tri/déduplication/validation des UID, terminaison des lignes |
-| `EngineStatusParserTest` (13) | statut complet avec protocole 2, `END=ok`, chaînes et jumps positionnés ; réponse sans `END` ⇒ `complete=false` ; absence de `proto` ⇒ 0 ; mode inconnu/vide/absent ⇒ `null` (jamais deviné) ; jump avec position/action/condition ; **ancienne ligne `J` sans position ⇒ illisible** ; règle avec champ en trop, `reject-with` incohérent ou UID non applicatif ⇒ illisible ; règle `DROP` sans `reject-with` ; renvoi externe `F` ; ligne `C` inconnue ; parsing `RESULT`/`ERROR` |
+| `EngineStatusParserTest` (19) | statut complet avec protocole 2, `END=ok`, chaînes et jumps positionnés ; réponse sans `END` ⇒ `complete=false` ; absence de `proto` ⇒ 0 ; mode inconnu/vide/absent ⇒ `null` (jamais deviné) ; jump avec position/action/condition ; **ancienne ligne `J` sans position ⇒ illisible** ; règle avec champ en trop, `reject-with` incohérent ou UID non applicatif ⇒ illisible ; règle `DROP` sans `reject-with` ; renvoi externe `F` ; ligne `C` inconnue ; parsing `RESULT`/`ERROR` |
 | `AppQueryTest` (7) | tri alphabétique, recherche nom/package, filtres bloquées/autorisées, portée système/utilisateur, masquage des composants système, tris bloquées/autorisation d'abord, filtres combinés |
 | `CriticalAppsTest` (4) | protection téléphonie/System UI/réseau/IMS, auto-protection, applications normales modifiables, GMS sensible mais non protégé |
 | `ApplyVerifierTest` (11) | vérification post-application : comptage exact par UID et par interface, commande en échec, jump manquant, **famille absente ⇒ refusée**, état désactivé sans chaîne résiduelle, zéro UID, **aucune interface n'est pas une preuve**, réponse incomplète ou protocole ancien refusés, nombre d'UID incohérent |
 | `RuleTransactionTest` (8) | décision transactionnelle : candidat vérifié → commit ; échec IPv4 avec moteur déjà revenu à l'état précédent → pas de seconde poussée ; jump IPv6 manquant ou application partielle → restauration explicite demandée ; changement de mode non appliqué → restauration ; désactivation attendant zéro règle ; cohérence `enabled`/`mode`/nombre d'UID **et** règles réellement installées |
-| `ProtectionStateTest` (39) | état initial `CHECKING` ; `ACTIVE` exige : même mode, `blocked_uids == UID attendus`, et **règles structurellement identiques** dans les deux familles ; une règle fausse, manquante, réordonnée ou illisible → `ERROR` ; une seule famille incorrecte suffit ; changement d'interface ou d'UID → `ERROR` ; mode divergent, backend absent, désactivation non vérifiée, moteur injoignable → `ERROR` avec la bonne `ProtectionIssue` ; `OFF` seulement si `enabled=0`, zéro UID, zéro règle et aucun jump ; module absent ⇒ `OFF` si désactivé, `ERROR` si demandé ; reprise après redémarrage du démon ; **réponse incomplète, module trop ancien, jump non prioritaire, chaîne CELLGUARD inconnue, interfaces non confirmées ⇒ `ERROR`** |
+| `ProtectionStateTest` (46) | état initial `CHECKING` ; `ACTIVE` exige : même mode, `blocked_uids == UID attendus`, et **règles structurellement identiques** dans les deux familles ; une règle fausse, manquante, réordonnée ou illisible → `ERROR` ; une seule famille incorrecte suffit ; changement d'interface ou d'UID → `ERROR` ; mode divergent, backend absent, désactivation non vérifiée, moteur injoignable → `ERROR` avec la bonne `ProtectionIssue` ; `OFF` seulement si `enabled=0`, zéro UID, zéro règle et aucun jump ; module absent ⇒ `ERROR` si protection demandée, et `OFF` **seulement** sur un noyau prouvé propre (deux familles lisibles, aucune règle/chaîne/jump) ; liste d'interfaces du moteur invalide ⇒ `INTERFACE_SOURCE_INVALID` ; valeur hors protocole ⇒ `PROTOCOL_VALUE_INVALID` ; reprise après redémarrage du démon ; **réponse incomplète, module trop ancien, jump non prioritaire, chaîne CELLGUARD inconnue, interfaces non confirmées ⇒ `ERROR`** |
 | `RuleVerifierTest` (24) | comparaison exacte : règle manquante, en trop, dupliquée, mauvais UID, mauvaise interface, mauvaise cible, mauvais `reject-with`, mauvaise chaîne, ordre différent, REJECT↔DROP croisés, jump absent/dupliqué/mal formé, règle résiduelle dans la chaîne inactive, famille illisible, forme de règle inconnue, code ICMPv6, `checkEmpty` (noyau propre, résiduel, **backend absent ⇒ refus**, listing illisible) |
 | `EngineDumpParserTest` (6) | extraction des UID bloqués du `dump` (section config uniquement) ; section absente, dump tronqué, entrée malformée, doublon, UID non applicatif ou ligne inconnue ⇒ **inconnu** (`null`), jamais une liste vide ; configuration réellement vide ⇒ liste vide |
-| `ProtocolStrictnessTest` (12) | réponse complète ⇒ `ACTIVE` ; clé dupliquée, clé obligatoire absente, réponse tronquée ⇒ `PROTOCOL_INCOMPLETE` ; protocole supérieur ⇒ `PROTOCOL_UNSUPPORTED` (jamais interprété), protocole inférieur ou absent ⇒ `MODULE_OUTDATED` ; `config_error` ⇒ `CONFIG_INVALID` ; `snapshot=racy` ⇒ `SNAPSHOT_UNSTABLE` ; famille illisible jamais comptée vide ; source des interfaces exposée |
+| `ProtocolStrictnessTest` (13) | réponse complète ⇒ `ACTIVE` ; clé dupliquée, clé obligatoire absente, réponse tronquée ⇒ `PROTOCOL_INCOMPLETE` ; protocole supérieur ⇒ `PROTOCOL_UNSUPPORTED` (jamais interprété), protocole inférieur ou absent ⇒ `MODULE_OUTDATED` ; `config_error` ⇒ `CONFIG_INVALID` ; `snapshot=racy` ⇒ `SNAPSHOT_UNSTABLE` ; famille illisible jamais comptée vide ; source des interfaces exposée |
+| `EngineRepositoryInstallTest` (6) | verdict de l'installeur : succès complet accepté ; sortie tronquée, expiration, code non nul ou réponse ambiguë ⇒ échec |
+| `NetworkMonitorTest` (6) | refus d'enregistrement du `NetworkCallback` **signalé** (jamais avalé), nouvelle tentative puis reprise avec relevé frais, désenregistrement à l'annulation, événements transmis, relevé illisible ⇒ `readFailed`, liste d'interfaces illisible ⇒ `null` |
+| `EngineCoordinatorTest` (14) | coordonnateur avec moteur simulé : liste d'interfaces **toujours** relue du moteur (cache jamais une preuve), correction d'un `interfaces.conf` modifié, poussée après réinstallation du module, synchronisation non confirmée ⇒ `ERROR`, statut incomplet ⇒ `ERROR`, relevé `racy` jamais stable, `mutate` refusé si les interfaces ne sont pas confirmées, candidat rejeté ⇒ configuration conservée, `restartDaemon` exige un statut complet, abonnement réseau perdu ⇒ `ERROR` puis `CHECKING` |
 
 Ce que ces tests garantissent : la génération du fichier de configuration est
 déterministe et sûre, le parsing du protocole moteur est tolérant et correct,
@@ -125,7 +128,7 @@ Couverture des scénarios :
 | `:app:collectDist` | APK + ZIP copiés dans `dist/` |
 | Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` (nouvelle clé 1.0.1) |
 | `minSdkVersion` / `targetSdkVersion` | 30 / 37 |
-| `versionCode` / `versionName` | 7 / 1.0.6 |
+| `versionCode` / `versionName` | 8 / 1.0.7 |
 | Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
 | Contenu de l'APK | `assets/cellguard-module.zip` présent et **identique octet pour octet** au ZIP livré |
 | Contenu du ZIP module | 9 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh` |
@@ -226,8 +229,8 @@ adb shell su -c 'iptables -S OUTPUT'
 ## 6. Empreintes des fichiers livrés
 
 ```
-37acf7d20dbe45ff130c9019774d66a3110d110517b68f9cc59c2778e4a24a2f  cellguard-1.0.6.apk
-2095cf28e559f1b9a23e4a1c75709aed82ae9f851b1219b126342e81705fcefb  cellguard-module.zip
+d4fb634845043c6cde2c1cdfcf7e26d57b678961ddf1e4106b5e48113c6293e0  cellguard-1.0.7.apk
+16357330acbe989b12722d6a431a6e9ffb367d4b355247bdf3d919f4170c25d2  cellguard-module.zip
 ```
 
 Les empreintes sont recalculées par `tools/build-all.sh` à chaque build : elles
@@ -237,6 +240,8 @@ dans la release font foi.
 Empreintes des livraisons précédentes (toujours publiées) :
 
 ```
+37acf7d20dbe45ff130c9019774d66a3110d110517b68f9cc59c2778e4a24a2f  cellguard-1.0.6.apk
+2095cf28e559f1b9a23e4a1c75709aed82ae9f851b1219b126342e81705fcefb  cellguard-1.0.6 module
 5a4e533d0bb4c2c8faa13418faa3690fc0a5bc1f8d98df78ece3dee8ac10a085  cellguard-1.0.5.apk
 3489bb2e6a14c628e6ec639754ae35abba8798d69e343e86221dabc1f9983db9  cellguard-1.0.5 module
 729b8fd2189f5096b22606acdffa7c0fa8a7b94d6af312adc73367bab3a48614  cellguard-1.0.4.apk
@@ -427,6 +432,32 @@ non reproductibles par le harnais shell) :
 Les points D15–D18 dépendent d'Android (`ConnectivityManager`, `su`) et ne
 peuvent pas être exercés par le harnais : ils sont documentés comme vérifiés
 par relecture et par les tests unitaires disponibles, pas par un test système.
+
+---
+
+## 6.6 Audit 1.0.7 — défauts reproduits puis corrigés
+
+Même méthode que pour 1.0.6 : chaque défaut a d'abord été **reproduit** en
+réintroduisant la logique 1.0.6 dans le code courant (le correctif retiré), puis
+le test correspondant est exécuté : il doit échouer. Le correctif restauré, il
+repasse au vert. Reproduction exécutée pour les sept défauts ci-dessous.
+
+| # | Défaut 1.0.6 | Reproduction (logique 1.0.6 réintroduite) | Corrigé par | Tests |
+|---|---|---|---|---|
+| D19 | `NetworkMonitor.observe()` ignorait le refus d'enregistrement du `NetworkCallback` : plus aucun changement de réseau n'était signalé, l'interface gardait un réseau périmé | `observe()` en un seul coup, `register()` non vérifié ⇒ 2 échecs (`a refused registration is reported`, retry jamais exécuté) | `subscriptionFailed` explicite, nouvelle tentative toutes les 5 s, re-vérification au rétablissement, bannière tableau de bord + ligne diagnostic | `NetworkMonitorTest` (6), `a dead network subscription stops every claim…` |
+| D20 | `syncInterfacesLocked` décidait « rien à faire » à partir de `knownInterfaces` (liste poussée par l'application) quand le statut moteur n'était pas exploitable : un module réinstallé ou un `interfaces.conf` modifié passait inaperçu | raccourci `interfaces == lastConfirmedInterfaces` ⇒ 2 échecs | liste **toujours** relue du moteur (`usable()`), statut renvoyé par la commande vérifié, cache informatif seulement | `the list this app pushed last is never used as proof`, `a stale cache does not hide a needed push` |
+| D21 | `interfaces_source=invalid` (le moteur refuse d'appliquer sur une liste illisible) était ignoré : l'application pouvait annoncer `ACTIVE` sur des règles périmées | contrôle retiré ⇒ 1 échec | `INTERFACE_SOURCE_INVALID` | `an invalid engine interface list forbids ACTIVE` |
+| D22 | Module absent + protection désactivée ⇒ `OFF` sans preuve : des chaînes résiduelles restaient invisibles | retour à `if (enabled) ERROR else OFF` ⇒ 5 échecs | `offWithoutModule()` : deux familles lisibles, aucun règle/chaîne/jump, statut complet et stable, sinon `RESIDUAL_RULES`/`RULES_UNREADABLE`/`MODULE_MISSING` | 6 tests `missing module…` / `residual rules…` |
+| D23 | Une valeur hors protocole (`enabled=2`, `rules_v4=?`, `mode=none`) était lue comme `false`/`0` : « illisible » devenait « vide » | `flag(key) = map[key] == "1"` ⇒ 1 échec | `invalidKeys`, valeur jamais convertie en faux/zéro, `PROTOCOL_VALUE_INVALID` | `a flag that is not 0 or 1 is invalid…`, `an unreadable count is invalid…`, `a non numeric count is a protocol value error` |
+| D24 | Une clé répétée **à l'identique** n'était pas un doublon ; un `RESULT=ok` accompagné d'un `ERROR` ou répété était un succès | ancienne politique ⇒ 2 échecs | toute répétition est ambiguë ; `result()` refuse `RESULT` répété, absent ou contredit par `ERROR` | `a repeated key is a duplicate even with the same value`, `an ambiguous command reply is never a success` |
+| D25 | Sortie d'installation tronquée (plafond 1 Mio) ou expirée lue comme un succès si elle contenait `RESULT=ok` avant la coupure | `truncated` ignoré ⇒ 1 échec | `installOutcome()` : `truncated`/`timeout`/code non nul ⇒ échec, jamais de succès partiel | `EngineRepositoryInstallTest` (6) |
+
+Contrôles de statut après application (relecture + tests) : `refresh`, `mutate`,
+`reconcile`, `panic` et `restartDaemon` n'acceptent désormais que des réponses
+`factStatus()` (complètes, non ambiguës, compatibles, stables, hors verrou
+seulement si `snapshot=stable`). Un relevé `racy` reste `SNAPSHOT_UNSTABLE`.
+
+Total : **174 tests JVM** (132 en 1.0.6, +42) et **274 assertions moteur**.
 
 ---
 

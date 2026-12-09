@@ -246,6 +246,11 @@ fun DiagnosticsScreen(
                     DiagnosticRow("IPv4", state.network.ipv4 ?: "—", state.network.ipv4 != null)
                     DiagnosticRow("IPv6", state.network.ipv6 ?: "—", state.network.ipv6 != null)
                     DiagnosticRow("VPN", if (state.network.vpnActive) "actif" else "inactif", !state.network.vpnActive)
+                    DiagnosticRow(
+                        "Surveillance réseau",
+                        if (state.network.subscriptionFailed) "interrompue" else "active",
+                        !state.network.subscriptionFailed,
+                    )
                     if (state.network.vpnActive) {
                         Spacer(Modifier.height(8.dp))
                         InfoBanner(

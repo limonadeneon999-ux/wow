@@ -27,12 +27,13 @@ echo "== Release build =="
 "$GRADLE" :app:assembleRelease :app:collectDist --no-daemon
 
 echo "== Signature =="
+APK=$(ls -t dist/cellguard-*.apk | head -1)
 APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | head -1)
 if [ -n "$APKSIGNER" ]; then
-    "$APKSIGNER" verify --print-certs dist/cellguard-1.0.6.apk | grep -E "Signer #1 certificate (DN|SHA-256)"
+    "$APKSIGNER" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)"
 else
     echo "apksigner not found, skipping signature report" >&2
 fi
 
 echo "== Checksums =="
-( cd dist && sha256sum cellguard-1.0.6.apk cellguard-module.zip > SHA256SUMS && cat SHA256SUMS )
+( cd dist && sha256sum "$(basename "$APK")" cellguard-module.zip > SHA256SUMS && cat SHA256SUMS )
