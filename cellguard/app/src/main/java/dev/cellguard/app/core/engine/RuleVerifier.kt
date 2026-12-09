@@ -63,10 +63,10 @@ object RuleVerifier {
      * chain or jump may exist outside the ones the engine manages.
      */
     private fun common(family: Int, status: EngineStatus): RuleCheck {
-        if (status.proto < EngineStatusParser.PROTOCOL_VERSION) {
-            return RuleCheck.bad(ProtectionIssue.MODULE_OUTDATED)
-        }
+        EngineStatusParser.protocolIssue(status)?.let { return RuleCheck.bad(it) }
         if (!status.complete) return RuleCheck.bad(ProtectionIssue.PROTOCOL_INCOMPLETE)
+        if (status.racySnapshot) return RuleCheck.bad(ProtectionIssue.SNAPSHOT_UNSTABLE)
+        if (status.configError != null) return RuleCheck.bad(ProtectionIssue.CONFIG_INVALID)
         if (!hasBackend(family, status)) {
             return RuleCheck.bad(
                 if (family == 4) ProtectionIssue.IPV4_BACKEND_MISSING else ProtectionIssue.IPV6_BACKEND_MISSING

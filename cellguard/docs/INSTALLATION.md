@@ -18,14 +18,14 @@ L'application demande `QUERY_ALL_PACKAGES` (lister les applications) et
 ## 2. Installer l'application
 
 ```bash
-adb install -r dist/cellguard-1.0.5.apk
+adb install -r dist/cellguard-1.0.6.apk
 ```
 
 Ou copier l'APK sur le téléphone et l'ouvrir.
 
 **Migration depuis la 1.0.0** : la 1.0.0 est signée avec une clé compromise et les
 versions 1.0.1 et suivantes avec une nouvelle identité. Android refuse donc la mise à jour en place ; il
-faut désinstaller l'application puis installer la 1.0.5. Les règles ne sont pas
+faut désinstaller l'application puis installer la 1.0.6. Les règles ne sont pas
 perdues : elles vivent dans le module, et l'application les ré-adopte au premier
 lancement. Procédure détaillée : [SECURITY.md](SECURITY.md#4-procédure-de-migration-100--101).
 
@@ -66,7 +66,7 @@ Attendu :
 ```
 RESULT=ok
 proto=2
-version=1.0.5
+version=1.0.6
 module=1
 daemon=1
 enabled=0
@@ -100,7 +100,7 @@ Puis dans l'application : **Réglages → Diagnostic complet**.
 ### Application
 
 ```bash
-adb install -r dist/cellguard-1.0.5.apk
+adb install -r dist/cellguard-1.0.6.apk
 ```
 
 Les données (règles, réglages, journal) sont conservées.
@@ -189,7 +189,7 @@ keytool -genkeypair -keystore /chemin/hors/depot/cellguard-release.jks \
 Vérifier l'APK produit :
 
 ```bash
-apksigner verify --print-certs dist/cellguard-1.0.5.apk
+apksigner verify --print-certs dist/cellguard-1.0.6.apk
 # SHA-256 attendu : 6e69a381b65d925b967b22b782579eaca0a569f7c9223923d7b7291690fd92be
 ```
 

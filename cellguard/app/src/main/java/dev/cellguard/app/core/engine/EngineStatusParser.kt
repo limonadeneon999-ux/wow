@@ -5,6 +5,7 @@ import dev.cellguard.app.core.model.CommandResult
 import dev.cellguard.app.core.model.EngineStatus
 import dev.cellguard.app.core.model.InstalledJump
 import dev.cellguard.app.core.model.InstalledRule
+import dev.cellguard.app.core.model.ProtectionIssue
 import dev.cellguard.app.core.util.UidValidator
 
 /**
@@ -18,8 +19,28 @@ object EngineStatusParser {
 
     const val PROTOCOL_VERSION = 2
 
+    /**
+     * Keys every reply must carry. A reply missing one of them was truncated or
+     * produced by another engine: its defaults must never be read as facts.
+     */
+    private val REQUIRED_KEYS = listOf(
+        "proto", "version", "module", "daemon", "enabled", "mode", "cell_ifaces",
+        "blocked_uids", "iptables", "ip6tables", "rules_dump_4", "rules_dump_6",
+        "rules_v4", "rules_v6", "jump_v4", "jump_v6", "last_error", "warnings",
+    )
+
+    /** The protocol issue that makes a reply unusable, or null when it is fine. */
+    fun protocolIssue(status: EngineStatus): ProtectionIssue? = when {
+        status.proto < PROTOCOL_VERSION -> ProtectionIssue.MODULE_OUTDATED
+        // A newer protocol may change the meaning of every field: accepting it
+        // would mean guessing what the engine actually installed.
+        status.proto > PROTOCOL_VERSION -> ProtectionIssue.PROTOCOL_UNSUPPORTED
+        else -> null
+    }
+
     fun parse(raw: String): EngineStatus {
-        val map = parsePairs(raw)
+        val pairs = parsePairsStrict(raw)
+        val map = pairs.values
         val listing = ruleListing(raw)
         fun flag(key: String) = map[key] == "1"
         fun int(key: String) = map[key]?.toIntOrNull()
@@ -47,9 +68,17 @@ object EngineStatusParser {
             rulesReadableV4 = flag("rules_dump_4"),
             rulesReadableV6 = flag("rules_dump_6"),
             proto = int("proto") ?: 0,
-            complete = map["END"] == "ok",
+            // A reply is complete only when it ended with END=ok AND carries every
+            // mandatory key exactly once.
+            complete = map["END"] == "ok" && pairs.duplicates.isEmpty() &&
+                REQUIRED_KEYS.all { it in map },
             chains = listing.chains,
             foreignJumps = listing.foreignJumps,
+            missingKeys = REQUIRED_KEYS.filter { it !in map },
+            duplicateKeys = pairs.duplicates,
+            configError = map["config_error"]?.takeIf { it.isNotBlank() },
+            interfacesSource = map["interfaces_source"]?.takeIf { it.isNotBlank() },
+            racySnapshot = map["snapshot"] == "racy",
         )
     }
 
@@ -183,11 +212,26 @@ object EngineStatusParser {
         return CommandResult(ok = map["RESULT"] == "ok", error = map["ERROR"]?.takeIf { it.isNotBlank() })
     }
 
-    fun parsePairs(raw: String): Map<String, String> =
-        raw.lineSequence()
-            .mapNotNull { line ->
-                val index = line.indexOf('=')
-                if (index <= 0) null else line.substring(0, index).trim() to line.substring(index + 1).trim()
-            }
-            .toMap()
+    private class Pairs(val values: Map<String, String>, val duplicates: List<String>)
+
+    /**
+     * Key=value lines, keeping track of repeated keys instead of silently letting
+     * the last one win: two different values for one key is an ambiguous reply.
+     */
+    private fun parsePairsStrict(raw: String): Pairs {
+        val values = LinkedHashMap<String, String>()
+        val duplicates = mutableListOf<String>()
+        raw.lineSequence().forEach { line ->
+            val index = line.indexOf('=')
+            if (index <= 0) return@forEach
+            val key = line.substring(0, index).trim()
+            val value = line.substring(index + 1).trim()
+            if (key.isEmpty() || key.contains(' ')) return@forEach
+            val previous = values.put(key, value)
+            if (previous != null && previous != value && key !in duplicates) duplicates += key
+        }
+        return Pairs(values, duplicates)
+    }
+
+    fun parsePairs(raw: String): Map<String, String> = parsePairsStrict(raw).values
 }

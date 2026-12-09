@@ -10,7 +10,6 @@ STATE=${CELLGUARD_STATE:-/data/adb/cellguard}
 CTL="$MODDIR/bin/cellguardctl"
 PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
-SIGFILE="$STATE/applied.sig"
 STOPFILE="$STATE/stop"
 # Wake-up budget: one pass every 15 s, configuration signature every 4 passes
 # (1 min), integrity repair every 6 passes (90 s), heartbeat once a minute.

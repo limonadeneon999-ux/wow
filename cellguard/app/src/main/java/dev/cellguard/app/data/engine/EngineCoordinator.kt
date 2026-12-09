@@ -74,7 +74,7 @@ class EngineCoordinator(
         beginCheck()
         var status = engine.status()
         if (status.reachable && status.moduleInstalled) {
-            val sync = syncInterfacesLocked(force = false)
+            val sync = syncInterfacesLocked(force = false, status = status)
             if (sync is InterfaceSync.Synced) status = sync.status
         }
         _status.value = status
@@ -128,12 +128,24 @@ class EngineCoordinator(
      * proves that the engine recorded exactly that list. A failed push is never
      * remembered as done, so the next event retries it.
      */
-    private suspend fun syncInterfacesLocked(force: Boolean = false): InterfaceSync {
+    private suspend fun syncInterfacesLocked(
+        force: Boolean = false,
+        status: EngineStatus? = null,
+    ): InterfaceSync {
         val interfaces = networkMonitor.cellularInterfaces() ?: run {
             interfaceIssue = ProtectionIssue.INTERFACE_READ_FAILED
             return InterfaceSync.Unknown
         }
-        if (!force && interfaces == knownInterfaces) {
+        // The cache is only a hint. What decides is what the engine says it holds:
+        // a module reinstall, an external edit or a wiped state directory makes the
+        // cache stale, and a stale cache would skip a push that is still needed.
+        val engineList = status?.takeIf { it.reachable && it.complete }?.cellInterfaces
+        if (!force && engineList != null && interfaces.sorted() == engineList.sorted()) {
+            knownInterfaces = interfaces
+            interfaceIssue = null
+            return InterfaceSync.Unchanged
+        }
+        if (!force && engineList == null && interfaces == knownInterfaces) {
             interfaceIssue = null
             return InterfaceSync.Unchanged
         }
@@ -198,7 +210,7 @@ class EngineCoordinator(
                 state = _protection.value,
             )
         }
-        val sync = syncInterfacesLocked()
+        val sync = syncInterfacesLocked(status = _status.value)
         if (sync is InterfaceSync.Failed || sync is InterfaceSync.Unknown) {
             val status = _status.value
             publish(ProtectionEvaluation(ProtectionState.ERROR, interfaceIssue))
@@ -328,7 +340,7 @@ class EngineCoordinator(
                 state = ProtectionState.ERROR,
             )
         }
-        val sync = syncInterfacesLocked()
+        val sync = syncInterfacesLocked(status = _status.value)
         if (sync is InterfaceSync.Failed || sync is InterfaceSync.Unknown) {
             val status = _status.value
             publish(ProtectionEvaluation(ProtectionState.ERROR, interfaceIssue))
@@ -435,7 +447,15 @@ class EngineCoordinator(
         val status = engine.status()
         _status.value = status
         publish(ProtectionEvaluator.evaluate(rulesRepository.current(), status, apps, lastApplyFailed, interfaceIssue))
-        ApplyResult(command.result.ok, command.result.error, status, state = _protection.value)
+        // The command's exit code is not a proof that a daemon is running: the
+        // engine must report it alive in the status that follows the restart.
+        val verified = command.result.ok && status.reachable && status.daemonRunning
+        ApplyResult(
+            success = verified,
+            error = if (verified) null else (command.result.error ?: "daemon_not_running"),
+            status = status,
+            state = _protection.value,
+        )
     }
 
     suspend fun selfTest(): Pair<Boolean, String> {
@@ -480,7 +500,20 @@ class EngineCoordinator(
         if (!status.reachable || !status.moduleInstalled) return true
         if (status.blockedUidCount == 0) return true
         _status.value = status
-        val uids = engine.blockedUids().toSet()
+        val dumped = engine.blockedUids()
+        if (dumped == null) {
+            // The dump could not be read as a whole. Treating it as an empty list
+            // would let the next apply wipe every rule the engine still enforces.
+            record(
+                packageName = "engine",
+                label = "Configuration",
+                action = "ADOPT",
+                detail = "Reprise refusée : le dump du moteur est incomplet ou illisible",
+                success = false,
+            )
+            return false
+        }
+        val uids = dumped.toSet()
         if (uids.isEmpty()) return true
         val mapped = apps.filter { it.uid in uids }
         val unmapped = uids - mapped.map { it.uid }.toSet()

@@ -119,6 +119,47 @@ Certificat 1.0.1 :
 - Docs updated: ARCHITECTURE §2.3.2-2.3.4, TESTS §6.3, UTILISATION (VÉRIFICATION),
   LIMITES (app = structure, daemon = count).
 
+## 1.0.6 — Proven double buffer, per-family recovery, honest protocol (2026-12-07)
+
+Goal: no failure path may leave the cellular traffic unfiltered, and no reply the
+app cannot interpret may become a state claim.
+
+Engine (`magisk/bin/cellguardctl`):
+- `apply_family` proves the **new** chain live *before* touching the old one; the
+  old chain is flushed only after that proof, and a failure rebuilds the previous
+  chain from its snapshot (T35). 1.0.5 flushed first and lost all blocking.
+- `read_interfaces`: an app-provided list is authoritative even when empty; a
+  file that exists but is unreadable is `invalid` ⇒ the apply is refused. sysfs
+  is only used when no app list was ever written (T9).
+- `parse_config` is the single strict parser (header, one `enabled`, one `mode`,
+  validated `blocked=`, duplicate detection) with one error code per case (T38).
+- `status` writes its snapshots to `mktemp` files, so concurrent queries cannot
+  corrupt each other (T39); an unreadable family is `?`, never `0`.
+- `lock_acquire` breaks a lock whose owner is dead or older than 5 s without PID,
+  never a live owner (T40).
+- `panic` cleans each family independently and reports `v4=`/`v6=` (T37);
+  `selftest` reports per family (`v4`, `v6`, `v6-no-backend`) (T41).
+
+App (`core/engine`, `core/model`, `data`):
+- `EngineStatusParser`: duplicate keys and missing mandatory keys make the reply
+  incomplete; `config_error`, `snapshot=racy`, `interfaces_source` are parsed.
+- `PROTOCOL_UNSUPPORTED` for `proto > 2` (never guessed), `CONFIG_INVALID`,
+  `SNAPSHOT_UNSTABLE` are refused by both the evaluator and the rule verifier.
+- `EngineDumpParser.blockedUids()` returns `null` for a truncated or malformed
+  dump; `EngineCoordinator` refuses adoption instead of wiping rules.
+- `syncInterfacesLocked` compares with the engine's own `cell_ifaces`, not only
+  with the app cache; `restartDaemon` requires `daemon=1` after the restart.
+- `RootShell` caps output at 1 MiB (`truncated`) and its timeout covers the
+  reader, not only `waitFor`.
+- `NetworkMonitor` returns `null` when a network's capabilities cannot be read.
+
+Tests: 132 JVM unit (ProtocolStrictnessTest 12), 274 engine assertions
+(T35–T44 added; the 1.0.5 archive scores 246/274 with the same harness).
+- Rollback is proven against the previous chain's **snapshot** (`restore_proof`),
+  not against the candidate's UID list: a candidate with a different UID set no
+  longer reports a false `ROLLBACK=failed`, and a chain damaged by a third party
+  is rebuilt before the proof.
+
 ## 1.0.5 — Deep kernel integrity, fail-closed verification (2026-12-07)
 
 Goal: displayed state == verified kernel reality, in every degraded case.

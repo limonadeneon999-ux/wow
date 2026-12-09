@@ -50,7 +50,17 @@ def should_fail(cmd, chain):
             want_op, want_chain = item.split(":", 1)
         else:
             want_op, want_chain = item, "*"
-        if want_op.lstrip("-").upper() == op and want_chain in ("*", chain):
+        if want_op.lstrip("-").upper() != op:
+            continue
+        # TABLE matches a whole-table listing only (no chain argument): it lets a
+        # test break the canonical snapshot without breaking `-S OUTPUT`.
+        if want_chain == "TABLE":
+            if chain is None:
+                return True
+            continue
+        if want_chain == "*":
+            return True
+        if chain is not None and want_chain == chain:
             return True
     return False
 
@@ -166,7 +176,7 @@ def main():
         fail("simulated kernel failure for %s %s" % (cmd, chain or ""))
     if flags.get("list") and not cmd:
         # FAKE_FAIL="S:OUTPUT" simulates a listing the caller is not allowed to read.
-        if should_fail("-S", chain or "*"):
+        if should_fail("-S", chain):
             fail("permission denied")
         if chain:
             if chain not in t["chains"]:

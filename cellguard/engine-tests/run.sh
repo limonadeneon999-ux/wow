@@ -8,7 +8,7 @@
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=$HERE/../magisk/bin
+SRC=${CELLGUARD_SRC:-$HERE/../magisk/bin}
 WORK=$(mktemp -d /tmp/cellguard-tests.XXXXXX)
 PASS=0
 FAIL=0
@@ -40,6 +40,8 @@ check() { # check <desc> <expected> <actual>
 section() { printf '\n\033[1m%s\033[0m\n' "$1"; }
 
 reset_env() {
+    # A lock left by the previous test must not leak into the next one.
+    rm -rf "$CELLGUARD_STATE/.lock"
     python3 "$HERE/seed.py" "$FAKE_IPT_STATE" >/dev/null
     rm -rf "$CELLGUARD_STATE"/*.conf "$CELLGUARD_STATE"/rules.pending "$CELLGUARD_STATE"/applied.sig "$CELLGUARD_STATE"/refresh
     printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\n' > "$CELLGUARD_STATE/rules.conf"
@@ -50,7 +52,9 @@ reset_env() {
 make_module_zip() { # make_module_zip -> $WORK/mod.zip, scripts made host-runnable
     rm -rf "$WORK/modsrc" "$WORK/mod.zip"
     mkdir -p "$WORK/modsrc"
-    cp -r "$HERE/../magisk/." "$WORK/modsrc/"
+    # Copy the engine under test, not the working tree: CELLGUARD_SRC may point
+    # to another release (audit reproduction).
+    cp -r "$(dirname "$SRC")/." "$WORK/modsrc/"
     sed -i '1s|.*|#!/usr/bin/env sh|' "$WORK/modsrc/bin/cellguardctl" "$WORK/modsrc/bin/cellguardd" "$WORK/modsrc/bin/cellguard-install.sh"
     chmod 755 "$WORK/modsrc"/bin/*
     ( cd "$WORK/modsrc" && python3 -m zipfile -c "$WORK/mod.zip" . >/dev/null )
@@ -194,7 +198,7 @@ reset_env
 printf 'CELLGUARD 1\nenabled=1\nblocked=1000\n' > "$WORK/bad1.conf"
 OUT=$("$CTL" sync "$WORK/bad1.conf")
 check "system UID rejected" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
-check "error reported" "invalid_config" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "error reported" "bad_uid" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
 printf 'CELLGUARD 1\nenabled=1\nblocked=0\n' > "$WORK/bad2.conf"
 check "root UID rejected" "error" "$("$CTL" sync "$WORK/bad2.conf" | grep '^RESULT=' | cut -d= -f2)"
 printf 'CELLGUARD 1\nenabled=1\nblocked=999999\n' > "$WORK/bad3.conf"
@@ -242,14 +246,40 @@ check "no rules without cellular interface" "0" "$(count_jumps)"
 check "warning reported" "no_cell_interface" "$(echo "$OUT" | grep '^warnings=' | cut -d= -f2)"
 check "traffic unaffected" "ACCEPT" "$(sim 10123 wlan0)"
 
-section "T9 - heuristic discovery of cellular interfaces"
+section "T9 - interface list authority: app list, empty list, sysfs fallback"
 reset_env
-: > "$CELLGUARD_STATE/interfaces.conf"
 mkdir -p "$CELLGUARD_SYSFS/rmnet_data0" "$CELLGUARD_SYSFS/wlan0" "$CELLGUARD_SYSFS/eth0"
+# (a) an explicitly empty list means "no cellular interface": sysfs must NOT be
+# used to invent one.
+: > "$CELLGUARD_STATE/interfaces.conf"
 "$CTL" apply force >/dev/null
-check "heuristic finds rmnet_data0" "2" "$(rules_of 4)"
-check "heuristic ignores wlan0/eth0" "0" "$("$IPT" -S CELLGUARD4_A | grep -cE 'wlan0|eth0')"
-check "blocked on heuristic interface" "REJECT" "$(sim 10123 rmnet_data0)"
+check "empty list applies no rule" "0" "$(rules_of 4)"
+check "empty list is reported" "no_cell_interface" "$(status_field warnings)"
+check "empty list keeps traffic free" "ACCEPT" "$(sim 10123 rmnet_data0)"
+# (b) without interfaces.conf the module discovers interfaces itself (first boot).
+rm -f "$CELLGUARD_STATE/interfaces.conf"
+"$CTL" apply force >/dev/null
+check "sysfs fallback finds rmnet_data0" "2" "$(rules_of 4)"
+check "sysfs fallback ignores wlan0/eth0" "0" "$("$IPT" -S CELLGUARD4_A | grep -cE 'wlan0|eth0')"
+check "sysfs fallback blocks on rmnet_data0" "REJECT" "$(sim 10123 rmnet_data0)"
+# (c) the app list wins over sysfs as soon as it exists.
+printf 'rmnet_data1\n' > "$CELLGUARD_STATE/interfaces.conf"
+"$CTL" apply force >/dev/null
+ACT9=$("$IPT" -S OUTPUT | grep -o 'CELLGUARD4_[AB]' | head -1)
+check "app list replaces the sysfs list" "2" "$("$IPT" -S "$ACT9" | grep -c 'rmnet_data1')"
+check "app list drops the sysfs interface" "0" "$("$IPT" -S "$ACT9" | grep -c 'rmnet_data0')"
+# (d) a partially unreadable list is unknown: nothing is applied.
+printf 'rmnet_data0\nbad iface!\n' > "$CELLGUARD_STATE/interfaces.conf"
+OUT=$("$CTL" apply force)
+check "invalid interface line refuses the apply" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "invalid interface reason" "interfaces_invalid" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+# (e) a list that exists but cannot be read is unknown, not empty.
+printf 'rmnet_data0\n' > "$CELLGUARD_STATE/interfaces.conf"
+chmod 000 "$CELLGUARD_STATE/interfaces.conf"
+OUT=$("$CTL" apply force)
+check "unreadable list refuses the apply" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "unreadable list is not an empty list" "2" "$(rules_of 4)"
+chmod 600 "$CELLGUARD_STATE/interfaces.conf"
 rm -rf "$CELLGUARD_SYSFS"/*
 
 # ---------------------------------------------------------------------------
@@ -324,7 +354,7 @@ kernel_before=$("$IPT" -S OUTPUT)
 printf 'CELLGUARD 1\nenabled=1\nblocked=999\n' > "$WORK/bad-sync.conf"
 OUT=$("$CTL" sync "$WORK/bad-sync.conf")
 check "invalid candidate rejected" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
-check "reason is invalid_config" "invalid_config" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "reason is the precise config error" "bad_uid" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
 check "rules.conf untouched" "$conf_before" "$(cat "$CELLGUARD_STATE/rules.conf")"
 check "kernel untouched" "$kernel_before" "$("$IPT" -S OUTPUT)"
 check "no candidate left behind" "0" "$(status_field pending)"
@@ -613,6 +643,160 @@ sleep 2
 kill "$DPID" 2>/dev/null
 check "daemon stopped" "0" "$([ -f "$CELLGUARD_STATE/daemon.pid" ] && echo 1 || echo 0)"
 rm -f "$CELLGUARD_STATE/stop"
+
+# ---------------------------------------------------------------------------
+# 1.0.6 audit: failure scenarios that the 1.0.5 engine got wrong.
+# ---------------------------------------------------------------------------
+
+section "T35 - the previous chain is never emptied before the new one is proven"
+reset_env
+"$CTL" apply force >/dev/null
+# Make the previous chain the A chain, so the next apply targets B.
+"$CTL" apply force >/dev/null
+ACT=$(rules_of 4)
+check "two rules before the failure" "2" "$ACT"
+# Break only the canonical snapshot: the jump switch still works, so the engine
+# reaches the point where 1.0.5 flushed the old chain before proving the new one.
+OUT=$(FAKE_FAIL=S:TABLE "$CTL" sync "$WORK/cand3.conf")
+check "sync reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "previous blocking still effective" "REJECT" "$(sim 10123 rmnet_data0)"
+check "previous rules still installed" "2" "$(rules_of 4)"
+check "candidate uid not blocked" "ACCEPT" "$(sim 10155 rmnet_data0)"
+
+section "T36 - an unreadable OUTPUT aborts the change without touching a chain"
+reset_env
+"$CTL" apply force >/dev/null
+OUT=$(FAKE_FAIL=S:OUTPUT "$CTL" sync "$WORK/cand3.conf")
+check "sync reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "protection untouched" "REJECT" "$(sim 10123 rmnet_data0)"
+check "previous rules still installed" "2" "$(rules_of 4)"
+
+section "T37 - panic cleans IPv4 even when IPv6 is unavailable"
+reset_env
+"$CTL" apply force >/dev/null
+check "rules installed before the panic" "2" "$(rules_of 4)"
+OUT=$(CELLGUARD_IPT6=/nonexistent/ip6tables "$CTL" panic)
+check "panic reports an error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "panic cleaned ipv4" "0" "$(rules_of 4)"
+check "ipv4 traffic restored" "ACCEPT" "$(sim 10123 rmnet_data0)"
+check "panic reports which family is clean" "1" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "panic reports the unclean family" "0" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
+check "configuration disabled" "0" "$(status_field enabled)"
+check "blocked list preserved" "2" "$(grep -c '^blocked=' "$CELLGUARD_STATE/rules.conf")"
+
+section "T38 - configuration grammar is strict and identical everywhere"
+reset_env
+"$CTL" apply force >/dev/null
+run_conf() { # run_conf <body> -> "RESULT|ERROR"
+    printf '%b' "$1" > "$WORK/g.conf"
+    out=$("$CTL" sync "$WORK/g.conf")
+    printf '%s|%s' "$(echo "$out" | grep '^RESULT=' | cut -d= -f2)" "$(echo "$out" | grep '^ERROR=' | cut -d= -f2)"
+}
+check "header with a suffix is rejected" "error|bad_header" "$(run_conf 'CELLGUARD 1x\nenabled=1\nmode=reject\n')"
+check "header 10 is rejected" "error|bad_header" "$(run_conf 'CELLGUARD 10\nenabled=1\nmode=reject\n')"
+check "a second header is rejected" "error|unknown_line" "$(run_conf 'CELLGUARD 1\nenabled=1\nmode=reject\nCELLGUARD 1\n')"
+check "duplicate enabled is rejected" "error|duplicate_enabled" "$(run_conf 'CELLGUARD 1\nenabled=1\nenabled=0\nmode=reject\n')"
+check "duplicate uid is rejected" "error|duplicate_uid" "$(run_conf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10123\n')"
+check "unknown field is rejected" "error|unknown_line" "$(run_conf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nfoo=1\n')"
+check "missing mode is rejected" "error|missing_mode" "$(run_conf 'CELLGUARD 1\nenabled=1\nblocked=10123\n')"
+check "an empty file is rejected" "error|config_empty" "$(run_conf '')"
+check "no invalid candidate replaced the config" "2" "$(grep -c '^blocked=' "$CELLGUARD_STATE/rules.conf")"
+check "a valid file is accepted" "ok|" "$(run_conf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\n')"
+check "the accepted candidate is committed" "1" "$(grep -c '^blocked=' "$CELLGUARD_STATE/rules.conf")"
+
+section "T39 - status is safe under concurrency and reports unreadable families"
+reset_env
+"$CTL" apply force >/dev/null
+i=0
+bad=0
+while [ "$i" -lt 8 ]; do
+    "$CTL" status > "$WORK/st.$i" 2>/dev/null &
+    i=$((i + 1))
+done
+wait
+i=0
+while [ "$i" -lt 8 ]; do
+    ends=$(grep -c '^END=ok$' "$WORK/st.$i")
+    protos=$(grep -c '^proto=2$' "$WORK/st.$i")
+    rules=$(grep '^rules_v4=' "$WORK/st.$i" | cut -d= -f2)
+    [ "$ends" = "1" ] && [ "$protos" = "1" ] && [ "$rules" = "2" ] || bad=$((bad + 1))
+    i=$((i + 1))
+done
+check "8 concurrent status replies are each complete and correct" "0" "$bad"
+check "no snapshot file left behind" "0" "$(ls -a "$CELLGUARD_STATE" | grep -c '^\.status')"
+OUT=$(FAKE_FAIL=S:TABLE "$CTL" status)
+check "an unreadable family is not counted as empty" "?" "$(echo "$OUT" | grep '^rules_v4=' | cut -d= -f2)"
+check "an unreadable family is flagged" "0" "$(echo "$OUT" | grep '^rules_dump_4=' | cut -d= -f2)"
+
+section "T40 - a stale lock never blocks the engine forever"
+reset_env
+mkdir -p "$CELLGUARD_STATE/.lock"
+echo 999999 > "$CELLGUARD_STATE/.lock/pid"
+OUT=$("$CTL" apply force)
+check "a lock owned by a dead pid is broken" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+rm -rf "$CELLGUARD_STATE/.lock"
+mkdir -p "$CELLGUARD_STATE/.lock"
+touch -d '90 seconds ago' "$CELLGUARD_STATE/.lock" 2>/dev/null || touch -t 200001010000 "$CELLGUARD_STATE/.lock"
+OUT=$("$CTL" apply force)
+check "an orphan lock is broken after its age limit" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+
+section "T41 - selftest proves each family independently"
+reset_env
+OUT=$(CELLGUARD_IPT6=/nonexistent/ip6tables "$CTL" selftest)
+check "selftest still proves ipv4" "1" "$(echo "$OUT" | grep '^owner_match_v4=' | cut -d= -f2)"
+check "selftest reports the missing family" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "selftest names the missing family" "1" "$(echo "$OUT" | grep -c 'v6-no-backend')"
+
+section "T42 - disable and re-enable keep the blocked list and the mode"
+reset_env
+"$CTL" apply force >/dev/null
+printf 'CELLGUARD 1\nenabled=1\nmode=drop\nblocked=10123\nblocked=10145\n' > "$CELLGUARD_STATE/rules.conf"
+"$CTL" apply force >/dev/null
+check "drop mode applied" "DROP" "$(sim 10123 rmnet_data0)"
+"$CTL" disable >/dev/null
+check "disable removes the rules" "0" "$(rules_of 4)"
+check "disable keeps the list" "2" "$(grep -c '^blocked=' "$CELLGUARD_STATE/rules.conf")"
+check "disable keeps the mode" "drop" "$(grep '^mode=' "$CELLGUARD_STATE/rules.conf" | cut -d= -f2)"
+"$CTL" enable >/dev/null
+check "enable restores the rules" "2" "$(rules_of 4)"
+check "enable keeps drop mode" "DROP" "$(sim 10123 rmnet_data0)"
+check "enable keeps the list" "2" "$(grep -c '^blocked=' "$CELLGUARD_STATE/rules.conf")"
+
+# ---------------------------------------------------------------------------
+section "T43 - an unrecoverable previous state is reported, never hidden"
+reset_env
+"$CTL" apply force >/dev/null
+# Double fault: a third party empties the live chain AND chain creation is
+# broken. The engine cannot rebuild anything: it must say so instead of
+# reporting a rollback it did not perform.
+ACT43=$("$IPT" -S OUTPUT | grep -o 'CELLGUARD4_[AB]' | head -1)
+"$IPT" -F "$ACT43" >/dev/null
+check "live chain emptied by a third party" "0" "$("$IPT" -S "$ACT43" | grep -c 'uid-owner')"
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\nblocked=10155\n' > "$WORK/cand43.conf"
+OUT=$(FAKE_FAIL=N:CELLGUARD4_A,N:CELLGUARD4_B "$CTL" sync "$WORK/cand43.conf")
+check "sync reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "rollback is not claimed" "failed" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
+check "candidate uid never blocked" "ACCEPT" "$(sim 10155 rmnet_data0)"
+check "config keeps the previous list" "2" "$(grep -c '^blocked=' "$CELLGUARD_STATE/rules.conf")"
+
+# ---------------------------------------------------------------------------
+section "T44 - a rejected candidate is rolled back and recovers on the next pass"
+reset_env
+"$CTL" apply force >/dev/null
+# The alternative chain cannot be built: the candidate is rejected, the previous
+# configuration stays live and proven, and a later pass re-applies it.
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\nblocked=10155\n' > "$WORK/cand44.conf"
+OUT=$(FAKE_FAIL=A:CELLGUARD4_B,A:CELLGUARD6_B "$CTL" sync "$WORK/cand44.conf")
+check "sync reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "previous state proven after the rejection" "ok" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
+check "config keeps the previous list" "2" "$(grep -c '^blocked=' "$CELLGUARD_STATE/rules.conf")"
+check "previous blocking still effective" "REJECT" "$(sim 10123 rmnet_data0)"
+check "candidate uid never blocked" "ACCEPT" "$(sim 10155 rmnet_data0)"
+# Fault cleared: one pass of the engine restores the validated configuration.
+"$CTL" apply force >/dev/null
+check "validated rules restored" "2" "$(rules_of 4)"
+check "previous blocking effective again" "REJECT" "$(sim 10123 rmnet_data0)"
+check "candidate uid still allowed" "ACCEPT" "$(sim 10155 rmnet_data0)"
 
 # ---------------------------------------------------------------------------
 printf '\n==========================================\n'

@@ -44,10 +44,14 @@ object ProtectionEvaluator {
     ): ProtectionEvaluation {
         if (lastApplyFailed) return error(ProtectionIssue.APPLY_FAILED)
         if (!status.reachable) return error(ProtectionIssue.ENGINE_UNREACHABLE)
-        if (status.proto < EngineStatusParser.PROTOCOL_VERSION) {
-            return error(ProtectionIssue.MODULE_OUTDATED)
-        }
+        EngineStatusParser.protocolIssue(status)?.let { return error(it) }
         if (!status.complete) return error(ProtectionIssue.PROTOCOL_INCOMPLETE)
+        // A listing taken without the engine lock may have caught a chain swap:
+        // the rules it shows cannot be used to claim anything.
+        if (status.racySnapshot) return error(ProtectionIssue.SNAPSHOT_UNSTABLE)
+        // The engine reports a configuration it could not parse. The rules in
+        // force are the previous ones, not what the file says: nothing is provable.
+        if (status.configError != null) return error(ProtectionIssue.CONFIG_INVALID)
         if (!status.moduleInstalled) {
             // Without the module nothing is enforced; a saved "enabled" cannot be
             // honoured and must not be presented as protection.

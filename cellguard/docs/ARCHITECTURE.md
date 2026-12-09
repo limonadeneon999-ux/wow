@@ -171,7 +171,7 @@ d'`iptables` :
 
 ```
 RESULT=ok
-proto=2                                   version du protocole (1.0.5)
+proto=2                                   version du protocole (1.0.6)
 R|<famille>|<chaîne>|<uid>|<interface>|<cible>|<reject-with>
 J|<famille>|<origine>|<cible>|<position>|<action>|<condition>
 F|<famille>|<origine>|<cible>|<position>  renvoi externe vers une chaîne CELLGUARD

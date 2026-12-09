@@ -27,7 +27,8 @@ class NetworkMonitor(private val context: Context) {
     private val telephony: TelephonyManager? =
         context.getSystemService(TelephonyManager::class.java)
 
-    fun snapshot(): NetInfo = runCatching { readSnapshot() }.getOrDefault(NetInfo())
+    fun snapshot(): NetInfo = runCatching { readSnapshot() }
+        .getOrElse { NetInfo(readFailed = true) }
 
     private fun readSnapshot(): NetInfo {
         val cm = connectivity ?: return NetInfo()
@@ -71,12 +72,20 @@ class NetworkMonitor(private val context: Context) {
     fun cellularInterfaces(): List<String>? {
         val cm = connectivity ?: return null
         return runCatching {
-            cm.allNetworks.mapNotNull { network ->
-                val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
-                if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return@mapNotNull null
-                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
-                cm.getLinkProperties(network)?.interfaceName
-            }.distinct()
+            val interfaces = mutableListOf<String>()
+            for (network in cm.allNetworks) {
+                // A network whose capabilities cannot be read may be the cellular
+                // one: the list is then only partly known, which is not "no
+                // interface" and must not be pushed as such.
+                val caps = cm.getNetworkCapabilities(network) ?: return null
+                if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
+                // Same for the link properties: a cellular network without an
+                // interface name is a race, not an interface-less network.
+                val name = cm.getLinkProperties(network)?.interfaceName ?: return null
+                if (name.isNotBlank()) interfaces += name
+            }
+            interfaces.distinct()
         }.getOrNull()
     }
 

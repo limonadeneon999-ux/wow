@@ -103,6 +103,15 @@ enum class ProtectionIssue {
 
     /** The engine holds UIDs that cannot be mapped to an installed app. */
     ADOPTION_INCOMPLETE,
+
+    /** The engine speaks a newer protocol: its semantics cannot be assumed. */
+    PROTOCOL_UNSUPPORTED,
+
+    /** The saved engine configuration is invalid: the rules in force are unknown. */
+    CONFIG_INVALID,
+
+    /** The listing was read without the engine lock: it may catch a chain swap. */
+    SNAPSHOT_UNSTABLE,
 }
 
 /** Result of the evaluation: the state to display and, when relevant, why. */

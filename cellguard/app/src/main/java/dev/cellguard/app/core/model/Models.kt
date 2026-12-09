@@ -40,6 +40,8 @@ data class NetInfo(
     val operatorName: String? = null,
     val vpnActive: Boolean = false,
     val validated: Boolean = false,
+    /** ConnectivityManager refused to answer: the network is unknown, not absent. */
+    val readFailed: Boolean = false,
 ) {
     val isCellular: Boolean get() = transport == Transport.CELLULAR
 }
@@ -79,8 +81,22 @@ data class EngineStatus(
     val chains: List<String> = emptyList(),
     /** Jumps to a CELLGUARD chain that do not come from OUTPUT. */
     val foreignJumps: List<InstalledJump> = emptyList(),
+    /** Keys the engine protocol requires and that this reply does not contain. */
+    val missingKeys: List<String> = emptyList(),
+    /** Keys repeated in one reply: the value to trust would be arbitrary. */
+    val duplicateKeys: List<String> = emptyList(),
+    /** Configuration error reported by the engine (never repaired by guessing). */
+    val configError: String? = null,
+    /** Where the interface list comes from: "app", "sysfs" or "none". */
+    val interfacesSource: String? = null,
+    /** True when the listing was taken without the engine lock (may catch a swap). */
+    val racySnapshot: Boolean = false,
 ) {
     val ruleCount: Int get() = rulesV4 + rulesV6
+
+    /** The reply is usable as a whole: complete, unambiguous and well formed. */
+    val trustworthy: Boolean
+        get() = complete && missingKeys.isEmpty() && duplicateKeys.isEmpty()
 }
 
 data class CommandResult(val ok: Boolean, val error: String?)

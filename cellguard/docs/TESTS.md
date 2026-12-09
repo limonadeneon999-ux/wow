@@ -21,7 +21,7 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **117 tests, 117 réussis, 0 échec** (BUILD SUCCESSFUL).
+Résultat : **132 tests, 132 réussis, 0 échec** (BUILD SUCCESSFUL).
 
 | Classe | Couverture |
 |---|---|
@@ -34,7 +34,8 @@ Résultat : **117 tests, 117 réussis, 0 échec** (BUILD SUCCESSFUL).
 | `RuleTransactionTest` (8) | décision transactionnelle : candidat vérifié → commit ; échec IPv4 avec moteur déjà revenu à l'état précédent → pas de seconde poussée ; jump IPv6 manquant ou application partielle → restauration explicite demandée ; changement de mode non appliqué → restauration ; désactivation attendant zéro règle ; cohérence `enabled`/`mode`/nombre d'UID **et** règles réellement installées |
 | `ProtectionStateTest` (39) | état initial `CHECKING` ; `ACTIVE` exige : même mode, `blocked_uids == UID attendus`, et **règles structurellement identiques** dans les deux familles ; une règle fausse, manquante, réordonnée ou illisible → `ERROR` ; une seule famille incorrecte suffit ; changement d'interface ou d'UID → `ERROR` ; mode divergent, backend absent, désactivation non vérifiée, moteur injoignable → `ERROR` avec la bonne `ProtectionIssue` ; `OFF` seulement si `enabled=0`, zéro UID, zéro règle et aucun jump ; module absent ⇒ `OFF` si désactivé, `ERROR` si demandé ; reprise après redémarrage du démon ; **réponse incomplète, module trop ancien, jump non prioritaire, chaîne CELLGUARD inconnue, interfaces non confirmées ⇒ `ERROR`** |
 | `RuleVerifierTest` (24) | comparaison exacte : règle manquante, en trop, dupliquée, mauvais UID, mauvaise interface, mauvaise cible, mauvais `reject-with`, mauvaise chaîne, ordre différent, REJECT↔DROP croisés, jump absent/dupliqué/mal formé, règle résiduelle dans la chaîne inactive, famille illisible, forme de règle inconnue, code ICMPv6, `checkEmpty` (noyau propre, résiduel, **backend absent ⇒ refus**, listing illisible) |
-| `EngineDumpParserTest` (3) | extraction des UID bloqués du `dump` (section config uniquement), absence de section, entrées malformées et doublons |
+| `EngineDumpParserTest` (6) | extraction des UID bloqués du `dump` (section config uniquement) ; section absente, dump tronqué, entrée malformée, doublon, UID non applicatif ou ligne inconnue ⇒ **inconnu** (`null`), jamais une liste vide ; configuration réellement vide ⇒ liste vide |
+| `ProtocolStrictnessTest` (12) | réponse complète ⇒ `ACTIVE` ; clé dupliquée, clé obligatoire absente, réponse tronquée ⇒ `PROTOCOL_INCOMPLETE` ; protocole supérieur ⇒ `PROTOCOL_UNSUPPORTED` (jamais interprété), protocole inférieur ou absent ⇒ `MODULE_OUTDATED` ; `config_error` ⇒ `CONFIG_INVALID` ; `snapshot=racy` ⇒ `SNAPSHOT_UNSTABLE` ; famille illisible jamais comptée vide ; source des interfaces exposée |
 
 Ce que ces tests garantissent : la génération du fichier de configuration est
 déterministe et sûre, le parsing du protocole moteur est tolérant et correct,
@@ -56,7 +57,7 @@ Harnais : `engine-tests/run.sh` + `engine-tests/seed.py`, avec de faux binaires
 cd cellguard/engine-tests && ./run.sh
 ```
 
-Résultat : **209 assertions, 209 réussies, 0 échec** (35 sections).
+Résultat : **274 assertions, 274 réussies, 0 échec** (46 sections).
 
 Le faux `iptables` accepte une injection de panne (`FAKE_FAIL="N:CELLGUARD4_B,I:OUTPUT,…"`)
 qui permet de tester réellement les chemins d'échec : création de chaîne,
@@ -74,7 +75,8 @@ Couverture des scénarios :
 | T06 idempotence | second `apply` sans changement : aucune réécriture, compteurs identiques |
 | T07 configuration invalide | en-tête/UID/mode invalides rejetés, aucune règle construite |
 | T08 interface inconnue | `no_cell_interface`, aucune règle posée sur une interface devinée |
-| T09 IPv6 | chaînes `CELLGUARD6_*`, `icmp6-port-unreachable` |
+| T09 autorité des interfaces | liste vide = « aucune interface » (sysfs ignoré), liste applicative prioritaire, ligne invalide ou fichier illisible ⇒ refus |
+| T09b IPv6 | chaînes `CELLGUARD6_*`, `icmp6-port-unreachable` |
 | T10 mode silencieux | cible `DROP` |
 | T11 `panic` | plus aucun jump/chaîne CELLGUARD, règles netd intactes |
 | T12 auto-test | support `--uid-owner` + `-o` détecté, chaîne de test supprimée |
@@ -100,6 +102,16 @@ Couverture des scénarios :
 | T32 configuration corrompue | `GARBAGE`, `mode` inconnu, `mode` dupliqué, UID invalide : `apply` échoue, **les règles en place restent effectives** |
 | T33 protocole | `proto=2` et `END=ok` présents, `END` termine la liste |
 | T34 dérive à effectif constant | règle remplacée par un autre UID (même nombre) : le démon détecte et répare, l'UID étranger disparaît |
+| T35 double buffer prouvé | `-S` de la famille en échec après la bascule : la chaîne précédente n'est **jamais** vidée avant la preuve, l'ancien blocage reste effectif, le candidat n'est pas appliqué |
+| T36 OUTPUT illisible | aucun changement n'est tenté, les règles précédentes restent en place et prouvées |
+| T37 `panic` par famille | IPv6 indisponible : IPv4 est quand même nettoyé et prouvé, `RESULT=error`, `v4=1 v6=0` |
+| T38 validation stricte | en-tête suffixé ou `CELLGUARD 10`, second en-tête, `enabled`/UID dupliqués, champ inconnu, fichier vide : chaque cas a son code d'erreur précis, aucun n'est appliqué |
+| T39 statut concurrent | 8 `status` simultanés : chacun complet et identique ; famille illisible rapportée `?`, jamais `0` |
+| T40 verrou orphelin | verrou laissé par un processus mort : cassé immédiatement ; verrou ancien sans PID : cassé après le délai ; verrou vivant : jamais préempté |
+| T41 `selftest` par famille | IPv6 absent : `RESULT=error`, IPv4 toujours prouvé, `v6-no-backend` nommé ; `--family 6` n'invente pas de succès |
+| T42 activation | `enable` reconstruit les règles et préserve le mode `drop` |
+| T43 état précédent irrécupérable | chaîne vidée par un tiers **et** création de chaîne en panne : `ROLLBACK=failed`, configuration conservée, UID du candidat jamais bloqué |
+| T44 candidat rejeté | chaîne alternative impossible à construire : configuration précédente toujours active et prouvée, puis réapplication réussie une fois la panne levée |
 
 ---
 
@@ -113,7 +125,7 @@ Couverture des scénarios :
 | `:app:collectDist` | APK + ZIP copiés dans `dist/` |
 | Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` (nouvelle clé 1.0.1) |
 | `minSdkVersion` / `targetSdkVersion` | 30 / 37 |
-| `versionCode` / `versionName` | 6 / 1.0.5 |
+| `versionCode` / `versionName` | 7 / 1.0.6 |
 | Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
 | Contenu de l'APK | `assets/cellguard-module.zip` présent et **identique octet pour octet** au ZIP livré |
 | Contenu du ZIP module | 9 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh` |
@@ -214,8 +226,8 @@ adb shell su -c 'iptables -S OUTPUT'
 ## 6. Empreintes des fichiers livrés
 
 ```
-5a4e533d0bb4c2c8faa13418faa3690fc0a5bc1f8d98df78ece3dee8ac10a085  cellguard-1.0.5.apk
-3489bb2e6a14c628e6ec639754ae35abba8798d69e343e86221dabc1f9983db9  cellguard-module.zip
+37acf7d20dbe45ff130c9019774d66a3110d110517b68f9cc59c2778e4a24a2f  cellguard-1.0.6.apk
+2095cf28e559f1b9a23e4a1c75709aed82ae9f851b1219b126342e81705fcefb  cellguard-module.zip
 ```
 
 Les empreintes sont recalculées par `tools/build-all.sh` à chaque build : elles
@@ -225,6 +237,8 @@ dans la release font foi.
 Empreintes des livraisons précédentes (toujours publiées) :
 
 ```
+5a4e533d0bb4c2c8faa13418faa3690fc0a5bc1f8d98df78ece3dee8ac10a085  cellguard-1.0.5.apk
+3489bb2e6a14c628e6ec639754ae35abba8798d69e343e86221dabc1f9983db9  cellguard-1.0.5 module
 729b8fd2189f5096b22606acdffa7c0fa8a7b94d6af312adc73367bab3a48614  cellguard-1.0.4.apk
 4b42e6d14cfb1ca91431b7f77c2bf556337dbbb5bc0ed433d09491337b598031  cellguard-1.0.1.apk
 5fc9798eb2db4fd7d38c9127832ab131a68625ba54b313ff0fdd80ab26acabbd  cellguard-1.0.2.apk
@@ -373,6 +387,46 @@ Note sur D12–D15 : ces quatre défauts ont été identifiés par relecture du 
 pas reproduits par un script (ils dépendent de DataStore ou de
 `ConnectivityManager`). Ils sont couverts par des tests unitaires, pas par le
 harnais shell.
+
+---
+
+## 6.5 Audit 1.0.6 — défauts reproduits puis corrigés
+
+Même méthode que pour 1.0.5 : chaque défaut moteur a été **reproduit** contre
+l'archive 1.0.5 (`git archive HEAD cellguard/magisk`, exécutée par le même
+harnais via `CELLGUARD_SRC`) avant d'être corrigé. La reproduction 1.0.5 donne
+**28 assertions en échec** ; la version corrigée donne **274/274**.
+
+| # | Défaut 1.0.5 | Reproduit par | Corrigé par | Test |
+|---|---|---|---|---|
+| D1 | La chaîne précédente était vidée **avant** la preuve de la nouvelle : tout échec après la bascule laissait le trafic cellulaire **non filtré** | `FAKE_FAIL=S:TABLE` sur `sync` : plus aucune règle active, trafic `ACCEPT` | ordre prouvé → puis nettoyage ; retour arrière depuis un instantané de la chaîne précédente | T35 |
+| D2 | `panic` abandonnait le nettoyage IPv4 quand IPv6 était indisponible | `CELLGUARD_IPT6` absent : 2 règles IPv4 subsistaient | nettoyage par famille, résultat global `error` tant qu'une famille n'est pas prouvée propre | T37 |
+| D3 | Liste d'interfaces vide ou illisible : les interfaces étaient **inventées** depuis sysfs (ou la liste vide acceptée) | `interfaces.conf` vide ou `chmod 000` : 2 règles posées, refus attendu | une liste applicative est autoritaire ; un fichier illisible est `invalid` ⇒ refus | T9 |
+| D4 | En-tête laxiste (`CELLGUARD 1x`, `CELLGUARD 10`, second en-tête), UID dupliqué accepté, fichier vide classé `bad_header` | 6 configurations hostiles | analyseur unique et strict, un code d'erreur par cas | T38 |
+| D5 | `status` utilisait des fichiers temporaires **fixes** (`.snap4`/`.snap6`) : deux requêtes simultanées se corrompaient | 8 `status` concurrents : 7 réponses incohérentes | `mktemp` privé par appel | T39 |
+| D6 | Famille illisible comptée `0` règle au lieu de `?` | `FAKE_FAIL=S` | `rules_vN=?`, `rules_dump_N=0`, jamais « vide » | T39 |
+| D7 | Verrou orphelin (processus mort entre `mkdir` et l'écriture du PID) bloquait **toutes** les commandes | verrou sans PID laissé en place | cassure d'un verrou mort ou ancien, jamais d'un verrou vivant | T40 |
+| D8 | `selftest` ne distinguait pas les familles : IPv6 absent ⇒ aucun verdict sur IPv4 | `CELLGUARD_IPT6` absent | verdict par famille (`v4`, `v6`, `v6-no-backend`), `RESULT=error` si une famille manque | T41 |
+
+Défauts côté application (identifiés par relecture et couverts par tests JVM,
+non reproductibles par le harnais shell) :
+
+| # | Défaut 1.0.5 | Corrigé par | Test |
+|---|---|---|---|
+| D9 | Une clé **dupliquée** dans la réponse du moteur était acceptée (la dernière gagnait) | `duplicateKeys`, réponse déclarée incomplète | `a duplicated key is refused` |
+| D10 | Une clé obligatoire absente retombait sur une valeur par défaut (`false`, `0`) | `missingKeys` + liste de clés exigées ⇒ `PROTOCOL_INCOMPLETE` | `a missing mandatory key is refused` |
+| D11 | `proto > 2` était interprété comme `proto == 2` : la sémantique d'un module futur était devinée | `PROTOCOL_UNSUPPORTED`, refus explicite | `a newer protocol is refused instead of guessed` |
+| D12 | `config_error` du moteur ignoré : l'application pouvait annoncer `ACTIVE` sur une configuration que le moteur n'avait pas su lire | `CONFIG_INVALID` | `an unreadable engine configuration is an error, not pending` |
+| D13 | `snapshot=racy` ignoré : un relevé pris pendant une bascule servait de preuve | `SNAPSHOT_UNSTABLE` | `a listing taken without the lock proves nothing` |
+| D14 | `dump` tronqué ou sans section ⇒ liste **vide** : la reprise aurait pu effacer les règles encore appliquées | `blockedUids()` renvoie `null` (inconnu), reprise refusée | `a truncated dump is unknown` |
+| D15 | `restartDaemon` annonçait un succès sur le seul code de sortie | succès exigé **et** `daemon=1` dans le statut suivant | relecture + tests de transaction |
+| D16 | La synchronisation des interfaces se fiait au cache de l'application, pas à la liste du moteur | comparaison avec `cell_ifaces` du moteur ; cache = indice seulement | `INTERFACE_SYNC_FAILED` |
+| D17 | `RootShell` lisait la sortie sans borne et son délai ne couvrait pas le lecteur (pipe gardé ouvert par un petit-fils) | plafond de 1 Mio (`truncated`), délai couvrant `waitFor` **et** le lecteur | relecture |
+| D18 | `cellularInterfaces()` renvoyait une liste **partielle** si les capacités d'un réseau étaient illisibles | lecture partielle ⇒ `null` (inconnu), aucune poussée | relecture + `INTERFACE_READ_FAILED` |
+
+Les points D15–D18 dépendent d'Android (`ConnectivityManager`, `su`) et ne
+peuvent pas être exercés par le harnais : ils sont documentés comme vérifiés
+par relecture et par les tests unitaires disponibles, pas par un test système.
 
 ---
 

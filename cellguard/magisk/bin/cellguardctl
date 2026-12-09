@@ -14,14 +14,22 @@ IFCONF="$STATE/interfaces.conf"
 PENDING="$STATE/rules.pending"
 SIGFILE="$STATE/applied.sig"
 SYSFS=${CELLGUARD_SYSFS:-/sys/class/net}
-REFRESH="$STATE/refresh"
 LOG="$STATE/engine.log"
 LOCK="$STATE/.lock"
 PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
-VERSION="1.0.5"
+VERSION="1.0.6"
 LAST_ERROR=""
 WARNING=""
+PROOF_REASON=""
+RB_FAILED=0
+SNAPSHOT_RACY=0
+IFACES_SOURCE="none"
+CFG_ERROR=""
+CFG_ENABLED=0
+CFG_MODE=reject
+CFG_UIDS=""
+IFACES=""
 
 IPT4=${CELLGUARD_IPT4:-}
 IPT6=${CELLGUARD_IPT6:-}
@@ -54,19 +62,41 @@ resolve_bin() {
 }
 
 # Serialize concurrent applies (APK + daemon).
+#
+# The lock is a directory holding the owner PID. It is broken only when the owner
+# is provably gone: a live process is never preempted, and a lock left by a
+# process that died between mkdir and the PID write is detected by its age.
+lock_holder_alive() {
+    holder=$(cat "$LOCK/pid" 2>/dev/null)
+    case "$holder" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    kill -0 "$holder" 2>/dev/null
+}
+
+lock_age() {
+    mtime=$(stat -c %Y "$LOCK" 2>/dev/null) || { echo 0; return; }
+    case "$mtime" in ''|*[!0-9]*) echo 0; return ;; esac
+    echo $(( $(now) - mtime ))
+}
+
 lock_acquire() {
+    budget=${1:-80}
     i=0
     while ! mkdir "$LOCK" 2>/dev/null; do
         i=$((i + 1))
-        if [ "$i" -ge 20 ]; then
-            # Drop the lock if its owner is gone (killed process).
-            holder=$(cat "$LOCK/pid" 2>/dev/null)
-            case "$holder" in
-                ''|*[!0-9]*) : ;;
-                *) kill -0 "$holder" 2>/dev/null || rm -rf "$LOCK" 2>/dev/null ;;
-            esac
+        if [ $((i % 4)) -eq 0 ]; then
+            if [ -f "$LOCK/pid" ]; then
+                # The owner left a PID: break the lock only when it is dead.
+                lock_holder_alive || { log "breaking lock of dead pid"; rm -rf "$LOCK" 2>/dev/null; continue; }
+            else
+                # No PID: the owner died between mkdir and the write. Only an old
+                # lock is broken, a fresh one may still be about to write its PID.
+                age=$(lock_age)
+                [ "$age" -ge 5 ] && { log "breaking orphan lock (age=${age}s)"; rm -rf "$LOCK" 2>/dev/null; continue; }
+            fi
         fi
-        [ "$i" -ge 80 ] && return 1
+        [ "$i" -ge "$budget" ] && return 1
         sleep 0.25
     done
     echo $$ > "$LOCK/pid" 2>/dev/null
@@ -99,70 +129,105 @@ uid_is_app() {
 
 # ------------------------------------------------------------ configuration
 
-# Sets: CFG_ENABLED (0/1), CFG_MODE (reject|drop), CFG_UIDS (space separated)
-read_conf() {
-    conf=${1:-$CONF}
+# Single validator for the configuration format. Used both to read the
+# committed file and to accept a candidate: one implementation, one verdict.
+#
+#   CELLGUARD 1          exact header, first line only
+#   enabled=0|1          exactly once
+#   mode=reject|drop     exactly once
+#   blocked=<uid>        zero or more, valid app UID, no duplicate
+#   #comment / empty     ignored
+#
+# Anything else is an error. A malformed file is never repaired by guessing:
+# the caller keeps the rules in force and reports the problem.
+parse_config() {
+    conf=$1
     CFG_ENABLED=0
     CFG_MODE=reject
     CFG_UIDS=""
     CFG_ERROR=""
-    SEEN_MODE=""
-    SEEN_ENABLED=""
-    [ -f "$conf" ] || { CFG_ERROR="config_missing"; return 0; }
-    header=$(head -n 1 "$conf" 2>/dev/null)
-    case "$header" in
-        "CELLGUARD 1"*) : ;;
-        *) CFG_ERROR="bad_header"; return 0 ;;
-    esac
+    seen_enabled=0
+    seen_mode=0
+    lineno=0
+    seen_uids=" "
+    if [ ! -f "$conf" ]; then CFG_ERROR="config_missing"; return 0; fi
+    if [ ! -s "$conf" ]; then CFG_ERROR="config_empty"; return 0; fi
     while IFS= read -r line || [ -n "$line" ]; do
+        lineno=$((lineno + 1))
+        if [ "$lineno" -eq 1 ]; then
+            if [ "$line" = "CELLGUARD 1" ]; then continue; fi
+            CFG_ERROR="bad_header"
+            return 0
+        fi
         case "$line" in
             ''|\#*) continue ;;
-            "CELLGUARD 1"*) continue ;;
             enabled=*)
-                if [ -n "${SEEN_ENABLED:-}" ]; then CFG_ERROR="duplicate_enabled"; fi
-                SEEN_ENABLED=1
-                CFG_ENABLED=${line#enabled=}
+                seen_enabled=$((seen_enabled + 1))
+                [ "$seen_enabled" -gt 1 ] && { CFG_ERROR="duplicate_enabled"; return 0; }
+                case "$line" in
+                    enabled=0|enabled=1) CFG_ENABLED=${line#enabled=} ;;
+                    *) CFG_ERROR="bad_enabled"; return 0 ;;
+                esac
                 ;;
             mode=*)
-                if [ -n "${SEEN_MODE:-}" ]; then CFG_ERROR="duplicate_mode"; fi
-                SEEN_MODE=1
-                CFG_MODE=${line#mode=}
+                seen_mode=$((seen_mode + 1))
+                [ "$seen_mode" -gt 1 ] && { CFG_ERROR="duplicate_mode"; return 0; }
+                case "$line" in
+                    mode=reject|mode=drop) CFG_MODE=${line#mode=} ;;
+                    *) CFG_ERROR="bad_mode"; return 0 ;;
+                esac
                 ;;
             blocked=*)
                 uid=${line#blocked=}
-                if uid_is_app "$uid"; then
-                    CFG_UIDS="$CFG_UIDS $uid"
-                else
-                    CFG_ERROR="bad_uid"
-                fi
+                if ! uid_is_app "$uid"; then CFG_ERROR="bad_uid"; return 0; fi
+                case "$seen_uids" in
+                    *" $uid "*) CFG_ERROR="duplicate_uid"; return 0 ;;
+                esac
+                seen_uids="$seen_uids$uid "
+                CFG_UIDS="$CFG_UIDS $uid"
                 ;;
-            *)
-                CFG_ERROR="unknown_line"
-                ;;
+            *) CFG_ERROR="unknown_line"; return 0 ;;
         esac
     done < "$conf"
-    # A missing or unknown value is invalid, never silently replaced by a
-    # valid-looking default: a corrupted mode must not become REJECT.
-    case "$CFG_ENABLED" in 0|1) : ;; *) CFG_ENABLED=0; CFG_ERROR="bad_enabled" ;; esac
-    case "$CFG_MODE" in reject|drop) : ;; *) CFG_ERROR="bad_mode" ;; esac
-    [ -n "$SEEN_ENABLED" ] || CFG_ERROR="bad_enabled"
-    [ -n "$SEEN_MODE" ] || CFG_ERROR="bad_mode"
+    [ "$seen_enabled" -eq 1 ] || { CFG_ERROR="missing_enabled"; return 0; }
+    [ "$seen_mode" -eq 1 ] || { CFG_ERROR="missing_mode"; return 0; }
     CFG_UIDS=$(echo $CFG_UIDS | tr ' ' '\n' | sort -n -u | tr '\n' ' ')
     CFG_UIDS=${CFG_UIDS% }
     return 0
 }
 
+read_conf() {
+    parse_config "${1:-$CONF}"
+    return 0
+}
+
+# interfaces.conf is authoritative once it exists: the app is the only component
+# that knows which interfaces Android really uses. An explicitly empty file means
+# "no cellular interface" and must never be completed from sysfs. sysfs discovery
+# only runs before the app has ever reported a list (first boot of the module).
 read_interfaces() {
     IFACES=""
+    IFACES_SOURCE="none"
+    if [ -f "$IFCONF" ] && [ ! -r "$IFCONF" ]; then
+        # Present but unreadable: the list is unknown, never "no interface".
+        IFACES_SOURCE="invalid"
+        return 0
+    fi
     if [ -f "$IFCONF" ]; then
+        IFACES_SOURCE="app"
         while IFS= read -r line || [ -n "$line" ]; do
             case "$line" in ''|\#*) continue ;; esac
             if iface_valid "$line"; then
                 IFACES="$IFACES $line"
+            else
+                IFACES_SOURCE="invalid"
             fi
         done < "$IFCONF"
+        IFACES=$(echo $IFACES | tr ' ' '\n' | grep -v '^$' | sort -u | tr '\n' ' ')
+        IFACES=${IFACES% }
+        return 0
     fi
-    # Fallback discovery for devices where the app did not report interfaces yet.
+    IFACES_SOURCE="sysfs"
     for path in "$SYSFS"/*; do
         [ -e "$path" ] || continue
         name=${path##*/}
@@ -290,9 +355,9 @@ expected_lines() {
     else
         spec="REJECT|icmp-port-unreachable"
     fi
-    for uid in $uids; do
-        for iface in $ifs; do
-            printf 'R|%s|%s|%s|%s|%s\n' "$fam" "$ch" "$uid" "$iface" "$spec"
+    for el_uid in $uids; do
+        for el_if in $ifs; do
+            printf 'R|%s|%s|%s|%s|%s\n' "$fam" "$ch" "$el_uid" "$el_if" "$spec"
         done
     done
 }
@@ -317,8 +382,8 @@ init_bins() {
 }
 
 reject_spec() {
-    # $1 = family (4|6)
-    if [ "$CFG_MODE" = "drop" ]; then
+    # $1 = family (4|6), $2 = mode (reject|drop)
+    if [ "$2" = "drop" ]; then
         echo "DROP"
         return
     fi
@@ -369,10 +434,10 @@ build_chain() {
     spec=$6
     ensure_chain "$ipt" "$ch" || return 1
     $ipt -F "$ch" 2>/dev/null || return 1
-    for uid in $uids; do
-        for iface in $ifs; do
+    for bc_uid in $uids; do
+        for bc_if in $ifs; do
             # shellcheck disable=SC2086
-            $ipt -A "$ch" -m owner --uid-owner "$uid" -o "$iface" -j $spec 2>/dev/null || return 1
+            $ipt -A "$ch" -m owner --uid-owner "$bc_uid" -o "$bc_if" -j $spec 2>/dev/null || return 1
         done
     done
     return 0
@@ -446,16 +511,23 @@ switch_jump() {
 }
 
 # Structural proof of one family. Sets PROOF_REASON on failure.
+#
+#   family_proof <ipt> <fam> <uids> <ifaces> <mode> [want_chain] [allow_residual]
+#
+# want_chain      the chain the jump must point to ("" = any CELLGUARD chain)
+# allow_residual  1 while a swap is in progress: the previous chain still holds
+#                 its rules and that is expected, not a defect
 family_proof() {
-    # $1 = ipt, $2 = family, $3 = uids, $4 = ifaces, $5 = mode
     ipt=$1
     fam=$2
     uids=$3
     ifs=$4
     mode=$5
+    want_chain=${6:-}
+    allow_residual=${7:-0}
     PROOF_REASON=""
     [ -n "$ipt" ] || { PROOF_REASON="no_backend"; return 1; }
-    snap="$STATE/.proof.$fam"
+    snap=$(mktemp "$STATE/.proof.XXXXXX" 2>/dev/null) || { PROOF_REASON="no_tmp"; return 1; }
     if ! snapshot_family "$ipt" "$fam" > "$snap" 2>/dev/null; then
         PROOF_REASON="unreadable"
         rm -f "$snap" 2>/dev/null
@@ -477,7 +549,8 @@ family_proof() {
             elif grep -q '^C|' "$snap" 2>/dev/null; then PROOF_REASON="residual_chain"; rc=1
             fi
         else
-            jumps=$(grep -c '^J|' "$snap" 2>/dev/null || echo 0)
+            jumps=$(grep -c '^J|' "$snap" 2>/dev/null || true)
+            jumps=${jumps:-0}
             if [ "$jumps" != "1" ]; then
                 PROOF_REASON="jump_count"
                 rc=1
@@ -491,13 +564,14 @@ family_proof() {
                 elif [ "$jcond" != "0" ]; then PROOF_REASON="jump_conditional"; rc=1
                 elif [ "$jpos" != "1" ]; then PROOF_REASON="jump_not_first"; rc=1
                 elif [ "$jto" != "$CH_A" ] && [ "$jto" != "$CH_B" ]; then PROOF_REASON="jump_target"; rc=1
+                elif [ -n "$want_chain" ] && [ "$jto" != "$want_chain" ]; then PROOF_REASON="jump_other_chain"; rc=1
                 else
                     want=$(expected_lines "$fam" "$jto" "$uids" "$ifs" "$mode")
                     have=$(grep "^R|$fam|$jto|" "$snap" 2>/dev/null)
                     if [ "$have" != "$want" ]; then
                         PROOF_REASON="rules_mismatch"
                         rc=1
-                    else
+                    elif [ "$allow_residual" != "1" ]; then
                         if [ "$jto" = "$CH_A" ]; then other=$CH_B; else other=$CH_A; fi
                         if grep -q "^R|$fam|$other|" "$snap" 2>/dev/null; then
                             PROOF_REASON="residual_rule"
@@ -526,73 +600,263 @@ rules_intact() {
     return $?
 }
 
+# Canonical snapshot of one chain only (R| lines), empty file when absent.
+chain_snapshot() {
+    # $1 = ipt, $2 = family, $3 = chain, $4 = destination
+    ipt=$1
+    fam=$2
+    ch=$3
+    dest=$4
+    : > "$dest" 2>/dev/null || return 1
+    [ -n "$ipt" ] || return 1
+    if ! $ipt -n -L "$ch" >/dev/null 2>&1; then
+        return 0
+    fi
+    out=$($ipt -S "$ch" 2>/dev/null) || return 1
+    printf '%s\n' "$out" | CG_FAM=$fam awk "$CANON_AWK" > "$dest.tmp" 2>/dev/null || return 1
+    grep "^R|$fam|$ch|" "$dest.tmp" > "$dest" 2>/dev/null
+    rm -f "$dest.tmp" 2>/dev/null
+    return 0
+}
+
+# Rebuild a chain from a canonical snapshot taken before the change. Used only
+# to restore a configuration that the kernel accepted a moment ago.
+rebuild_chain() {
+    # $1 = ipt, $2 = chain, $3 = snapshot file
+    ipt=$1
+    ch=$2
+    snap=$3
+    ensure_chain "$ipt" "$ch" || return 1
+    $ipt -F "$ch" 2>/dev/null || return 1
+    # Prefixed variables: shell variables are global, a plain `read fam ...` here
+    # would overwrite the caller's family.
+    while IFS='|' read -r rb_tag _rb_fam rb_chain rb_uid rb_iface rb_tgt rb_rw; do
+        [ "$rb_tag" = "R" ] || continue
+        [ "$rb_chain" = "$ch" ] || continue
+        case "$rb_tgt" in
+            DROP)
+                $ipt -A "$ch" -m owner --uid-owner "$rb_uid" -o "$rb_iface" -j DROP 2>/dev/null || return 1
+                ;;
+            REJECT)
+                $ipt -A "$ch" -m owner --uid-owner "$rb_uid" -o "$rb_iface" -j REJECT --reject-with "$rb_rw" 2>/dev/null || return 1
+                ;;
+            *) return 1 ;;
+        esac
+    done < "$snap"
+    return 0
+}
+
+# Put one family back on the configuration it had before a failed change, and
+# prove it. Returns 0 only when the kernel proves the previous rules are in
+# force again (or that nothing at all is installed).
+restore_proof() {
+    # $1 = ipt, $2 = family, $3 = chain that must be live, $4 = its snapshot.
+    # The previous configuration is proven from what the kernel held before the
+    # change, not from the new UID list: a rollback must be verified against the
+    # state it restores.
+    ipt=$1
+    fam=$2
+    ch=$3
+    snap=$4
+    PROOF_REASON=""
+    [ -n "$ipt" ] || { PROOF_REASON="no_backend"; return 1; }
+    cur=$(mktemp "$STATE/.rproof.XXXXXX" 2>/dev/null) || { PROOF_REASON="no_tmp"; return 1; }
+    if ! snapshot_family "$ipt" "$fam" > "$cur" 2>/dev/null; then
+        PROOF_REASON="unreadable"
+        rm -f "$cur" 2>/dev/null
+        return 1
+    fi
+    chain_names "$fam"
+    rc=0
+    if grep -q '^U|' "$cur" 2>/dev/null; then PROOF_REASON="unparsed_rule"; rc=1; fi
+    if [ "$rc" = "0" ] && grep -q '^F|' "$cur" 2>/dev/null; then PROOF_REASON="foreign_jump"; rc=1; fi
+    if [ "$rc" = "0" ]; then
+        foreign=$(grep '^C|' "$cur" 2>/dev/null | cut -d'|' -f3 | grep -v -x -e "$CH_A" -e "$CH_B")
+        [ -z "$foreign" ] || { PROOF_REASON="foreign_chain"; rc=1; }
+    fi
+    if [ "$rc" = "0" ]; then
+        jumps=$(grep -c '^J|' "$cur" 2>/dev/null || true)
+        jumps=${jumps:-0}
+        if [ "$jumps" != "1" ]; then
+            PROOF_REASON="jump_count"
+            rc=1
+        else
+            jline=$(grep '^J|' "$cur")
+            [ "$(printf '%s' "$jline" | cut -d'|' -f4)" = "$ch" ] || { PROOF_REASON="jump_target"; rc=1; }
+            [ "$rc" = "0" ] && [ "$(printf '%s' "$jline" | cut -d'|' -f5)" = "1" ] || { PROOF_REASON="jump_not_first"; rc=1; }
+            [ "$rc" = "0" ] && [ "$(printf '%s' "$jline" | cut -d'|' -f6)" = "jump" ] || { PROOF_REASON="jump_goto"; rc=1; }
+            [ "$rc" = "0" ] && [ "$(printf '%s' "$jline" | cut -d'|' -f7)" = "0" ] || { PROOF_REASON="jump_conditional"; rc=1; }
+        fi
+    fi
+    if [ "$rc" = "0" ]; then
+        grep "^R|$fam|$ch|" "$cur" > "$cur.live" 2>/dev/null || : > "$cur.live"
+        if ! cmp -s "$cur.live" "$snap"; then PROOF_REASON="rules_mismatch"; rc=1; fi
+        rm -f "$cur.live" 2>/dev/null
+    fi
+    if [ "$rc" = "0" ]; then
+        if [ "$ch" = "$CH_A" ]; then other=$CH_B; else other=$CH_A; fi
+        if grep -q "^R|$fam|$other|" "$cur" 2>/dev/null; then PROOF_REASON="residual_rule"; rc=1; fi
+    fi
+    rm -f "$cur" 2>/dev/null
+    [ "$rc" = "0" ] || log "restore_proof v$fam failed: $PROOF_REASON"
+    return $rc
+}
+
+restore_family() {
+    # $1 = ipt, $2 = family, $3 = previous chain ("" = none), $4 = snapshot of it
+    ipt=$1
+    fam=$2
+    prev_chain=$3
+    prev_snap=$4
+    [ -n "$ipt" ] || return 1
+    chain_names "$fam"
+    if [ -z "$prev_chain" ]; then
+        remove_family "$ipt" "$fam" || true
+        family_proof "$ipt" "$fam" "" "" "$CFG_MODE"
+        return $?
+    fi
+    # The chain may still be intact (the failure happened before the swap, or the
+    # kernel refused the new build). Compare first: rebuilding would flush a chain
+    # that is currently protecting the traffic.
+    cur=$(mktemp "$STATE/.cur.XXXXXX" 2>/dev/null) || return 1
+    if ! chain_snapshot "$ipt" "$fam" "$prev_chain" "$cur"; then
+        rm -f "$cur" 2>/dev/null
+        return 1
+    fi
+    if ! cmp -s "$cur" "$prev_snap"; then
+        log "restore_family $fam: previous chain differs, rebuilding"
+        rebuild_chain "$ipt" "$prev_chain" "$prev_snap" || {
+            rm -f "$cur" 2>/dev/null
+            log "restore_family $fam: rebuild failed"
+            return 1
+        }
+    fi
+    rm -f "$cur" 2>/dev/null
+    switch_jump "$ipt" "$fam" "$prev_chain" || {
+        log "restore_family $fam: jump switch failed"
+        return 1
+    }
+    for ch in "$CH_A" "$CH_B"; do
+        [ "$ch" = "$prev_chain" ] && continue
+        $ipt -F "$ch" >/dev/null 2>&1 || true
+    done
+    restore_proof "$ipt" "$fam" "$prev_chain" "$prev_snap"
+    return $?
+}
+
 revert_family() {
     # $1 = ipt, $2 = family, $3 = previously active chain, $4 = chain built by the
-    # failed attempt. Removes our own half-built work so the previous state stays
-    # exactly as it was, then re-asserts the previous jump.
+    # failed attempt, $5 = snapshot of the previous chain. Removes the half-built
+    # chain, puts the previous jump back and proves the previous state restored.
     ipt=$1
     fam=$2
     act=$3
     target=$4
-    [ -n "$ipt" ] || return 0
+    prev_snap=${5:-}
+    [ -n "$ipt" ] || return 1
+    chain_names "$fam"
     n=0
     while $ipt -C OUTPUT -j "$target" >/dev/null 2>&1; do
         $ipt -D OUTPUT -j "$target" >/dev/null 2>&1 || break
         n=$((n + 1))
         [ "$n" -ge 4 ] && break
     done
-    $ipt -F "$target" >/dev/null 2>&1 || true
     if [ -n "$act" ]; then
+        if [ -n "$prev_snap" ] && [ -f "$prev_snap" ]; then
+            restore_family "$ipt" "$fam" "$act" "$prev_snap"
+            return $?
+        fi
         if ! $ipt -C OUTPUT -j "$act" >/dev/null 2>&1; then
             $ipt -I OUTPUT 1 -j "$act" >/dev/null 2>&1 || return 1
         fi
+        family_proof "$ipt" "$fam" "" "" "$CFG_MODE"
+        return $?
     fi
-    return 0
+    $ipt -F "$target" >/dev/null 2>&1 || true
+    family_proof "$ipt" "$fam" "" "" "$CFG_MODE"
+    return $?
 }
 
 apply_family() {
     # $1 = ipt, $2 = family, $3 = uids, $4 = ifaces, $5 = mode
+    # $6 = previous chain (optional, for rollback), $7 = its snapshot
     ipt=$1
     fam=$2
     uids=$3
     ifs=$4
     mode=$5
-    CFG_MODE=$mode
-    spec=$(reject_spec "$fam")
+    prev_chain=${6:-}
+    prev_snap=${7:-}
+    spec=$(reject_spec "$fam" "$mode")
     chain_names "$fam"
-    act=$(active_chain "$ipt" "$fam")
+    [ -n "$ipt" ] || { log "apply_family $fam: no backend"; return 1; }
+    # Never guess which chain is live: an unreadable OUTPUT aborts the change
+    # instead of flushing a chain that may be carrying traffic.
+    out=$($ipt -S OUTPUT 2>/dev/null) || {
+        log "apply_family $fam: OUTPUT unreadable, change aborted"
+        return 1
+    }
+    act=$(printf '%s\n' "$out" | awk '
+        $1 == "-A" && $2 == "OUTPUT" {
+            for (i = 3; i <= NF; i++)
+                if (($i == "-j" || $i == "--jump") && $(i + 1) ~ /^CELLGUARD/) { print $(i + 1); exit }
+        }')
     if [ "$act" = "$CH_A" ]; then
         target=$CH_B
     else
         target=$CH_A
     fi
     expected=0
-    for u in $uids; do
-        for i in $ifs; do
+    for _af_u in $uids; do
+        for _af_i in $ifs; do
             expected=$((expected + 1))
         done
     done
     if [ "$expected" -eq 0 ]; then
         remove_family "$ipt" "$fam" || { log "apply_family $fam: remove_family failed"; return 1; }
-        return 0
+        family_proof "$ipt" "$fam" "" "" "$mode"
+        return $?
     fi
     build_chain "$ipt" "$fam" "$target" "$uids" "$ifs" "$spec" || {
         log "apply_family $fam: build_chain failed"
+        revert_family "$ipt" "$fam" "$act" "$target" "$prev_snap" || {
+            RB_FAILED=1
+            log "apply_family $fam: rollback not proven"
+        }
         return 1
     }
     switch_jump "$ipt" "$fam" "$target" || {
         log "apply_family $fam: switch_jump failed"
-        revert_family "$ipt" "$fam" "$act" "$target" || log "apply_family $fam: revert failed"
+        revert_family "$ipt" "$fam" "$act" "$target" "$prev_snap" || {
+            RB_FAILED=1
+            log "apply_family $fam: rollback not proven"
+        }
         return 1
     }
-    # The previous chain may still hold rules: drop them, the new one is live.
+    # Double buffer: the new chain must be proven live before the previous one is
+    # touched. The residual check is disabled here on purpose: the old chain still
+    # holds its rules, which is exactly what protects the traffic right now.
+    if ! family_proof "$ipt" "$fam" "$uids" "$ifs" "$mode" "$target" 1; then
+        log "apply_family $fam: new chain not proven ($PROOF_REASON)"
+        revert_family "$ipt" "$fam" "$act" "$target" "$prev_snap" || {
+            RB_FAILED=1
+            log "apply_family $fam: rollback not proven"
+        }
+        return 1
+    fi
+    # Only now may the previous chain be emptied.
     for old in "$CH_A" "$CH_B"; do
         [ "$old" = "$target" ] && continue
         $ipt -F "$old" >/dev/null 2>&1 || true
     done
-    if ! family_proof "$ipt" "$fam" "$uids" "$ifs" "$mode"; then
-        log "apply_family $fam: proof failed ($PROOF_REASON)"
-        revert_family "$ipt" "$fam" "$act" "$target" || log "apply_family $fam: revert failed"
+    if ! family_proof "$ipt" "$fam" "$uids" "$ifs" "$mode" "$target"; then
+        log "apply_family $fam: proof after cleanup failed ($PROOF_REASON)"
+        # The old chain is gone: rebuild the previous configuration from its
+        # snapshot rather than claiming a rollback that did not happen.
+        revert_family "$ipt" "$fam" "$act" "$target" "$prev_snap" || {
+            RB_FAILED=1
+            log "apply_family $fam: rollback not proven"
+        }
         return 1
     fi
     return 0
@@ -650,6 +914,17 @@ apply_all() {
         return 0
     fi
 
+    if [ "$IFACES_SOURCE" = "invalid" ]; then
+        # A line the engine cannot parse means the list is only partly known:
+        # applying it would filter some interfaces and silently leave others out.
+        LAST_ERROR="interfaces_invalid"
+        log "interfaces.conf contains an invalid entry: nothing applied"
+        if [ "$src_conf" = "$CONF" ]; then
+            printf '%s\n' "$LAST_ERROR" > "$STATE/last_error" 2>/dev/null
+        fi
+        return 1
+    fi
+
     if [ -z "$IFACES" ]; then
         # Never block an unknown interface: report instead of guessing.
         WARNING="no_cell_interface"
@@ -668,10 +943,25 @@ apply_all() {
         fi
     fi
 
-    ok=1
-    apply_family "$IPT4" 4 "$CFG_UIDS" "$IFACES" "$CFG_MODE" || ok=0
-    apply_family "$IPT6" 6 "$CFG_UIDS" "$IFACES" "$CFG_MODE" || ok=0
-    if [ "$ok" = "1" ]; then
+    # Capture the state each family is in right now: a partial failure must be
+    # able to put both families back exactly where they were, and prove it.
+    snap4=$(mktemp "$STATE/.prev4.XXXXXX" 2>/dev/null) || snap4=""
+    snap6=$(mktemp "$STATE/.prev6.XXXXXX" 2>/dev/null) || snap6=""
+    prev_chain4=$(active_chain "$IPT4" 4)
+    prev_chain6=$(active_chain "$IPT6" 6)
+    if [ -n "$snap4" ] && [ -n "$prev_chain4" ]; then
+        chain_snapshot "$IPT4" 4 "$prev_chain4" "$snap4" || prev_chain4=""
+    fi
+    if [ -n "$snap6" ] && [ -n "$prev_chain6" ]; then
+        chain_snapshot "$IPT6" 6 "$prev_chain6" "$snap6" || prev_chain6=""
+    fi
+    ok4=1
+    ok6=1
+    apply_family "$IPT4" 4 "$CFG_UIDS" "$IFACES" "$CFG_MODE" "$prev_chain4" "$snap4" || ok4=0
+    apply_family "$IPT6" 6 "$CFG_UIDS" "$IFACES" "$CFG_MODE" "$prev_chain6" "$snap6" || ok6=0
+
+    if [ "$ok4" = "1" ] && [ "$ok6" = "1" ]; then
+        rm -f "$snap4" "$snap6" 2>/dev/null
         echo "$CFG_MODE|$CFG_UIDS|$IFACES" > "$SIGFILE"
         now > "$STATE/last_apply"
         if [ "$src_conf" = "$CONF" ]; then
@@ -680,7 +970,22 @@ apply_all() {
         log "applied uids=[$CFG_UIDS] ifaces=[$IFACES] mode=$CFG_MODE"
         return 0
     fi
+
+    # One family failed: both must go back to the previous configuration, and
+    # the rollback itself must be proven. A half-applied firewall is never
+    # reported as anything but an error.
     LAST_ERROR="apply_failed"
+    rb=ok
+    if [ "$ok4" = "1" ]; then
+        restore_family "$IPT4" 4 "$prev_chain4" "$snap4" || rb=failed
+    fi
+    if [ "$ok6" = "1" ]; then
+        restore_family "$IPT6" 6 "$prev_chain6" "$snap6" || rb=failed
+    fi
+    rm -f "$snap4" "$snap6" 2>/dev/null
+    [ "$RB_FAILED" = "1" ] && rb=failed
+    [ "$rb" = "failed" ] && LAST_ERROR="apply_failed_rollback"
+    log "apply failed v4=$ok4 v6=$ok6 rollback=$rb"
     if [ "$src_conf" = "$CONF" ]; then
         printf '%s\n' "$LAST_ERROR" > "$STATE/last_error" 2>/dev/null
     fi
@@ -708,10 +1013,14 @@ module_present() {
 }
 
 
+# One snapshot per call, in a private file: two concurrent status queries can
+# never read each other's listing.
 status_out() {
     init_bins
     read_conf
     read_interfaces
+    tmp4=$(mktemp "$STATE/.status4.XXXXXX" 2>/dev/null) || tmp4=""
+    tmp6=$(mktemp "$STATE/.status6.XXXXXX" 2>/dev/null) || tmp6=""
     echo "proto=2"
     echo "version=$VERSION"
     if module_present; then echo "module=1"; else echo "module=0"; fi
@@ -719,32 +1028,35 @@ status_out() {
     echo "enabled=$CFG_ENABLED"
     echo "mode=$CFG_MODE"
     echo "cell_ifaces=$IFACES"
+    echo "interfaces_source=$IFACES_SOURCE"
+    if [ "$SNAPSHOT_RACY" = "1" ]; then echo "snapshot=racy"; else echo "snapshot=stable"; fi
     # Effective count: a disabled engine enforces no UID, even if the list is kept
     # so that "enable" can restore it.
     blocked_count=$(echo $CFG_UIDS | wc -w)
     [ "$CFG_ENABLED" = "1" ] || blocked_count=0
     echo "blocked_uids=$blocked_count"
 
-    rm -f "$STATE/.snap4" "$STATE/.snap6" 2>/dev/null
     for fam in 4 6; do
-        if [ "$fam" = "4" ]; then ipt="$IPT4"; else ipt="$IPT6"; fi
+        if [ "$fam" = "4" ]; then ipt="$IPT4"; tmp="$tmp4"; else ipt="$IPT6"; tmp="$tmp6"; fi
         if [ -n "$ipt" ]; then
             if [ "$fam" = "4" ]; then echo "iptables=1"; else echo "ip6tables=1"; fi
-            if snapshot_family "$ipt" "$fam" > "$STATE/.snap$fam" 2>/dev/null; then
+            if [ -n "$tmp" ] && snapshot_family "$ipt" "$fam" > "$tmp" 2>/dev/null; then
                 echo "rules_dump_$fam=1"
-                rules=$(grep -c '^R|' "$STATE/.snap$fam" 2>/dev/null || true)
+                rules=$(grep -c '^R|' "$tmp" 2>/dev/null || true)
                 rules=${rules:-0}
-                chains=$(grep -c '^C|' "$STATE/.snap$fam" 2>/dev/null || true)
+                chains=$(grep -c '^C|' "$tmp" 2>/dev/null || true)
                 chains=${chains:-0}
-                jumps=$(grep -c '^J|' "$STATE/.snap$fam" 2>/dev/null || true)
+                jumps=$(grep -c '^J|' "$tmp" 2>/dev/null || true)
                 jumps=${jumps:-0}
-                foreign=$(grep -c '^F|' "$STATE/.snap$fam" 2>/dev/null || true)
+                foreign=$(grep -c '^F|' "$tmp" 2>/dev/null || true)
                 foreign=${foreign:-0}
-                unparsed=$(grep -c '^U|' "$STATE/.snap$fam" 2>/dev/null || true)
+                unparsed=$(grep -c '^U|' "$tmp" 2>/dev/null || true)
                 unparsed=${unparsed:-0}
             else
+                # An unreadable listing is never reported as an empty one.
                 echo "rules_dump_$fam=0"
-                rules=0; chains=0; jumps=0; foreign=0; unparsed=0
+                rules="?"; chains="?"; jumps="?"; foreign="?"; unparsed="?"
+                : > "$tmp" 2>/dev/null
             fi
             echo "rules_v$fam=$rules"
             echo "chains_v$fam=$chains"
@@ -752,7 +1064,7 @@ status_out() {
             echo "unparsed_v$fam=$unparsed"
             # A jump only counts when it is the single one, first in OUTPUT.
             if [ "$jumps" = "1" ]; then
-                first=$(grep '^J|' "$STATE/.snap$fam" | cut -d'|' -f5)
+                first=$(grep '^J|' "$tmp" | cut -d'|' -f5)
                 if [ "$first" = "1" ]; then echo "jump_v$fam=1"; else echo "jump_v$fam=0"; fi
             else
                 echo "jump_v$fam=0"
@@ -760,10 +1072,10 @@ status_out() {
         else
             if [ "$fam" = "4" ]; then echo "iptables=0"; else echo "ip6tables=0"; fi
             echo "rules_dump_$fam=0"
-            echo "rules_v$fam=0"
-            echo "chains_v$fam=0"
-            echo "foreign_jumps_v$fam=0"
-            echo "unparsed_v$fam=0"
+            echo "rules_v$fam=?"
+            echo "chains_v$fam=?"
+            echo "foreign_jumps_v$fam=?"
+            echo "unparsed_v$fam=?"
             echo "jump_v$fam=0"
         fi
     done
@@ -784,13 +1096,28 @@ status_out() {
         echo "config_error=$CFG_ERROR"
     fi
 
-    # Canonical listing, then an explicit completeness marker: a truncated reply
-    # is never mistaken for a clean kernel.
-    for fam in 4 6; do
-        [ -f "$STATE/.snap$fam" ] && cat "$STATE/.snap$fam"
-    done
-    rm -f "$STATE/.snap4" "$STATE/.snap6" 2>/dev/null
+    # Canonical listing, then an explicit completeness marker. END=ok means "this
+    # reply is complete"; it is never a statement about the kernel: the caller
+    # proves the rules itself from R|/J|/C| and rules_dump_*.
+    [ -n "$tmp4" ] && cat "$tmp4" 2>/dev/null
+    [ -n "$tmp6" ] && cat "$tmp6" 2>/dev/null
+    rm -f "$tmp4" "$tmp6" 2>/dev/null
     echo "END=ok"
+    return 0
+}
+
+cmd_status() {
+    # Read under the same lock as an apply, so a snapshot never catches a chain
+    # in the middle of a swap. A short budget keeps the query responsive: when
+    # the lock cannot be taken, the reply is marked racy instead of blocking.
+    SNAPSHOT_RACY=0
+    if lock_acquire 8; then
+        status_out
+        lock_release
+    else
+        SNAPSHOT_RACY=1
+        status_out
+    fi
     return 0
 }
 
@@ -814,45 +1141,17 @@ cmd_apply() {
 
 validate_config_file() {
     # $1 = candidate file. Sets VALIDATE_ERROR on failure.
+    # Delegates to the same parser that reads the committed file: a candidate can
+    # never be accepted by a laxer rule than the one applied at boot.
     VALIDATE_ERROR=""
-    seen_mode=""
-    seen_enabled=""
     src=$1
     [ -n "$src" ] || { VALIDATE_ERROR=missing_file; return 1; }
     case "$src" in
         *"'"*) VALIDATE_ERROR=bad_path; return 1 ;;
     esac
-    [ -f "$src" ] || { VALIDATE_ERROR=file_not_found; return 1; }
-    header=$(head -n 1 "$src" 2>/dev/null)
-    case "$header" in
-        "CELLGUARD 1"*) : ;;
-        *) VALIDATE_ERROR=bad_header; return 1 ;;
-    esac
-    bad=0
-    while IFS= read -r line || [ -n "$line" ]; do
-        case "$line" in
-            ''|\#*|"CELLGUARD 1"*) : ;;
-            enabled=0|enabled=1) seen_enabled=1 ;;
-            mode=reject|mode=drop) seen_mode=1 ;;
-            blocked=*)
-                uid=${line#blocked=}
-                uid_is_app "$uid" || bad=1
-                ;;
-            *) bad=1 ;;
-        esac
-    done < "$src"
-    if [ "$bad" = "1" ]; then
-        VALIDATE_ERROR=invalid_config
-        return 1
-    fi
-    # A candidate without an explicit mode or enabled flag is ambiguous: the
-    # engine never guesses a value that changes what is blocked.
-    if [ -z "${seen_mode:-}" ]; then
-        VALIDATE_ERROR=missing_mode
-        return 1
-    fi
-    if [ -z "${seen_enabled:-}" ]; then
-        VALIDATE_ERROR=missing_enabled
+    parse_config "$src"
+    if [ -n "$CFG_ERROR" ]; then
+        VALIDATE_ERROR=$CFG_ERROR
         return 1
     fi
     return 0
@@ -942,27 +1241,70 @@ cmd_interfaces() {
 }
 
 cmd_panic() {
-    init_bins || { echo "RESULT=error"; echo "ERROR=no_iptables"; return 1; }
+    # Emergency stop. Every accessible family is cleaned even when the other one
+    # is unavailable: removing the rules that can be removed is always better than
+    # removing none. The global result stays an error until BOTH families are
+    # proven clean, so the caller never reads "ok" from a partial cleanup.
+    init_bins
     lock_acquire || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
-    ok=1
-    remove_family "$IPT4" 4 || ok=0
-    remove_family "$IPT6" 6 || ok=0
-    rm -f "$SIGFILE"
-    if [ -f "$CONF" ]; then
-        sed 's/^enabled=1$/enabled=0/' "$CONF" > "$CONF.tmp" 2>/dev/null && mv "$CONF.tmp" "$CONF" || ok=0
-        enabled_now=$(sed -n 's/^enabled=//p' "$CONF" 2>/dev/null | head -n 1)
-        [ "$enabled_now" = "0" ] || ok=0
+    ok4=0
+    ok6=0
+    if [ -n "$IPT4" ]; then
+        remove_family "$IPT4" 4 || log "panic: ipv4 cleanup incomplete"
+        family_proof "$IPT4" 4 "" "" reject && ok4=1
+    else
+        log "panic: ipv4 backend unavailable"
     fi
-    # Success requires the kernel to prove both families are empty: no rule, no
-    # jump, no CELLGUARD chain left, and both families readable.
-    CFG_MODE=reject
-    if ! family_proof "$IPT4" 4 "" "" reject; then ok=0; fi
-    if ! family_proof "$IPT6" 6 "" "" reject; then ok=0; fi
-    log "panic: cleanup verified=$ok reason=$PROOF_REASON"
+    if [ -n "$IPT6" ]; then
+        remove_family "$IPT6" 6 || log "panic: ipv6 cleanup incomplete"
+        family_proof "$IPT6" 6 "" "" reject && ok6=1
+    else
+        log "panic: ipv6 backend unavailable"
+    fi
+    rm -f "$SIGFILE"
+
+    # The saved configuration must say "disabled" or the next apply would put the
+    # rules back. Rewritten canonically: the blocked list is preserved so the
+    # user can re-enable it, nothing else is kept.
+    if [ -f "$CONF" ]; then
+        read_conf "$CONF"
+        if [ -n "$CFG_ERROR" ]; then
+            # The file is unreadable: keep every valid blocked= line we can still
+            # recognise instead of throwing the list away.
+            keep=$(grep '^blocked=' "$CONF" 2>/dev/null | sed 's/^blocked=//' | while read -r u; do
+                uid_is_app "$u" && echo "$u"
+            done | sort -n -u | sed 's/^/blocked=/')
+            mode=$(grep '^mode=' "$CONF" 2>/dev/null | head -n 1 | sed 's/^mode=//')
+            case "$mode" in reject|drop) : ;; *) mode=reject ;; esac
+        else
+            keep=$(printf '%s\n' $CFG_UIDS | grep -v '^$' | sed 's/^/blocked=/')
+            mode=$CFG_MODE
+        fi
+        {
+            printf 'CELLGUARD 1\n'
+            printf 'enabled=0\n'
+            printf 'mode=%s\n' "$mode"
+            [ -n "$keep" ] && printf '%s\n' "$keep"
+        } > "$CONF.tmp" 2>/dev/null && mv "$CONF.tmp" "$CONF" 2>/dev/null || ok4=0
+        enabled_now=$(grep '^enabled=' "$CONF" 2>/dev/null | head -n 1)
+        [ "$enabled_now" = "enabled=0" ] || { ok4=0; log "panic: config not disabled"; }
+    fi
+
+    if [ "$ok4" = "1" ] && [ "$ok6" = "1" ]; then
+        log "panic: cleanup verified"
+        lock_release
+        status_out
+        echo "RESULT=ok"
+        return 0
+    fi
+    log "panic: cleanup NOT verified (v4=$ok4 v6=$ok6)"
     lock_release
     status_out
-    if [ "$ok" = "1" ]; then echo "RESULT=ok"; else echo "RESULT=error"; echo "ERROR=cleanup_not_verified"; return 1; fi
-    return 0
+    echo "RESULT=error"
+    echo "ERROR=cleanup_not_verified"
+    echo "CLEAN_V4=$ok4"
+    echo "CLEAN_V6=$ok6"
+    return 1
 }
 
 cmd_daemon() {
@@ -991,10 +1333,21 @@ cmd_daemon() {
 }
 
 cmd_selftest() {
-    init_bins || { echo "RESULT=error"; echo "ERROR=no_iptables"; return 1; }
+    # Per-family: a device without ip6tables still proves what it can prove, and
+    # the missing family is reported as a failure instead of hiding the rest.
+    init_bins
     failures=""
+    if [ -z "$IPT4" ] && [ -z "$IPT6" ]; then
+        echo "RESULT=error"; echo "ERROR=no_iptables"; return 1
+    fi
     for fam in 4 6; do
         if [ "$fam" = "4" ]; then ipt=$IPT4; else ipt=$IPT6; fi
+        if [ -z "$ipt" ]; then
+            echo "owner_match_v$fam=0"
+            echo "oif_match_v$fam=0"
+            failures="$failures v$fam-no-backend"
+            continue
+        fi
         # Unique name, created by this run only: an existing chain of any name is
         # never flushed, and only our own chain is ever removed.
         ch="CELLGUARD_T$$_$fam"
@@ -1059,21 +1412,39 @@ usage() {
 }
 
 case "${1:-}" in
-    status) echo "RESULT=ok"; status_out ;;
+    status) echo "RESULT=ok"; cmd_status ;;
     apply) cmd_apply "${2:-}" ;;
     sync) cmd_sync "${2:-}" ;;
     interfaces) cmd_interfaces "${2:-}" ;;
     panic|disable) cmd_panic ;;
     enable)
+        # Rebuild the configuration canonically with enabled=1, keeping the
+        # blocked list and the mode. A private temp file: two concurrent calls
+        # cannot overwrite each other's candidate.
         mkdir -p "$STATE"
-        if [ -f "$CONF" ]; then
-            sed 's/^enabled=0$/enabled=1/' "$CONF" > "$STATE/rules.candidate" 2>/dev/null
+        read_conf "$CONF"
+        if [ -n "$CFG_ERROR" ] && [ -f "$CONF" ]; then
+            keep=$(grep '^blocked=' "$CONF" 2>/dev/null | sed 's/^blocked=//' | while read -r u; do
+                uid_is_app "$u" && echo "$u"
+            done | sort -n -u | sed 's/^/blocked=/')
+            mode=$(grep '^mode=' "$CONF" 2>/dev/null | head -n 1 | sed 's/^mode=//')
+            case "$mode" in reject|drop) : ;; *) mode=reject ;; esac
         else
-            printf 'CELLGUARD 1\nenabled=1\nmode=reject\n' > "$STATE/rules.candidate"
+            keep=$(printf '%s\n' $CFG_UIDS | grep -v '^$' | sed 's/^/blocked=/')
+            mode=${CFG_MODE:-reject}
         fi
-        cmd_sync "$STATE/rules.candidate"
+        cand=$(mktemp "$STATE/rules.cand.XXXXXX" 2>/dev/null) || {
+            echo "RESULT=error"; echo "ERROR=write_failed"; exit 1
+        }
+        {
+            printf 'CELLGUARD 1\n'
+            printf 'enabled=1\n'
+            printf 'mode=%s\n' "$mode"
+            [ -n "$keep" ] && printf '%s\n' "$keep"
+        } > "$cand"
+        cmd_sync "$cand"
         rc=$?
-        rm -f "$STATE/rules.candidate"
+        rm -f "$cand"
         exit $rc
         ;;
     daemon) cmd_daemon "${2:-}" ;;

@@ -29,7 +29,7 @@ SHA-256 ne figure pas dans `dist/SHA256SUMS` ou dans la release GitHub.
 | Repli sur la clé debug | possible | supprimé : pas de clé, pas de build release |
 | Certificat (SHA-256) | `…` (compromis) | `6e69a381b65d925b967b22b782579eaca0a569f7c9223923d7b7291690fd92be` |
 
-Les versions **1.0.1 et ultérieures** (dont 1.0.5) partagent cette nouvelle
+Les versions **1.0.1 et ultérieures** (dont 1.0.6) partagent cette nouvelle
 identité : elles se mettent à jour les unes les autres sans désinstallation.
 
 L'ancien certificat n'est volontairement pas reproduit ici : il ne doit plus
@@ -145,7 +145,7 @@ valeur signifie que l'APK n'a pas été signé par l'identité officielle de la 
 - **Aucune connexion réseau** : l'application ne déclare pas la permission
   `INTERNET` et n'envoie aucune donnée.
 
-## 8. Modèle de vérification fail-closed (1.0.5)
+## 8. Modèle de vérification fail-closed (1.0.5, étendu en 1.0.6)
 
 L'état affiché n'est jamais une intention : il est calculé à partir d'une
 lecture structurelle du noyau. Une preuve manquante produit `ERROR`, jamais
@@ -171,6 +171,13 @@ Règles de sécurité qui en découlent :
 
 - une famille illisible n'est **jamais** considérée comme vide : un backend
   absent ne prouve rien (c'était le défaut corrigé en 1.0.5) ;
+- **1.0.6** : une réponse contenant une clé dupliquée ou privée d'une clé
+  obligatoire est incomplète ; un `proto` supérieur à 2 est refusé
+  (`PROTOCOL_UNSUPPORTED`) au lieu d'être interprété comme la version 2 ; un
+  `config_error` du moteur ou un relevé pris hors verrou (`snapshot=racy`)
+  interdisent toute affirmation d'état ; un `dump` tronqué est « inconnu » et
+  bloque la reprise ; côté moteur, la chaîne précédente n'est vidée qu'après
+  preuve de la nouvelle ;
 - un renvoi qui n'est pas en tête de `OUTPUT` ne protège rien : une règle placée
   avant lui peut accepter le trafic sans passer par le filtre ;
 - une règle avec une condition supplémentaire (`-s`, `-p`, `!`, …) n'est pas une

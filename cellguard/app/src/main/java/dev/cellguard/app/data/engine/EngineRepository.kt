@@ -71,8 +71,11 @@ class EngineRepository(
 
     suspend fun dump(): String = shell.exec("$CTL dump").output
 
-    /** UIDs the engine is currently configured to block. */
-    suspend fun blockedUids(): List<Int> = EngineDumpParser.blockedUids(dump())
+    /**
+     * UIDs the engine is currently configured to block, or null when the dump
+     * cannot be read as a whole. Null is "unknown", never "nothing blocked".
+     */
+    suspend fun blockedUids(): List<Int>? = EngineDumpParser.blockedUids(dump())
 
     suspend fun restartDaemon(): EngineCommand = execute("$CTL daemon restart")
 

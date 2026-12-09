@@ -32,6 +32,9 @@ fun ProtectionIssue?.shortLabel(): String = when (this) {
     ProtectionIssue.INTERFACE_SYNC_FAILED -> "Interfaces non confirmées"
     ProtectionIssue.STORE_FAILED -> "Configuration non enregistrée"
     ProtectionIssue.ADOPTION_INCOMPLETE -> "Reprise du moteur incomplète"
+    ProtectionIssue.PROTOCOL_UNSUPPORTED -> "Module plus récent que l'application"
+    ProtectionIssue.CONFIG_INVALID -> "Configuration moteur illisible"
+    ProtectionIssue.SNAPSHOT_UNSTABLE -> "Relevé du noyau instable"
 }
 
 /** Full explanation, shown in the banners. */
@@ -91,4 +94,10 @@ fun ProtectionIssue?.explain(): String? = when (this) {
         "Le noyau a accepté les règles mais l'application n'a pas pu les enregistrer : la configuration précédente a été rétablie."
     ProtectionIssue.ADOPTION_INCOMPLETE ->
         "Le moteur applique des UID qui ne correspondent à aucune application installée : la reprise est refusée pour ne pas débloquer silencieusement ces applications."
+    ProtectionIssue.PROTOCOL_UNSUPPORTED ->
+        "Le module parle un protocole plus récent que cette application : ses réponses ne peuvent pas être interprétées sans risque. Mettez l'application à jour."
+    ProtectionIssue.CONFIG_INVALID ->
+        "Le fichier de configuration du moteur est invalide. Les règles en vigueur sont les précédentes, pas ce que le fichier décrit : l'état ne peut pas être prouvé."
+    ProtectionIssue.SNAPSHOT_UNSTABLE ->
+        "Le relevé du noyau a été pris pendant une modification des règles : il ne prouve rien. Il sera refait automatiquement."
 }
