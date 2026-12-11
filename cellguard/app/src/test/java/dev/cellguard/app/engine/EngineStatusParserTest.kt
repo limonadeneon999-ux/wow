@@ -31,6 +31,8 @@ class EngineStatusParserTest {
         warnings=no_cell_interface
         rules_dump_4=1
         rules_dump_6=1
+        snapshot=stable
+        interfaces_source=app
         R|4|CELLGUARD4_A|10123|rmnet_data0|REJECT|icmp-port-unreachable
         J|4|OUTPUT|CELLGUARD4_A|1|jump|0
         C|4|CELLGUARD4_A
@@ -225,5 +227,96 @@ class EngineStatusParserTest {
         assertFalse(failure.ok)
         assertEquals("invalid_config", failure.error)
         assertNull(EngineStatusParser.result("RESULT=ok").error)
+    }
+
+    // --- D28: snapshot and interfaces_source are mandatory and enumerated ------
+
+    private fun without(key: String) =
+        sample.lines().filterNot { it.startsWith("$key=") }.joinToString("\n")
+
+    private fun replacing(key: String, value: String) =
+        sample.lines().map { if (it.startsWith("$key=")) "$key=$value" else it }.joinToString("\n")
+
+    @Test
+    fun `snapshot stable is accepted and racy is not a stable proof`() {
+        assertTrue(EngineStatusParser.parse(sample).complete)
+        assertFalse(EngineStatusParser.parse(sample).racySnapshot)
+
+        val racy = EngineStatusParser.parse(replacing("snapshot", "racy"))
+        assertTrue(racy.complete)
+        assertTrue("racy must never be read as stable", racy.racySnapshot)
+    }
+
+    @Test
+    fun `a reply without snapshot is incomplete and never stable`() {
+        val status = EngineStatusParser.parse(without("snapshot"))
+        assertFalse(status.complete)
+        assertTrue("snapshot" in status.missingKeys)
+        assertTrue("a missing snapshot is not stable", status.racySnapshot)
+    }
+
+    @Test
+    fun `an unknown snapshot value is a protocol value error`() {
+        val status = EngineStatusParser.parse(replacing("snapshot", "unknown"))
+        assertTrue("snapshot" in status.invalidKeys)
+        assertFalse(status.complete)
+        assertTrue(status.racySnapshot)
+    }
+
+    @Test
+    fun `a reply without interfaces_source is incomplete`() {
+        val status = EngineStatusParser.parse(without("interfaces_source"))
+        assertFalse(status.complete)
+        assertTrue("interfaces_source" in status.missingKeys)
+        assertNull(status.interfacesSource)
+    }
+
+    @Test
+    fun `an unknown interfaces_source value is a protocol value error`() {
+        val status = EngineStatusParser.parse(replacing("interfaces_source", "unknown"))
+        assertTrue("interfaces_source" in status.invalidKeys)
+        assertFalse(status.complete)
+    }
+
+    @Test
+    fun `every value the engine really emits is accepted`() {
+        listOf("app", "sysfs", "invalid").forEach { source ->
+            val status = EngineStatusParser.parse(replacing("interfaces_source", source))
+            assertEquals(source, status.interfacesSource)
+            assertTrue("$source must be a known value", status.invalidKeys.isEmpty())
+        }
+        // "none" is the engine's dead default, never written to a reply.
+        val none = EngineStatusParser.parse(replacing("interfaces_source", "none"))
+        assertTrue("interfaces_source" in none.invalidKeys)
+    }
+
+    @Test
+    fun `a negative or malformed count is refused`() {
+        val negative = EngineStatusParser.parse(replacing("rules_v4", "-1"))
+        assertTrue("rules_v4" in negative.invalidKeys)
+        assertFalse(negative.complete)
+
+        val malformed = EngineStatusParser.parse(replacing("rules_v4", "six"))
+        assertTrue("rules_v4" in malformed.invalidKeys)
+        assertFalse(malformed.complete)
+
+        val empty = EngineStatusParser.parse(replacing("rules_v4", ""))
+        assertTrue("rules_v4" in empty.invalidKeys)
+    }
+
+    @Test
+    fun `a missing mandatory key is never replaced by a default`() {
+        // Every key the parser requires, removed one at a time: none may leave a
+        // "complete" reply behind.
+        listOf(
+            "proto", "version", "module", "daemon", "enabled", "mode", "cell_ifaces",
+            "blocked_uids", "iptables", "ip6tables", "rules_dump_4", "rules_dump_6",
+            "rules_v4", "rules_v6", "jump_v4", "jump_v6", "last_error", "warnings",
+            "snapshot", "interfaces_source",
+        ).forEach { key ->
+            val status = EngineStatusParser.parse(without(key))
+            assertFalse("a reply without $key must not be complete", status.complete)
+            assertTrue(key in status.missingKeys)
+        }
     }
 }

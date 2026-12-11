@@ -56,24 +56,18 @@ class AppContainer(context: Context) {
     fun start() {
         applicationScope.launch { journalRepository.load() }
         applicationScope.launch {
-            var degraded = false
             networkMonitor.observe().collectLatest { info ->
                 coordinator.onNetworkChanged(info)
                 if (info.subscriptionFailed) {
-                    // The network is unknown: pushing an interface list now would
-                    // be a guess, and no state may be claimed anyway.
-                    degraded = true
+                    // The network is unknown: no state may be claimed, and pushing
+                    // an interface list now would be a guess.
                     return@collectLatest
                 }
-                // Every network event may add or remove a cellular interface, even
-                // when the active network is Wi-Fi: the full list is always
-                // recomputed, and the coordinator only pushes it when it changed.
-                coordinator.syncInterfaces()
-                if (degraded) {
-                    degraded = false
-                    // Monitoring is back: verify the real state before showing one.
-                    coordinator.refresh(appRepository.load())
-                }
+                // A network event may add or remove a cellular interface, even when
+                // the active network is Wi-Fi. One verification re-syncs the list,
+                // reads a fresh engine status and republishes the protection state
+                // from it: the old proof never survives the change.
+                coordinator.refresh(appRepository.load())
             }
         }
         packageMonitor.start()

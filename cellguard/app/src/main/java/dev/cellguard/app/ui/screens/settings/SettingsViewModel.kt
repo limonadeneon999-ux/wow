@@ -95,8 +95,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             if (_state.value.busy) return@launch
             _state.update { it.copy(busy = true) }
             val apps = container.appRepository.load()
-            container.coordinator.syncInterfaces(force = true)
-            val result = container.coordinator.reconcile(apps)
+            val result = container.coordinator.reconcile(apps, forceInterfaces = true)
             _state.update { it.copy(busy = false, status = result.status) }
             notify(
                 if (result.success) "${result.status.ruleCount} règles actives" else EngineErrors.message(result.error),

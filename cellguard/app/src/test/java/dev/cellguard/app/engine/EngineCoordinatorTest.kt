@@ -20,7 +20,10 @@ import dev.cellguard.app.data.net.NetworkEvents
 import dev.cellguard.app.data.net.NetworkMonitor
 import dev.cellguard.app.data.repo.JournalSink
 import dev.cellguard.app.data.repo.RulesStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,6 +101,19 @@ class EngineCoordinatorTest {
     private inner class FakeEngine(var statusValue: EngineStatus) : EngineApi {
         var statusCalls = 0
         val pushed = mutableListOf<List<String>>()
+
+        /** Suspends status() until completed: simulates a slow root call. */
+        var gate: CompletableDeferred<Unit>? = null
+
+        /** Answers the next status() calls before falling back to statusValue. */
+        val statusQueue = ArrayDeque<EngineStatus>()
+
+        /** Mimics the engine: a confirmed push changes what the engine holds. */
+        fun confirmPush(transform: (List<String>) -> EngineStatus = { coherent(ifaces = it) }) {
+            interfacesReply = { list ->
+                transform(list).also { statusValue = it }.let { okCommand(it) }
+            }
+        }
         var interfacesReply: (List<String>) -> EngineCommand = { okCommand(statusValue) }
         var syncReply: (RuleSet) -> EngineCommand = { okCommand(statusValue) }
         var daemonReply: EngineCommand = okCommand(statusValue)
@@ -105,7 +121,8 @@ class EngineCoordinatorTest {
 
         override suspend fun status(): EngineStatus {
             statusCalls++
-            return statusValue
+            gate?.await()
+            return statusQueue.removeFirstOrNull() ?: statusValue
         }
 
         override suspend fun isRootAvailable() = true
@@ -167,13 +184,14 @@ class EngineCoordinatorTest {
         // The engine says rmnet_data1 (the file was edited or restored from an old
         // backup); Android says rmnet_data0.
         val engine = FakeEngine(coherent(ifaces = listOf("rmnet_data1")))
-        engine.interfacesReply = { okCommand(coherent(ifaces = it)) }
+        engine.confirmPush()
         val coordinator = coordinator(engine)
 
-        val confirmed = coordinator.syncInterfaces()
+        coordinator.refresh(apps)
 
         assertEquals(listOf(listOf("rmnet_data0")), engine.pushed)
-        assertEquals(listOf("rmnet_data0"), confirmed)
+        assertEquals(listOf("rmnet_data0"), coordinator.status.value.cellInterfaces)
+        assertEquals(ProtectionState.ACTIVE, coordinator.protection.value)
     }
 
     @Test
@@ -181,13 +199,13 @@ class EngineCoordinatorTest {
         // First call: the engine already matches, so nothing is pushed.
         val engine = FakeEngine(coherent())
         val coordinator = coordinator(engine)
-        coordinator.syncInterfaces()
+        coordinator.refresh(apps)
         assertEquals(0, engine.pushed.size)
         val callsAfterFirst = engine.statusCalls
 
         // Second call with no hint status: the engine must be asked again, even
         // though the previous list is known.
-        coordinator.syncInterfaces()
+        coordinator.refresh(apps)
         assertTrue(
             "the engine must be queried again, not answered from a cache",
             engine.statusCalls > callsAfterFirst,
@@ -198,16 +216,16 @@ class EngineCoordinatorTest {
     fun `a stale cache does not hide a needed push`() = runTest {
         val engine = FakeEngine(coherent())
         val coordinator = coordinator(engine)
-        coordinator.syncInterfaces() // cache = [rmnet_data0], nothing pushed
+        coordinator.refresh(apps) // cache = [rmnet_data0], nothing pushed
 
         // The module is reinstalled: its state directory is gone, so the engine
         // reports no interface while Android still reports one.
         engine.statusValue = coherent(ifaces = emptyList())
-        engine.interfacesReply = { okCommand(coherent(ifaces = it)) }
-        val confirmed = coordinator.syncInterfaces()
+        engine.confirmPush()
+        coordinator.refresh(apps)
 
         assertEquals(1, engine.pushed.size)
-        assertEquals(listOf("rmnet_data0"), confirmed)
+        assertEquals(listOf("rmnet_data0"), coordinator.status.value.cellInterfaces)
     }
 
     @Test
@@ -353,5 +371,147 @@ class EngineCoordinatorTest {
         val coordinator = coordinator(engine)
 
         assertTrue(coordinator.restartDaemon(apps).success)
+    }
+
+    // --- D26: a network change invalidates the previous proof -------------------
+
+    @Test
+    fun `a network event withdraws ACTIVE before any verification runs`() = runTest {
+        val engine = FakeEngine(coherent())
+        val coordinator = coordinator(engine)
+        coordinator.refresh(apps)
+        assertEquals(ProtectionState.ACTIVE, coordinator.protection.value)
+        val calls = engine.statusCalls
+
+        coordinator.onNetworkChanged(NetInfo(transport = Transport.CELLULAR, interfaceName = "rmnet_data1"))
+
+        // No engine call happened between the event and this assertion: the old
+        // ACTIVE was withdrawn by the event itself, not by the next verification.
+        assertEquals(calls, engine.statusCalls)
+        assertEquals(ProtectionState.CHECKING, coordinator.protection.value)
+        assertEquals(null, coordinator.protectionIssue.value)
+    }
+
+    @Test
+    fun `a network event withdraws OFF as well`() = runTest {
+        val engine = FakeEngine(
+            EngineStatus(
+                reachable = true, moduleInstalled = true, proto = 2, complete = true,
+                iptables = true, ip6tables = true, rulesReadableV4 = true, rulesReadableV6 = true,
+                interfacesSource = "app",
+            ),
+        )
+        val store = FakeRules(RuleSet(enabled = false, blockedPackages = emptySet()))
+        val coordinator = coordinator(engine, store)
+        coordinator.refresh(apps)
+        assertEquals(ProtectionState.OFF, coordinator.protection.value)
+
+        coordinator.onNetworkChanged(NetInfo(transport = Transport.WIFI, interfaceName = "wlan0"))
+
+        assertEquals(ProtectionState.CHECKING, coordinator.protection.value)
+    }
+
+    @Test
+    fun `a network change whose sync is refused is ERROR, never ACTIVE`() = runTest {
+        val engine = FakeEngine(coherent())
+        val net = FakeNet()
+        val coordinator = coordinator(engine, net = net)
+        coordinator.refresh(apps)
+        assertEquals(ProtectionState.ACTIVE, coordinator.protection.value)
+
+        net.interfaces = listOf("rmnet_data1")
+        engine.interfacesReply = { okCommand(coherent(ifaces = listOf("rmnet_data9"))) }
+        coordinator.onNetworkChanged(NetInfo(transport = Transport.CELLULAR, interfaceName = "rmnet_data1"))
+        coordinator.refresh(apps)
+
+        assertEquals(ProtectionState.ERROR, coordinator.protection.value)
+        assertEquals(ProtectionIssue.INTERFACE_SYNC_FAILED, coordinator.protectionIssue.value)
+    }
+
+    @Test
+    fun `an unreadable interface list after a network change is ERROR`() = runTest {
+        val engine = FakeEngine(coherent())
+        val net = FakeNet()
+        val coordinator = coordinator(engine, net = net)
+        coordinator.refresh(apps)
+
+        net.interfaces = null
+        coordinator.onNetworkChanged(NetInfo(transport = Transport.CELLULAR))
+        coordinator.refresh(apps)
+
+        assertEquals(ProtectionState.ERROR, coordinator.protection.value)
+        assertEquals(ProtectionIssue.INTERFACE_READ_FAILED, coordinator.protectionIssue.value)
+    }
+
+    @Test
+    fun `the status read after a successful sync must itself be complete`() = runTest {
+        val engine = FakeEngine(coherent(ifaces = emptyList()))
+        engine.confirmPush()
+        // First read: the list to compare. Second read (after the push): truncated.
+        engine.statusQueue.addLast(coherent(ifaces = emptyList()))
+        engine.statusQueue.addLast(coherent().copy(complete = false))
+        val coordinator = coordinator(engine)
+
+        coordinator.refresh(apps)
+
+        assertEquals(1, engine.pushed.size)
+        assertEquals(ProtectionState.ERROR, coordinator.protection.value)
+        assertEquals(ProtectionIssue.PROTOCOL_INCOMPLETE, coordinator.protectionIssue.value)
+    }
+
+    @Test
+    fun `a proof obtained before a network event is never published as ACTIVE`() = runTest {
+        val engine = FakeEngine(coherent())
+        val gate = CompletableDeferred<Unit>()
+        engine.gate = gate
+        val coordinator = coordinator(engine)
+
+        val slow = launch { coordinator.refresh(apps) }
+        advanceUntilIdle() // suspended inside status(): the proof is being built
+        coordinator.onNetworkChanged(NetInfo(transport = Transport.CELLULAR, interfaceName = "rmnet_data1"))
+        gate.complete(Unit)
+        slow.join()
+
+        // The answer describes the network that existed before the event.
+        assertEquals(ProtectionState.CHECKING, coordinator.protection.value)
+
+        engine.gate = null
+        coordinator.refresh(apps)
+        assertEquals(ProtectionState.ACTIVE, coordinator.protection.value)
+    }
+
+    @Test
+    fun `rapid network events leave one consistent state and no duplicate push`() = runTest {
+        val engine = FakeEngine(coherent())
+        val coordinator = coordinator(engine)
+
+        coordinator.onNetworkChanged(NetInfo(transport = Transport.CELLULAR, interfaceName = "rmnet_data0"))
+        val first = launch { coordinator.refresh(apps) }
+        coordinator.onNetworkChanged(NetInfo(transport = Transport.CELLULAR, interfaceName = "rmnet_data0"))
+        val second = launch { coordinator.refresh(apps) }
+        first.join()
+        second.join()
+
+        assertEquals(ProtectionState.ACTIVE, coordinator.protection.value)
+        assertTrue("the unchanged list must not be pushed twice", engine.pushed.size <= 1)
+    }
+
+    @Test
+    fun `a network event during a running verification cannot resurrect ACTIVE`() = runTest {
+        val engine = FakeEngine(coherent())
+        val coordinator = coordinator(engine)
+        coordinator.refresh(apps)
+        assertEquals(ProtectionState.ACTIVE, coordinator.protection.value)
+
+        val gate = CompletableDeferred<Unit>()
+        engine.gate = gate
+        val slow = launch { coordinator.refresh(apps) }
+        advanceUntilIdle()
+        coordinator.onNetworkChanged(NetInfo(transport = Transport.NONE))
+        assertEquals(ProtectionState.CHECKING, coordinator.protection.value)
+        gate.complete(Unit)
+        slow.join()
+
+        assertEquals(ProtectionState.CHECKING, coordinator.protection.value)
     }
 }

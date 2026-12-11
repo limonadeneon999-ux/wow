@@ -139,8 +139,7 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
             if (_state.value.busy) return@launch
             _state.update { it.copy(busy = true) }
             val apps = _state.value.apps.ifEmpty { container.appRepository.load() }
-            container.coordinator.syncInterfaces(force = true)
-            val result = container.coordinator.reconcile(apps)
+            val result = container.coordinator.reconcile(apps, forceInterfaces = true)
             _state.update { it.copy(busy = false, status = result.status, apps = apps) }
             when {
                 !result.success -> notify(EngineErrors.message(result.error), error = true)

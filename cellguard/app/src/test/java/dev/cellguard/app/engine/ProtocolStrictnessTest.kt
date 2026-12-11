@@ -18,33 +18,48 @@ import org.junit.Test
  */
 class ProtocolStrictnessTest {
 
-    private fun status(vararg extra: String, proto: Int = 2): String = buildString {
-        appendLine("RESULT=ok")
-        appendLine("proto=$proto")
-        appendLine("version=1.0.6")
-        appendLine("module=1")
-        appendLine("daemon=1")
-        appendLine("enabled=1")
-        appendLine("mode=reject")
-        appendLine("cell_ifaces=rmnet_data0")
-        appendLine("blocked_uids=1")
-        appendLine("iptables=1")
-        appendLine("ip6tables=1")
-        appendLine("jump_v4=1")
-        appendLine("jump_v6=1")
-        appendLine("rules_v4=1")
-        appendLine("rules_v6=1")
-        appendLine("last_apply=1700000000")
-        appendLine("last_error=")
-        appendLine("warnings=")
-        appendLine("rules_dump_4=1")
-        appendLine("rules_dump_6=1")
-        extra.forEach { appendLine(it) }
-        appendLine("R|4|CELLGUARD4_A|10123|rmnet_data0|REJECT|icmp-port-unreachable")
-        appendLine("J|4|OUTPUT|CELLGUARD4_A|1|jump|0")
-        appendLine("R|6|CELLGUARD6_A|10123|rmnet_data0|REJECT|icmp6-port-unreachable")
-        appendLine("J|6|OUTPUT|CELLGUARD6_A|1|jump|0")
-        appendLine("END=ok")
+    /**
+     * A complete reply. An extra replaces the base line with the same key: a test
+     * that writes `snapshot=racy` means racy, not a duplicate key.
+     */
+    private fun status(vararg extra: String, proto: Int = 2): String {
+        val lines = mutableListOf(
+            "RESULT=ok",
+            "proto=$proto",
+            "version=1.0.6",
+            "module=1",
+            "daemon=1",
+            "enabled=1",
+            "mode=reject",
+            "cell_ifaces=rmnet_data0",
+            "blocked_uids=1",
+            "iptables=1",
+            "ip6tables=1",
+            "jump_v4=1",
+            "jump_v6=1",
+            "rules_v4=1",
+            "rules_v6=1",
+            "last_apply=1700000000",
+            "last_error=",
+            "warnings=",
+            "rules_dump_4=1",
+            "rules_dump_6=1",
+            "snapshot=stable",
+            "interfaces_source=app",
+        )
+        extra.forEach { e ->
+            val key = e.substringBefore('=')
+            lines.removeAll { it.startsWith("$key=") }
+            lines += e
+        }
+        return buildString {
+            lines.forEach { appendLine(it) }
+            appendLine("R|4|CELLGUARD4_A|10123|rmnet_data0|REJECT|icmp-port-unreachable")
+            appendLine("J|4|OUTPUT|CELLGUARD4_A|1|jump|0")
+            appendLine("R|6|CELLGUARD6_A|10123|rmnet_data0|REJECT|icmp6-port-unreachable")
+            appendLine("J|6|OUTPUT|CELLGUARD6_A|1|jump|0")
+            appendLine("END=ok")
+        }
     }
 
     private val apps = listOf(
@@ -78,11 +93,13 @@ class ProtocolStrictnessTest {
 
     @Test
     fun `a duplicated key is refused`() {
-        val parsed = EngineStatusParser.parse(status("rules_v4=2"))
+        // Two lines for the same fact, with different values.
+        val raw = status().replaceFirst("rules_v4=1", "rules_v4=1\nrules_v4=2")
+        val parsed = EngineStatusParser.parse(raw)
         assertEquals(listOf("rules_v4"), parsed.duplicateKeys)
         assertFalse(parsed.complete)
         assertFalse(parsed.trustworthy)
-        val result = evaluate(status("rules_v4=2"))
+        val result = evaluate(raw)
         assertEquals(ProtectionState.ERROR, result.state)
         assertEquals(ProtectionIssue.PROTOCOL_INCOMPLETE, result.issue)
     }
@@ -92,7 +109,8 @@ class ProtocolStrictnessTest {
         // 1.0.6 only flagged a repetition when the values differed: a reply that
         // printed the same fact twice was accepted as a single one. The protocol
         // prints one line per fact, so any repetition is a damaged reply.
-        val parsed = EngineStatusParser.parse(status("rules_v4=1"))
+        val raw = status().replaceFirst("rules_v4=1", "rules_v4=1\nrules_v4=1")
+        val parsed = EngineStatusParser.parse(raw)
         assertEquals(listOf("rules_v4"), parsed.duplicateKeys)
         assertFalse(parsed.complete)
         assertFalse(parsed.trustworthy)

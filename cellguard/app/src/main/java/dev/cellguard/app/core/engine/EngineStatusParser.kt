@@ -27,7 +27,14 @@ object EngineStatusParser {
         "proto", "version", "module", "daemon", "enabled", "mode", "cell_ifaces",
         "blocked_uids", "iptables", "ip6tables", "rules_dump_4", "rules_dump_6",
         "rules_v4", "rules_v6", "jump_v4", "jump_v6", "last_error", "warnings",
+        // Without these two the reply says nothing about how the interfaces were
+        // obtained or whether the listing was taken under the lock: a missing
+        // value must never be read as the reassuring one.
+        "snapshot", "interfaces_source",
     )
+
+    /** Values `interfaces_source` may take, as emitted by `cellguardctl`. */
+    private val INTERFACES_SOURCES = setOf("app", "sysfs", "invalid")
 
     /** The protocol issue that makes a reply unusable, or null when it is fine. */
     fun protocolIssue(status: EngineStatus): ProtectionIssue? = when {
@@ -65,6 +72,10 @@ object EngineStatusParser {
             }
             return parsed ?: 0
         }
+        val snapshot = map["snapshot"]
+        if (snapshot != null && snapshot != "stable" && snapshot != "racy") invalid += "snapshot"
+        val source = map["interfaces_source"]
+        if (source != null && source !in INTERFACES_SOURCES) invalid += "interfaces_source"
         val mode = BlockMode.fromWire(map["mode"])
         if (map["mode"] != null && mode == null) invalid += "mode"
         val lastApply = map["last_apply"]?.toLongOrNull()
@@ -102,8 +113,10 @@ object EngineStatusParser {
             missingKeys = REQUIRED_KEYS.filter { it !in map },
             duplicateKeys = pairs.duplicates,
             configError = map["config_error"]?.takeIf { it.isNotBlank() },
-            interfacesSource = map["interfaces_source"]?.takeIf { it.isNotBlank() },
-            racySnapshot = map["snapshot"] == "racy",
+            interfacesSource = source,
+            // Only an explicit "stable" is stable: an unknown or missing value is
+            // already recorded as invalid, and is never read as the good case.
+            racySnapshot = snapshot != "stable",
             invalidKeys = invalid.distinct(),
         )
     }

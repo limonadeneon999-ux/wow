@@ -18,6 +18,7 @@ import dev.cellguard.app.data.net.NetworkMonitor
 import dev.cellguard.app.data.repo.JournalSink
 import dev.cellguard.app.data.repo.RulesStore
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +42,12 @@ class EngineCoordinator(
 ) {
     private val mutex = Mutex()
     private val sequence = AtomicInteger(0)
+
+    /**
+     * Incremented on every network event. A proof built before an event proves a
+     * network that may no longer exist: it can never be published as current.
+     */
+    private val networkGeneration = AtomicLong(0)
 
     private val _status = MutableStateFlow(EngineStatus())
     val status: StateFlow<EngineStatus> = _status.asStateFlow()
@@ -74,30 +81,46 @@ class EngineCoordinator(
      * Read-only verification: the engine is queried, the cellular interfaces are
      * pushed and read back, and exactly one state is published at the end.
      */
-    suspend fun refresh(apps: List<AppEntry>): EngineStatus = mutex.withLock {
-        refreshLocked(apps)
-    }
+    suspend fun refresh(apps: List<AppEntry>, forceInterfaces: Boolean = false): EngineStatus =
+        mutex.withLock {
+            refreshLocked(apps, forceInterfaces)
+        }
 
-    private suspend fun refreshLocked(apps: List<AppEntry>): EngineStatus {
+    private suspend fun refreshLocked(
+        apps: List<AppEntry>,
+        forceInterfaces: Boolean = false,
+    ): EngineStatus {
+        val generation = networkGeneration.get()
         beginCheck()
         var status = engine.status()
         if (usable(status)) {
             // Both outcomes carry a fresher listing than the one that was asked:
             // a failed sync still tells what the engine actually holds.
-            status = when (val sync = syncInterfacesLocked(force = false, status = status)) {
-                is InterfaceSync.Synced -> sync.status
+            status = when (val sync = syncInterfacesLocked(forceInterfaces, status)) {
+                // The proof must rest on what the engine holds *after* the push,
+                // not on what the push answered: a new status is read back.
+                is InterfaceSync.Synced -> engine.status()
                 is InterfaceSync.Failed -> sync.status
                 else -> status
             }
         }
         _status.value = status
-        publish(evaluate(rulesRepository.current(), status, apps, lastApplyFailed))
+        publish(evaluate(rulesRepository.current(), status, apps, lastApplyFailed), generation)
         return status
     }
 
-    private fun publish(evaluation: ProtectionEvaluation) {
-        _protection.value = evaluation.state
-        _protectionIssue.value = evaluation.issue
+    /**
+     * Publishes one state, provided its proof still describes the current network.
+     * A proof built before a network event is downgraded to CHECKING instead of
+     * being presented as ACTIVE or OFF: it proves a network that may be gone.
+     */
+    private fun publish(evaluation: ProtectionEvaluation, generation: Long) {
+        val current = generation == networkGeneration.get()
+        val stale = !current &&
+            (evaluation.state == ProtectionState.ACTIVE || evaluation.state == ProtectionState.OFF)
+        val safe = if (stale) ProtectionEvaluation(ProtectionState.CHECKING, null) else evaluation
+        _protection.value = safe.state
+        _protectionIssue.value = safe.issue
     }
 
     /**
@@ -152,6 +175,9 @@ class EngineCoordinator(
 
     fun onNetworkChanged(info: NetInfo) {
         _network.value = info
+        // Whatever the event, the interface list the last proof rested on may be
+        // different now: every proof built before this point is invalidated.
+        networkGeneration.incrementAndGet()
         if (info.subscriptionFailed) {
             // Without a subscription the next network change would go unnoticed:
             // the last known network is a fact of the past, not of the present.
@@ -162,6 +188,13 @@ class EngineCoordinator(
             // Registration is back. Nothing is claimed until the next complete
             // verification, which the caller triggers with this event.
             networkMonitorFailed = false
+            _protection.value = ProtectionState.CHECKING
+            _protectionIssue.value = null
+            return
+        }
+        if (_protection.value == ProtectionState.ACTIVE || _protection.value == ProtectionState.OFF) {
+            // Immediate invalidation, before the re-verification even starts: the
+            // old proof is about the network that just changed.
             _protection.value = ProtectionState.CHECKING
             _protectionIssue.value = null
         }
@@ -228,21 +261,13 @@ class EngineCoordinator(
         return InterfaceSync.Synced(command.status)
     }
 
-    /** Sends the current cellular interfaces to the engine, verified. */
-    suspend fun syncInterfaces(force: Boolean = false): List<String> = mutex.withLock {
-        when (val sync = syncInterfacesLocked(force)) {
-            is InterfaceSync.Synced -> sync.status.cellInterfaces
-            is InterfaceSync.Failed -> sync.status.cellInterfaces
-            else -> lastConfirmedInterfaces ?: emptyList()
-        }
-    }
-
 
     /**
      * Applies a candidate configuration built from the committed one. Nothing is
      * committed to DataStore unless the engine accepted and verified it.
      */
     suspend fun mutate(apps: List<AppEntry>, transform: (RuleSet) -> RuleSet): ApplyResult = mutex.withLock {
+        val generation = networkGeneration.get()
         val previous = rulesRepository.current()
         val next = transform(previous)
         if (next == previous) {
@@ -261,7 +286,7 @@ class EngineCoordinator(
         val initial = engine.status()
         if (!initial.reachable || !initial.moduleInstalled) {
             _status.value = initial
-            publish(evaluate(previous, initial, apps, false))
+            publish(evaluate(previous, initial, apps, false), generation)
             return@withLock ApplyResult(
                 success = false,
                 error = if (!initial.reachable) "root_denied" else "module_missing",
@@ -273,7 +298,7 @@ class EngineCoordinator(
         if (sync is InterfaceSync.Failed || sync is InterfaceSync.Unknown) {
             val status = if (sync is InterfaceSync.Failed) sync.status else initial
             _status.value = status
-            publish(ProtectionEvaluation(ProtectionState.ERROR, interfaceIssue))
+            publish(ProtectionEvaluation(ProtectionState.ERROR, interfaceIssue), generation)
             return@withLock ApplyResult(
                 success = false,
                 error = "interfaces_not_confirmed",
@@ -306,7 +331,7 @@ class EngineCoordinator(
                 val restored = restore.result.ok && proven(previous, apps, restore.status)
                 lastApplyFailed = true
                 _status.value = restore.status
-                publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.STORE_FAILED))
+                publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.STORE_FAILED), generation)
                 record(
                     packageName = "engine",
                     label = "Moteur",
@@ -325,7 +350,7 @@ class EngineCoordinator(
             }
             lastApplyFailed = false
             _status.value = command.status
-            publish(evaluate(next, command.status, apps, false))
+            publish(evaluate(next, command.status, apps, false), generation)
             return@withLock ApplyResult(
                 success = true,
                 error = null,
@@ -346,7 +371,7 @@ class EngineCoordinator(
         }
         lastApplyFailed = true
         _status.value = status
-        publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.APPLY_FAILED))
+        publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.APPLY_FAILED), generation)
         record(
             packageName = "engine",
             label = "Moteur",
@@ -370,11 +395,18 @@ class EngineCoordinator(
      * Re-applies the committed configuration. Used after a boot, a network change
      * or a package change: it never introduces an unvalidated configuration.
      */
-    suspend fun reconcile(apps: List<AppEntry>): ApplyResult = mutex.withLock {
-        reconcileLocked(apps)
+    suspend fun reconcile(
+        apps: List<AppEntry>,
+        forceInterfaces: Boolean = false,
+    ): ApplyResult = mutex.withLock {
+        reconcileLocked(apps, forceInterfaces)
     }
 
-    private suspend fun reconcileLocked(apps: List<AppEntry>): ApplyResult {
+    private suspend fun reconcileLocked(
+        apps: List<AppEntry>,
+        forceInterfaces: Boolean = false,
+    ): ApplyResult {
+        val generation = networkGeneration.get()
         beginCheck()
         // A single status query decides whether anything can be applied at all:
         // without a reachable engine or without the module, nothing is pushed and
@@ -382,7 +414,7 @@ class EngineCoordinator(
         val initial = engine.status()
         if (!initial.reachable || !initial.moduleInstalled) {
             _status.value = initial
-            publish(evaluate(rulesRepository.current(), initial, apps, false))
+            publish(evaluate(rulesRepository.current(), initial, apps, false), generation)
             return ApplyResult(
                 success = false,
                 error = if (!initial.reachable) "root_denied" else "module_missing",
@@ -392,7 +424,7 @@ class EngineCoordinator(
         }
         if (!adoptEngineConfigurationLocked(apps, initial)) {
             val status = _status.value
-            publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.ADOPTION_INCOMPLETE))
+            publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.ADOPTION_INCOMPLETE), generation)
             return ApplyResult(
                 success = false,
                 error = "adoption_incomplete",
@@ -400,11 +432,11 @@ class EngineCoordinator(
                 state = ProtectionState.ERROR,
             )
         }
-        val sync = syncInterfacesLocked(status = initial)
+        val sync = syncInterfacesLocked(forceInterfaces, initial)
         if (sync is InterfaceSync.Failed || sync is InterfaceSync.Unknown) {
             val status = if (sync is InterfaceSync.Failed) sync.status else initial
             _status.value = status
-            publish(ProtectionEvaluation(ProtectionState.ERROR, interfaceIssue))
+            publish(ProtectionEvaluation(ProtectionState.ERROR, interfaceIssue), generation)
             return ApplyResult(
                 success = false,
                 error = "interfaces_not_confirmed",
@@ -420,7 +452,7 @@ class EngineCoordinator(
             proven(rules, apps, command.status)
         lastApplyFailed = !verified
         _status.value = command.status
-        publish(evaluate(rules, command.status, apps, !verified))
+        publish(evaluate(rules, command.status, apps, !verified), generation)
         return ApplyResult(
             success = verified,
             error = command.result.error,
@@ -431,6 +463,7 @@ class EngineCoordinator(
     }
 
     suspend fun panic(): ApplyResult = mutex.withLock {
+        val generation = networkGeneration.get()
         beginCheck()
         val command = engine.panic()
         val status = command.status
@@ -448,9 +481,9 @@ class EngineCoordinator(
             }.isSuccess
             lastApplyFailed = !disabled
             // A disabled engine holds no UID: the saved list is not in force.
-            publish(evaluate(rulesRepository.current(), status, emptyList(), !disabled))
+            publish(evaluate(rulesRepository.current(), status, emptyList(), !disabled), generation)
         } else {
-            publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.DISABLE_NOT_VERIFIED))
+            publish(ProtectionEvaluation(ProtectionState.ERROR, ProtectionIssue.DISABLE_NOT_VERIFIED), generation)
         }
         record(
             packageName = "engine",
@@ -464,12 +497,13 @@ class EngineCoordinator(
     }
 
     suspend fun installModule(apps: List<AppEntry>): ApplyResult = mutex.withLock {
+        val generation = networkGeneration.get()
         beginCheck()
         val result = engine.installModule()
         if (!result.ok) {
             val status = engine.status()
             _status.value = status
-            publish(evaluate(rulesRepository.current(), status, apps, true))
+            publish(evaluate(rulesRepository.current(), status, apps, true), generation)
             record(
                 packageName = "engine",
                 label = "Moteur",
@@ -496,11 +530,12 @@ class EngineCoordinator(
     }
 
     suspend fun restartDaemon(apps: List<AppEntry>): ApplyResult = mutex.withLock {
+        val generation = networkGeneration.get()
         beginCheck()
         val command = engine.restartDaemon()
         val status = engine.status()
         _status.value = status
-        publish(evaluate(rulesRepository.current(), status, apps, lastApplyFailed))
+        publish(evaluate(rulesRepository.current(), status, apps, lastApplyFailed), generation)
         // The command's exit code is not a proof that a daemon is running: the
         // engine must report it alive in a complete, stable status.
         val verified = command.result.ok && factStatus(status) && status.daemonRunning

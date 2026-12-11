@@ -395,10 +395,11 @@ class ProtectionStateTest {
 
     @Test
     fun `a missing module alone never proves OFF`() {
-        // The module is gone, so no backend answers: nothing proves the kernel clean.
+        // The module is gone, so no backend answers: the proof stops at the first
+        // family that cannot be inspected, and names that family.
         val status = EngineStatus(reachable = true, moduleInstalled = false, proto = 2, complete = true)
         assertEquals(ProtectionState.ERROR, state(rules.copy(enabled = false), status))
-        assertEquals(ProtectionIssue.MODULE_MISSING, issue(rules.copy(enabled = false), status))
+        assertEquals(ProtectionIssue.IPV4_BACKEND_MISSING, issue(rules.copy(enabled = false), status))
     }
 
     @Test
@@ -475,5 +476,124 @@ class ProtectionStateTest {
         assertEquals(rule, rule.copy())
         assertEquals("icmp-port-unreachable", rule.normalizedRejectWith)
         assertEquals(null, rule.copy(rejectWith = "-").normalizedRejectWith)
+    }
+
+    // --- D27: the OFF proof when the module is absent --------------------------
+
+    /**
+     * The kernel state a module leaves behind once it is gone: nothing CELLGUARD,
+     * both families readable. Only this shape may prove OFF.
+     */
+    private fun cleanKernel() = EngineStatus(
+        reachable = true,
+        moduleInstalled = false,
+        iptables = true,
+        ip6tables = true,
+        rulesReadableV4 = true,
+        rulesReadableV6 = true,
+        proto = 2,
+        complete = true,
+        interfacesSource = "app",
+    )
+
+    private fun offState(status: EngineStatus) = state(rules.copy(enabled = false), status)
+
+    private fun offIssue(status: EngineStatus) = issue(rules.copy(enabled = false), status)
+
+    @Test
+    fun `module absent plus a foreign IPv4 jump is ERROR, not OFF`() {
+        // A second path into a CELLGUARD chain is not "nothing left behind".
+        val status = cleanKernel().copy(
+            foreignJumps = listOf(InstalledJump(4, "FORWARD", "CELLGUARD4_A", position = 2)),
+        )
+        assertEquals(ProtectionState.ERROR, offState(status))
+        assertEquals(ProtectionIssue.FOREIGN_JUMP, offIssue(status))
+    }
+
+    @Test
+    fun `module absent plus a foreign IPv6 jump is ERROR, not OFF`() {
+        val status = cleanKernel().copy(
+            foreignJumps = listOf(InstalledJump(6, "FORWARD", "CELLGUARD6_B", position = 3)),
+        )
+        assertEquals(ProtectionState.ERROR, offState(status))
+        assertEquals(ProtectionIssue.FOREIGN_JUMP, offIssue(status))
+    }
+
+    @Test
+    fun `module absent plus an unparsed IPv4 rule is ERROR, not OFF`() {
+        // A rule nobody could read might be a CELLGUARD rule: it proves nothing.
+        val status = cleanKernel().copy(unparsedRules = listOf("4|CELLGUARD4_A|-A CELLGUARD4_A -j ACCEPT"))
+        assertEquals(ProtectionState.ERROR, offState(status))
+        assertEquals(ProtectionIssue.RULES_UNREADABLE, offIssue(status))
+    }
+
+    @Test
+    fun `module absent plus an unparsed IPv6 rule is ERROR, not OFF`() {
+        val status = cleanKernel().copy(unparsedRules = listOf("6|CELLGUARD6_A|-A CELLGUARD6_A -m owner --uid-owner 10123"))
+        assertEquals(ProtectionState.ERROR, offState(status))
+        assertEquals(ProtectionIssue.RULES_UNREADABLE, offIssue(status))
+    }
+
+    @Test
+    fun `module absent plus a residual CELLGUARD chain is ERROR, not OFF`() {
+        val status = cleanKernel().copy(chains = listOf("CELLGUARD6_A"))
+        assertEquals(ProtectionState.ERROR, offState(status))
+        assertEquals(ProtectionIssue.RESIDUAL_RULES, offIssue(status))
+    }
+
+    @Test
+    fun `module absent plus a residual CELLGUARD jump is ERROR, not OFF`() {
+        val status = cleanKernel().copy(
+            jumps = listOf(InstalledJump(4, "OUTPUT", "CELLGUARD4_A", position = 1)),
+        )
+        assertEquals(ProtectionState.ERROR, offState(status))
+        assertEquals(ProtectionIssue.RESIDUAL_RULES, offIssue(status))
+    }
+
+    @Test
+    fun `module absent plus an unavailable IPv4 backend is ERROR, not OFF`() {
+        val status = cleanKernel().copy(iptables = false, rulesReadableV4 = false)
+        assertEquals(ProtectionState.ERROR, offState(status))
+        assertEquals(ProtectionIssue.IPV4_BACKEND_MISSING, offIssue(status))
+    }
+
+    @Test
+    fun `module absent plus an unavailable IPv6 backend is ERROR, not OFF`() {
+        val status = cleanKernel().copy(ip6tables = false, rulesReadableV6 = false)
+        assertEquals(ProtectionState.ERROR, offState(status))
+        assertEquals(ProtectionIssue.IPV6_BACKEND_MISSING, offIssue(status))
+    }
+
+    @Test
+    fun `module absent plus an unreadable family is ERROR, not OFF`() {
+        assertEquals(
+            ProtectionIssue.RULES_UNREADABLE,
+            offIssue(cleanKernel().copy(rulesReadableV4 = false)),
+        )
+        assertEquals(
+            ProtectionIssue.RULES_UNREADABLE,
+            offIssue(cleanKernel().copy(rulesReadableV6 = false)),
+        )
+    }
+
+    @Test
+    fun `module absent plus a contradictory configuration is ERROR, not OFF`() {
+        assertEquals(
+            ProtectionIssue.CONFIG_INVALID,
+            offIssue(cleanKernel().copy(configError = "duplicate_enabled")),
+        )
+    }
+
+    @Test
+    fun `module absent plus an unstable snapshot is ERROR, not OFF`() {
+        assertEquals(
+            ProtectionIssue.SNAPSHOT_UNSTABLE,
+            offIssue(cleanKernel().copy(racySnapshot = true)),
+        )
+    }
+
+    @Test
+    fun `module absent with two readable clean families is OFF`() {
+        assertEquals(ProtectionState.OFF, offState(cleanKernel()))
     }
 }

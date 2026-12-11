@@ -107,19 +107,17 @@ object ProtectionEvaluator {
 
     /**
      * OFF without the module: the kernel itself must prove that nothing is left.
-     * Unreadable families prove nothing, and residual chains are reported as such
-     * instead of being hidden behind "module absent".
+     *
+     * The proof is the same one the disabled path uses ([RuleVerifier.checkEmpty]),
+     * family by family: backend answering, listing readable, no unparsed rule, no
+     * CELLGUARD jump (direct or indirect) and no CELLGUARD chain. A missing module
+     * is never a proof that its rules disappeared, and an unreadable family is
+     * never a clean one.
      */
     private fun offWithoutModule(status: EngineStatus): ProtectionEvaluation {
-        if (status.rules.isNotEmpty() || status.jumps.isNotEmpty() || status.chains.isNotEmpty()) {
-            return error(ProtectionIssue.RESIDUAL_RULES)
-        }
-        if (!status.iptables || !status.ip6tables) return error(ProtectionIssue.MODULE_MISSING)
-        if (!status.rulesReadableV4 || !status.rulesReadableV6) {
-            return error(ProtectionIssue.RULES_UNREADABLE)
-        }
-        if (!status.complete || status.racySnapshot || status.configError != null) {
-            return error(ProtectionIssue.MODULE_MISSING)
+        for (family in intArrayOf(4, 6)) {
+            val check = RuleVerifier.checkEmpty(family, status)
+            if (!check.ok) return error(check.issue!!)
         }
         return ProtectionEvaluation.OFF
     }
