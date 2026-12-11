@@ -10,37 +10,23 @@ import org.junit.Test
 
 class EngineStatusParserTest {
 
-    private val sample = """
-        RESULT=ok
-        proto=2
-        version=1.0.5
-        module=1
-        daemon=1
-        enabled=1
-        mode=reject
-        cell_ifaces=rmnet_data0 rmnet_data1
-        blocked_uids=3
-        iptables=1
-        ip6tables=1
-        jump_v4=1
-        jump_v6=1
-        rules_v4=6
-        rules_v6=6
-        last_apply=1700000000
-        last_error=
-        warnings=no_cell_interface
-        rules_dump_4=1
-        rules_dump_6=1
-        snapshot=stable
-        interfaces_source=app
-        R|4|CELLGUARD4_A|10123|rmnet_data0|REJECT|icmp-port-unreachable
-        J|4|OUTPUT|CELLGUARD4_A|1|jump|0
-        C|4|CELLGUARD4_A
-        C|4|CELLGUARD4_B
-        R|6|CELLGUARD6_A|10123|rmnet_data0|REJECT|icmp6-port-unreachable
-        J|6|OUTPUT|CELLGUARD6_A|1|jump|0
-        END=ok
-    """.trimIndent()
+    private val sample = statusText(
+        "cell_ifaces=rmnet_data0 rmnet_data1",
+        "blocked_uids=1",
+        records = listOf(
+            "R|4|CELLGUARD4_A|10123|rmnet_data0|REJECT|icmp-port-unreachable",
+            "R|4|CELLGUARD4_A|10123|rmnet_data1|REJECT|icmp-port-unreachable",
+            "J|4|OUTPUT|CELLGUARD4_A|1|jump|0",
+            "C|4|CELLGUARD4_A",
+            "C|4|CELLGUARD4_B",
+            "R|6|CELLGUARD6_A|10123|rmnet_data0|REJECT|icmp6-port-unreachable",
+            "R|6|CELLGUARD6_A|10123|rmnet_data1|REJECT|icmp6-port-unreachable",
+            "J|6|OUTPUT|CELLGUARD6_A|1|jump|0",
+            "C|6|CELLGUARD6_A",
+            "C|6|CELLGUARD6_B",
+        ),
+        end = "END=ok",
+    )
 
     @Test
     fun `parses a full status`() {
@@ -51,20 +37,20 @@ class EngineStatusParserTest {
         assertTrue(status.enabled)
         assertEquals(BlockMode.REJECT, status.mode)
         assertEquals(listOf("rmnet_data0", "rmnet_data1"), status.cellInterfaces)
-        assertEquals(3, status.blockedUidCount)
-        assertEquals(6, status.rulesV4)
-        assertEquals(6, status.rulesV6)
+        assertEquals(1, status.blockedUidCount)
+        assertEquals(2, status.rulesV4)
+        assertEquals(2, status.rulesV6)
         assertEquals(1700000000L, status.lastApplyAt)
         assertNull(status.lastError)
-        assertEquals(listOf("no_cell_interface"), status.warnings)
-        assertEquals(12, status.ruleCount)
+        assertTrue(status.warnings.isEmpty())
+        assertEquals(4, status.ruleCount)
         assertEquals(2, status.proto)
         assertTrue(status.complete)
         assertTrue(status.rulesReadableV4)
         assertTrue(status.rulesReadableV6)
-        assertEquals(2, status.rules.size)
+        assertEquals(4, status.rules.size)
         assertEquals(2, status.jumps.size)
-        assertEquals(listOf("CELLGUARD4_A", "CELLGUARD4_B"), status.chains)
+        assertEquals(listOf("CELLGUARD4_A", "CELLGUARD4_B", "CELLGUARD6_A", "CELLGUARD6_B"), status.chains)
         assertTrue(status.unparsedRules.isEmpty())
     }
 
@@ -163,7 +149,7 @@ class EngineStatusParserTest {
 
     @Test
     fun `an unreadable count is invalid, never silently zero`() {
-        val status = EngineStatusParser.parse(sample.replace("rules_v4=6", "rules_v4=?"))
+        val status = EngineStatusParser.parse(sample.replace("rules_v4=2", "rules_v4=?"))
         assertTrue("rules_v4 must be reported as invalid", "rules_v4" in status.invalidKeys)
         assertFalse(status.trustworthy)
         assertFalse(status.complete)
@@ -171,7 +157,7 @@ class EngineStatusParserTest {
 
     @Test
     fun `a negative count is invalid`() {
-        val status = EngineStatusParser.parse(sample.replace("blocked_uids=3", "blocked_uids=-1"))
+        val status = EngineStatusParser.parse(sample.replace("blocked_uids=1", "blocked_uids=-1"))
         assertTrue("blocked_uids" in status.invalidKeys)
         assertFalse(status.trustworthy)
     }

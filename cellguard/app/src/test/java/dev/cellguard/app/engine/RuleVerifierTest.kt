@@ -47,7 +47,7 @@ class RuleVerifierTest {
         proto = proto,
         complete = complete,
         chains = chains,
-    )
+    ).withFacts()
 
     private fun checkV4(s: EngineStatus, mode: BlockMode = BlockMode.REJECT) =
         RuleVerifier.checkFamily(4, s, uids, mode)

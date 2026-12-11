@@ -92,7 +92,7 @@ class EngineCoordinatorTest {
             complete = true,
             chains = listOf("CELLGUARD4_A", "CELLGUARD6_A"),
             interfacesSource = "app",
-        )
+        ).withFacts()
     }
 
     private fun okCommand(status: EngineStatus) =
@@ -139,9 +139,10 @@ class EngineCoordinatorTest {
 
         override suspend fun selfTest(): EngineCommand = okCommand(statusValue)
 
-        override suspend fun dump(): String = ""
+        /** The dump the engine would produce; empty means "unreadable". */
+        var dumpText: String = ""
 
-        override suspend fun blockedUids(): List<Int>? = null
+        override suspend fun dump(): String = dumpText
 
         override suspend fun restartDaemon(): EngineCommand = daemonReply
 
@@ -399,7 +400,7 @@ class EngineCoordinatorTest {
                 reachable = true, moduleInstalled = true, proto = 2, complete = true,
                 iptables = true, ip6tables = true, rulesReadableV4 = true, rulesReadableV6 = true,
                 interfacesSource = "app",
-            ),
+            ).withFacts(),
         )
         val store = FakeRules(RuleSet(enabled = false, blockedPackages = emptySet()))
         val coordinator = coordinator(engine, store)

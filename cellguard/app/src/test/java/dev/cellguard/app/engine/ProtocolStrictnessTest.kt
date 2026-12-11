@@ -22,45 +22,8 @@ class ProtocolStrictnessTest {
      * A complete reply. An extra replaces the base line with the same key: a test
      * that writes `snapshot=racy` means racy, not a duplicate key.
      */
-    private fun status(vararg extra: String, proto: Int = 2): String {
-        val lines = mutableListOf(
-            "RESULT=ok",
-            "proto=$proto",
-            "version=1.0.6",
-            "module=1",
-            "daemon=1",
-            "enabled=1",
-            "mode=reject",
-            "cell_ifaces=rmnet_data0",
-            "blocked_uids=1",
-            "iptables=1",
-            "ip6tables=1",
-            "jump_v4=1",
-            "jump_v6=1",
-            "rules_v4=1",
-            "rules_v6=1",
-            "last_apply=1700000000",
-            "last_error=",
-            "warnings=",
-            "rules_dump_4=1",
-            "rules_dump_6=1",
-            "snapshot=stable",
-            "interfaces_source=app",
-        )
-        extra.forEach { e ->
-            val key = e.substringBefore('=')
-            lines.removeAll { it.startsWith("$key=") }
-            lines += e
-        }
-        return buildString {
-            lines.forEach { appendLine(it) }
-            appendLine("R|4|CELLGUARD4_A|10123|rmnet_data0|REJECT|icmp-port-unreachable")
-            appendLine("J|4|OUTPUT|CELLGUARD4_A|1|jump|0")
-            appendLine("R|6|CELLGUARD6_A|10123|rmnet_data0|REJECT|icmp6-port-unreachable")
-            appendLine("J|6|OUTPUT|CELLGUARD6_A|1|jump|0")
-            appendLine("END=ok")
-        }
-    }
+    private fun status(vararg extra: String, proto: Int = 2): String =
+        statusText(*extra, proto = proto)
 
     private val apps = listOf(
         AppEntry(

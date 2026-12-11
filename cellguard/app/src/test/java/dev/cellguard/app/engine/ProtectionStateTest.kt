@@ -77,15 +77,21 @@ class ProtectionStateTest {
                 if (withV4 && uids.isNotEmpty()) add("CELLGUARD4_A")
                 if (withV6 && uids.isNotEmpty()) add("CELLGUARD6_A")
             },
-        )
+        ).withFacts()
     }
 
+    /**
+     * Every status evaluated here is re-stated with the counters a real engine
+     * would announce for the listing it carries: a test perturbs the kernel, not
+     * the reply's arithmetic. A reply that lies about its own counters is tested
+     * separately, against the evaluator directly.
+     */
     private fun evaluate(
         rules: RuleSet = this.rules,
         status: EngineStatus = coherent(),
         apps: List<AppEntry> = this.apps,
         failed: Boolean = false,
-    ) = ProtectionEvaluator.evaluate(rules, status, apps, failed)
+    ) = ProtectionEvaluator.evaluate(rules, status.withFacts(), apps, failed)
 
     private fun state(rules: RuleSet = this.rules, status: EngineStatus = coherent(), apps: List<AppEntry> = this.apps, failed: Boolean = false) =
         evaluate(rules, status, apps, failed).state
@@ -398,6 +404,7 @@ class ProtectionStateTest {
         // The module is gone, so no backend answers: the proof stops at the first
         // family that cannot be inspected, and names that family.
         val status = EngineStatus(reachable = true, moduleInstalled = false, proto = 2, complete = true)
+            .withFacts()
         assertEquals(ProtectionState.ERROR, state(rules.copy(enabled = false), status))
         assertEquals(ProtectionIssue.IPV4_BACKEND_MISSING, issue(rules.copy(enabled = false), status))
     }
@@ -420,7 +427,7 @@ class ProtectionStateTest {
             rulesReadableV6 = false,
             proto = 2,
             complete = true,
-        )
+        ).withFacts()
         assertEquals(ProtectionState.ERROR, state(rules.copy(enabled = false), status))
         assertEquals(ProtectionIssue.RULES_UNREADABLE, issue(rules.copy(enabled = false), status))
     }
@@ -438,7 +445,7 @@ class ProtectionStateTest {
             rulesReadableV6 = true,
             proto = 2,
             complete = true,
-        )
+        ).withFacts()
         assertEquals(ProtectionState.OFF, state(rules.copy(enabled = false), status))
     }
 
@@ -454,7 +461,7 @@ class ProtectionStateTest {
             proto = 2,
             complete = true,
             chains = listOf("CELLGUARD4_A"),
-        )
+        ).withFacts()
         assertEquals(ProtectionState.ERROR, state(rules.copy(enabled = false), status))
         assertEquals(ProtectionIssue.RESIDUAL_RULES, issue(rules.copy(enabled = false), status))
     }
@@ -494,7 +501,7 @@ class ProtectionStateTest {
         proto = 2,
         complete = true,
         interfacesSource = "app",
-    )
+    ).withFacts()
 
     private fun offState(status: EngineStatus) = state(rules.copy(enabled = false), status)
 

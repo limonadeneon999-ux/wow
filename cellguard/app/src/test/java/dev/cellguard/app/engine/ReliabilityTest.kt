@@ -1,0 +1,330 @@
+package dev.cellguard.app.engine
+
+import dev.cellguard.app.core.engine.EngineDumpParser
+import dev.cellguard.app.core.engine.EngineStatusParser
+import dev.cellguard.app.core.engine.ProtectionEvaluator
+import dev.cellguard.app.core.engine.RuleVerifier
+import dev.cellguard.app.core.model.AppEntry
+import dev.cellguard.app.core.model.BlockMode
+import dev.cellguard.app.core.model.ProtectionIssue
+import dev.cellguard.app.core.model.ProtectionState
+import dev.cellguard.app.core.model.RuleSet
+import dev.cellguard.app.data.root.RootShell
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Non-regression coverage for the 1.0.9 reliability pass (D29 to D38).
+ *
+ * Each case is a reply or a situation that the previous release turned into a
+ * claim it could not support: a partial listing read as complete, a timestamp
+ * read as "never applied", a daemon counted from a recycled PID, a cancelled
+ * command left running, an adoption written from a dump that does not match.
+ */
+class ReliabilityTest {
+
+    private val apps = listOf(
+        AppEntry(
+            packageName = "com.youtube",
+            label = "YouTube",
+            uid = 10123,
+            isSystem = false,
+            isEnabled = true,
+            hasLauncher = true,
+            versionName = "1.0",
+            targetSdk = 37,
+            lastUpdateTime = 0,
+            sharedUid = false,
+        ),
+    )
+    private val rules = RuleSet(enabled = true, blockedPackages = setOf("com.youtube"))
+
+    private fun evaluate(raw: String) = ProtectionEvaluator.evaluate(
+        rules = rules,
+        status = EngineStatusParser.parse(raw),
+        apps = apps,
+        lastApplyFailed = false,
+    )
+
+    // --- D30: last_apply -------------------------------------------------------
+
+    @Test
+    fun `an empty last_apply means nothing was applied yet`() {
+        val status = EngineStatusParser.parse(statusText("last_apply="))
+        assertNull(status.lastApplyAt)
+        assertTrue(status.invalidKeys.isEmpty())
+        assertTrue(status.complete)
+    }
+
+    @Test
+    fun `a non numeric last_apply is invalid, never a missing timestamp`() {
+        for (value in listOf("abc", "-1", "0", "12x")) {
+            val status = EngineStatusParser.parse(statusText("last_apply=$value"))
+            assertTrue(
+                "last_apply=$value must be reported as invalid",
+                "last_apply" in status.invalidKeys,
+            )
+            assertNull(status.lastApplyAt)
+        }
+    }
+
+    @Test
+    fun `a reply without last_apply is not complete`() {
+        val raw = statusText().lineSequence().filterNot { it.startsWith("last_apply=") }.joinToString("\n")
+        val status = EngineStatusParser.parse(raw)
+        assertFalse(status.complete)
+        assertTrue("last_apply" in status.missingKeys)
+    }
+
+    // --- D29 / D31: a partial listing proves nothing ---------------------------
+
+    @Test
+    fun `a partial reply is never active even when its listing looks perfect`() {
+        val result = evaluate(statusText(end = "END=partial"))
+        assertEquals(ProtectionState.ERROR, result.state)
+        assertNotNull(result.issue)
+    }
+
+    @Test
+    fun `a partial reply names the family it could not read`() {
+        val raw = statusText(
+            "rules_dump_4=0",
+            "rules_v4=0",
+            end = "END=partial",
+            records = listOf(
+                "R|6|CELLGUARD6_A|10123|rmnet_data0|REJECT|icmp6-port-unreachable",
+                "J|6|OUTPUT|CELLGUARD6_A|1|jump|0",
+                "C|6|CELLGUARD6_A",
+            ),
+        )
+        val result = evaluate(raw)
+        assertEquals(ProtectionState.ERROR, result.state)
+        // The IPv4 backend answers; it is the listing that could not be read.
+        assertEquals(ProtectionIssue.RULES_UNREADABLE, result.issue)
+    }
+
+    @Test
+    fun `an announced rule count above the listing is a counter mismatch`() {
+        val result = evaluate(statusText("rules_v4=2"))
+        assertEquals(ProtectionState.ERROR, result.state)
+        assertEquals(ProtectionIssue.COUNTER_MISMATCH, result.issue)
+    }
+
+    @Test
+    fun `an announced chain count above the listing is a counter mismatch`() {
+        val result = evaluate(statusText("chains_v4=2"))
+        assertEquals(ProtectionState.ERROR, result.state)
+        assertEquals(ProtectionIssue.COUNTER_MISMATCH, result.issue)
+    }
+
+    @Test
+    fun `a marker that counts more records than the listing is a counter mismatch`() {
+        val result = evaluate(statusText().replace("E|4|3", "E|4|9"))
+        assertEquals(ProtectionState.ERROR, result.state)
+        assertEquals(ProtectionIssue.COUNTER_MISMATCH, result.issue)
+    }
+
+    @Test
+    fun `a listing without its marker is unreadable`() {
+        val result = evaluate(statusText(markers = false))
+        assertEquals(ProtectionState.ERROR, result.state)
+        assertEquals(ProtectionIssue.RULES_UNREADABLE, result.issue)
+    }
+
+    @Test
+    fun `a record after its family marker is refused`() {
+        // The family block was closed, then a record appeared: the listing was
+        // reassembled and cannot be trusted.
+        val raw = statusText().replace(
+            "E|4|3",
+            "E|4|3\nR|4|CELLGUARD4_A|10999|rmnet_data0|REJECT|icmp-port-unreachable",
+        )
+        val status = EngineStatusParser.parse(raw)
+        assertTrue(status.unparsedRules.any { it.startsWith("4|") })
+        val result = evaluate(raw)
+        assertEquals(ProtectionState.ERROR, result.state)
+        assertEquals(ProtectionIssue.RULES_UNREADABLE, result.issue)
+    }
+
+    @Test
+    fun `a duplicated marker is refused`() {
+        val raw = statusText().replace("E|4|3", "E|4|3\nE|4|3")
+        val status = EngineStatusParser.parse(raw)
+        assertTrue(status.unparsedRules.any { it.startsWith("?|") })
+        assertEquals(ProtectionState.ERROR, evaluate(raw).state)
+    }
+
+    @Test
+    fun `an unknown line is never dropped`() {
+        // A line the parser does not know may be the rule that changes the verdict.
+        val raw = statusText().replace("E|6|3", "-A OUTPUT -j EVIL\nE|6|3")
+        val status = EngineStatusParser.parse(raw)
+        assertTrue(status.unparsedRules.any { it.startsWith("?|") })
+        assertEquals(ProtectionIssue.RULES_UNREADABLE, evaluate(raw).issue)
+    }
+
+    // --- D34 / D38: no daemon, no ACTIVE --------------------------------------
+
+    @Test
+    fun `correct rules without a running daemon are never active`() {
+        val result = evaluate(statusText("daemon=0"))
+        assertEquals(ProtectionState.PENDING, result.state)
+        assertEquals(ProtectionIssue.DAEMON_STOPPED, result.issue)
+    }
+
+    @Test
+    fun `a daemon value that is not a flag is invalid`() {
+        val status = EngineStatusParser.parse(statusText("daemon=yes"))
+        assertTrue("daemon" in status.invalidKeys)
+        assertFalse(status.daemonRunning)
+    }
+
+    // --- D33: a cancelled command is a stopped command ------------------------
+
+    private fun shell(timeoutMs: Long = 5_000) =
+        RootShell(timeoutMs = timeoutMs, binary = "/bin/sh", arguments = listOf("-c"))
+
+    private fun alive(pid: Long): Boolean {
+        val stat = File("/proc/$pid/stat")
+        if (!stat.exists()) return false
+        return stat.readText().substringAfter(") ").substringBefore(' ') != "Z"
+    }
+
+    @Test
+    fun `cancelling a command kills the process`() {
+        runBlocking {
+            val marker = File.createTempFile("cellguard-pid", ".txt")
+            try {
+                val job = launch(start = CoroutineStart.UNDISPATCHED) {
+                    shell().exec("echo \$\$ > ${marker.path}; sleep 60")
+                }
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (marker.readText().isBlank() && System.nanoTime() < deadline) Thread.sleep(20)
+                val pid = marker.readText().trim().toLong()
+                assertTrue("the child must be running", alive(pid))
+                job.cancel()
+                withTimeoutOrNull(5_000) { job.join() }
+                assertFalse("the cancelled command must not keep running", alive(pid))
+            } finally {
+                marker.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `a grandchild holding the output pipe does not block the reply`() {
+        runBlocking {
+            val started = System.nanoTime()
+            val result = shell(timeoutMs = 3_000).exec("echo done; sleep 30 &")
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000
+            assertEquals(0, result.exitCode)
+            assertTrue(result.output.contains("done"))
+            assertTrue("the reply took ${elapsedMs}ms", elapsedMs < 3_000)
+        }
+    }
+
+    @Test
+    fun `a command that never ends is reported as a timeout, not as success`() {
+        runBlocking {
+            val result = shell(timeoutMs = 300).exec("sleep 30")
+            assertTrue(result.timedOut)
+            assertFalse(result.ok)
+            assertEquals(-1, result.exitCode)
+        }
+    }
+
+    @Test
+    fun `a huge reply is truncated and never reported as ok`() {
+        runBlocking {
+            val result = shell().exec("head -c 2000000 /dev/zero | tr '\\0' 'x'")
+            assertTrue(result.truncated)
+            assertFalse(result.ok)
+        }
+    }
+
+    // --- D36: the dump is trusted as a whole ---------------------------------
+
+    private val dump = """
+        CELLGUARD DIAGNOSTIC DUMP
+        time=1700000000
+        version=1.0.9
+        RESULT=ok
+        --- config ---
+        CELLGUARD 1
+        enabled=1
+        mode=reject
+        blocked=10123
+        --- interfaces ---
+        rmnet_data0
+        --- links ---
+        --- log ---
+        RESULT=ok
+    """.trimIndent()
+
+    @Test
+    fun `a complete dump yields the configuration`() {
+        val config = EngineDumpParser.config(dump)
+        assertNotNull(config)
+        assertEquals(true, config!!.enabled)
+        assertEquals(listOf(10123), config.uids)
+    }
+
+    @Test
+    fun `a dump without enabled or mode is refused`() {
+        assertNull(EngineDumpParser.config(dump.replace("enabled=1\n", "")))
+        assertNull(EngineDumpParser.config(dump.replace("mode=reject\n", "")))
+        assertNull(EngineDumpParser.config(dump.replace("CELLGUARD 1\n", "")))
+    }
+
+    @Test
+    fun `a duplicated key in the dump is refused`() {
+        assertNull(EngineDumpParser.config(dump.replace("enabled=1", "enabled=1\nenabled=0")))
+        assertNull(EngineDumpParser.config(dump.replace("blocked=10123", "blocked=10123\nblocked=10123")))
+    }
+
+    @Test
+    fun `a dump without its end marker is refused`() {
+        assertNull(EngineDumpParser.config(dump.removeSuffix("RESULT=ok")))
+    }
+
+    @Test
+    fun `a dump holding a system uid is refused`() {
+        assertNull(EngineDumpParser.config(dump.replace("blocked=10123", "blocked=1000")))
+    }
+
+    @Test
+    fun `a foreign line inside the dump is refused`() {
+        assertNull(EngineDumpParser.config(dump.replace("blocked=10123", "blocked=10123\nallow=1")))
+    }
+
+    @Test
+    fun `an unknown mode in the dump is refused`() {
+        assertNull(EngineDumpParser.config(dump.replace("mode=reject", "mode=maybe")))
+    }
+
+    @Test
+    fun `the empty uid list is a real answer`() {
+        val config = EngineDumpParser.config(dump.replace("blocked=10123\n", ""))
+        assertNotNull(config)
+        assertTrue(config!!.uids.isEmpty())
+    }
+
+    // --- D31: the evaluator and the verifier read the same facts --------------
+
+    @Test
+    fun `a coherent reply is active and every family verifies`() {
+        val status = EngineStatusParser.parse(statusText())
+        assertEquals(ProtectionState.ACTIVE, evaluate(statusText()).state)
+        assertTrue(RuleVerifier.checkFamily(4, status, listOf(10123), BlockMode.REJECT).ok)
+    }
+}
