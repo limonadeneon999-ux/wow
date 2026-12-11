@@ -1,10 +1,12 @@
 #!/system/bin/sh
 # Magisk installer for the CELLGUARD engine.
+# Read by the Magisk installer, not by this script.
+# shellcheck disable=SC2034
 SKIPUNZIP=0
 
 ui_print " "
 ui_print "  CELLGUARD - cellular firewall engine"
-ui_print "  version 1.0.4"
+ui_print "  version $(grep '^version=' "$MODPATH/module.prop" | cut -d= -f2)"
 ui_print " "
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644

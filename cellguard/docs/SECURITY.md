@@ -30,7 +30,8 @@ SHA-256 ne figure pas dans `dist/SHA256SUMS` ou dans la release GitHub.
 | Certificat (SHA-256) | `…` (compromis) | `6e69a381b65d925b967b22b782579eaca0a569f7c9223923d7b7291690fd92be` |
 
 Les versions **1.0.1 et ultérieures** (dont 1.0.7) partagent cette nouvelle
-identité : elles se mettent à jour les unes les autres sans désinstallation.
+identité : elles se mettent à jour les unes les autres sans désinstallation. La
+1.0.8 devra être signée avec la **même** clé.
 
 L'ancien certificat n'est volontairement pas reproduit ici : il ne doit plus
 servir de référence. La nouvelle identité est vérifiable avec :
@@ -145,7 +146,7 @@ valeur signifie que l'APK n'a pas été signé par l'identité officielle de la 
 - **Aucune connexion réseau** : l'application ne déclare pas la permission
   `INTERNET` et n'envoie aucune donnée.
 
-## 8. Modèle de vérification fail-closed (1.0.5, étendu en 1.0.6 et 1.0.7)
+## 8. Modèle de vérification fail-closed (1.0.5, étendu en 1.0.6, 1.0.7 et 1.0.8)
 
 L'état affiché n'est jamais une intention : il est calculé à partir d'une
 lecture structurelle du noyau. Une preuve manquante produit `ERROR`, jamais
@@ -190,3 +191,33 @@ Règles de sécurité qui en découlent :
 - la reprise d'une configuration existante est refusée (`ADOPTION_INCOMPLETE`)
   si le moteur contient des UID qui ne correspondent à aucune application
   installée : reconstruire une liste partielle débloquerait les autres.
+- **1.0.7** : une preuve ne peut pas reposer sur un cache (la liste d'interfaces
+  est toujours relue du moteur) ; un abonnement réseau perdu est signalé et
+  interdit tout état ; une valeur hors protocole (`enabled=2`, `rules_v4=?`) ou
+  une réponse ambiguë (`RESULT=ok` contredit par `ERROR`) n'est jamais un succès ;
+- **1.0.8** : un changement de réseau **invalide immédiatement** `ACTIVE`/`OFF`
+  (rétrogradation en `CHECKING`) et une preuve construite avant l'événement ne
+  peut plus être publiée (`networkGeneration`) ; la preuve `OFF` sans module
+  réutilise `RuleVerifier.checkEmpty()` (jumps indirects et règles non analysées
+  compris) ; `snapshot` et `interfaces_source` sont obligatoires, une valeur
+  absente ou inconnue de `snapshot` n'est jamais « stable ».
+
+## 9. Publier une version quand la clé est absente
+
+La clé privée n'est jamais versionnée. Sur une machine qui ne la possède pas,
+`assembleRelease` produit un APK **non signé** et `tools/build-all.sh` refuse de
+continuer : c'est le comportement voulu. Pour publier :
+
+```bash
+export CELLGUARD_KEYSTORE=/chemin/cellguard-release.jks
+export CELLGUARD_KEYSTORE_PASSWORD=…      # jamais dans l'historique Git
+export CELLGUARD_KEY_ALIAS=cellguard
+export CELLGUARD_KEY_PASSWORD=…
+./tools/build-all.sh                       # tests + APK signé + ZIP + SHA256SUMS
+apksigner verify --print-certs dist/cellguard-<version>.apk | grep SHA-256
+# doit afficher 6e69a381b65d925b967b22b782579eaca0a569f7c9223923d7b7291690fd92be
+```
+
+Tant que cette clé n'est pas disponible, **aucune release ne doit être
+publiée** : un APK signé par une autre clé ne peut pas remplacer l'application
+installée et changerait l'identité du produit.

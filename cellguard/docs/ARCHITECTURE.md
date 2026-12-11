@@ -153,9 +153,33 @@ Deux asymétries assumées, écrites ici pour ne pas les redécouvrir :
   serait un mensonge. Une famille manquante n'est acceptée que pour `OFF`, où
   elle prouve au contraire qu'aucune règle ne peut exister.
 - **`OFF` n'est pas « je n'ai pas regardé ».** Moteur injoignable, ou règles
-  résiduelles alors que la protection est désactivée ⇒ `ERROR`. Le module
-  absent, lui, donne `OFF` quand la protection est désactivée (rien n'est
-  installé) et `ERROR` quand elle est demandée.
+  résiduelles alors que la protection est désactivée ⇒ `ERROR`. Le module absent
+  ne prouve rien par lui-même : `OFF` exige, **famille par famille**,
+  `RuleVerifier.checkEmpty()` — backend joignable, listing lisible, aucune règle
+  non analysée (`U|`), aucun jump CELLGUARD direct **ou indirect** (`F|`), aucune
+  chaîne résiduelle. Si l'une de ces preuves manque : `ERROR`.
+
+### 2.3.2.1 Une preuve ne survit pas à un changement de réseau (1.0.8)
+
+La source de vérité est `EngineCoordinator.protection`, pas l'écran. Trois
+règles garantissent qu'aucun état périmé ne peut y rester :
+
+1. **Invalidation immédiate.** `onNetworkChanged()` incrémente
+   `networkGeneration` et rétrograde `ACTIVE`/`OFF` en `CHECKING` avant même de
+   lancer la vérification : un état qui décrit un réseau disparu n'est plus
+   affiché.
+2. **Preuve liée à une génération.** Chaque opération capture la génération à son
+   entrée ; `publish()` refuse de publier `ACTIVE`/`OFF` si la génération a changé
+   entre-temps (une réponse lente obtenue avant l'événement ne peut pas écraser
+   une vérification plus récente).
+3. **Un seul chemin réseau.** `AppContainer` appelle `refresh()` : `CHECKING` →
+   synchronisation des interfaces → **nouveau statut moteur** (relu après la
+   poussée) → réévaluation. La méthode publique `syncInterfaces()` a été
+   supprimée pour qu'aucun appelant ne puisse synchroniser sans réévaluer.
+
+Les événements rapprochés sont sérialisés par le `Mutex` du coordonnateur et par
+`collectLatest` côté collecteur : la dernière vérification lancée est la dernière
+à publier.
 
 Chaque état `PENDING`/`ERROR` porte une `ProtectionIssue` (`MODE_MISMATCH`,
 `RULES_MISMATCH`, `RULE_ORDER_MISMATCH`, `JUMP_DUPLICATED`,
@@ -339,6 +363,23 @@ relit `cellguardctl dump` et reprend les UID bloqués au lieu de les effacer.
 Les interfaces **cellulaires** sont collectées via
 `allNetworks` + `TRANSPORT_CELLULAR` + `LinkProperties.interfaceName`, sans
 supposer un nom particulier (`rmnet`, `ccmni`, `v4-rmnet`…).
+
+### 3.3.1 Ce que le protocole doit contenir (1.0.8)
+
+Un statut n'est utilisable que s'il est **complet** : toutes les clés
+obligatoires présentes une seule fois, aucune valeur hors protocole. Depuis la
+1.0.8, `snapshot` et `interfaces_source` en font partie :
+
+| Clé | Valeurs acceptées | Pourquoi |
+|---|---|---|
+| `snapshot` | `stable`, `racy` | `racy` = listing pris hors verrou ; une valeur absente ou inconnue n'est **jamais** « stable » |
+| `interfaces_source` | `app`, `sysfs`, `invalid` | valeurs réellement émises par `cellguardctl` ; `invalid` interdit `ACTIVE` |
+
+Toute autre valeur atterrit dans `invalidKeys` et rend la réponse inutilisable
+(`PROTOCOL_VALUE_INVALID`) au lieu d'être convertie en valeur par défaut. Les
+compteurs doivent être des entiers positifs : `rules_v4=-1` ou `rules_v4=?` ne
+valent pas zéro. Conséquence assumée : un module antérieur à la 1.0.6 est refusé
+(`PROTOCOL_INCOMPLETE`).
 
 ### 3.4 Persistance locale
 

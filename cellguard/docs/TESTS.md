@@ -21,24 +21,24 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **174 tests, 174 réussis, 0 échec** (BUILD SUCCESSFUL).
+Résultat : **202 tests, 202 réussis, 0 échec** (BUILD SUCCESSFUL).
 
 | Classe | Couverture |
 |---|---|
 | `UidValidatorTest` (4) | UID applicatifs, UID multi-utilisateur, rejet root/système/isolé, validation des noms d'interface |
 | `RuleConfigBuilderTest` (4) | en-tête et drapeaux, configuration désactivée, tri/déduplication/validation des UID, terminaison des lignes |
-| `EngineStatusParserTest` (19) | statut complet avec protocole 2, `END=ok`, chaînes et jumps positionnés ; réponse sans `END` ⇒ `complete=false` ; absence de `proto` ⇒ 0 ; mode inconnu/vide/absent ⇒ `null` (jamais deviné) ; jump avec position/action/condition ; **ancienne ligne `J` sans position ⇒ illisible** ; règle avec champ en trop, `reject-with` incohérent ou UID non applicatif ⇒ illisible ; règle `DROP` sans `reject-with` ; renvoi externe `F` ; ligne `C` inconnue ; parsing `RESULT`/`ERROR` |
+| `EngineStatusParserTest` (28) | statut complet avec protocole 2, `END=ok`, chaînes et jumps positionnés ; réponse sans `END` ⇒ `complete=false` ; absence de `proto` ⇒ 0 ; mode inconnu/vide/absent ⇒ `null` (jamais deviné) ; jump avec position/action/condition ; **ancienne ligne `J` sans position ⇒ illisible** ; règle avec champ en trop, `reject-with` incohérent ou UID non applicatif ⇒ illisible ; règle `DROP` sans `reject-with` ; renvoi externe `F` ; ligne `C` inconnue ; parsing `RESULT`/`ERROR` |
 | `AppQueryTest` (7) | tri alphabétique, recherche nom/package, filtres bloquées/autorisées, portée système/utilisateur, masquage des composants système, tris bloquées/autorisation d'abord, filtres combinés |
 | `CriticalAppsTest` (4) | protection téléphonie/System UI/réseau/IMS, auto-protection, applications normales modifiables, GMS sensible mais non protégé |
 | `ApplyVerifierTest` (11) | vérification post-application : comptage exact par UID et par interface, commande en échec, jump manquant, **famille absente ⇒ refusée**, état désactivé sans chaîne résiduelle, zéro UID, **aucune interface n'est pas une preuve**, réponse incomplète ou protocole ancien refusés, nombre d'UID incohérent |
 | `RuleTransactionTest` (8) | décision transactionnelle : candidat vérifié → commit ; échec IPv4 avec moteur déjà revenu à l'état précédent → pas de seconde poussée ; jump IPv6 manquant ou application partielle → restauration explicite demandée ; changement de mode non appliqué → restauration ; désactivation attendant zéro règle ; cohérence `enabled`/`mode`/nombre d'UID **et** règles réellement installées |
-| `ProtectionStateTest` (46) | état initial `CHECKING` ; `ACTIVE` exige : même mode, `blocked_uids == UID attendus`, et **règles structurellement identiques** dans les deux familles ; une règle fausse, manquante, réordonnée ou illisible → `ERROR` ; une seule famille incorrecte suffit ; changement d'interface ou d'UID → `ERROR` ; mode divergent, backend absent, désactivation non vérifiée, moteur injoignable → `ERROR` avec la bonne `ProtectionIssue` ; `OFF` seulement si `enabled=0`, zéro UID, zéro règle et aucun jump ; module absent ⇒ `ERROR` si protection demandée, et `OFF` **seulement** sur un noyau prouvé propre (deux familles lisibles, aucune règle/chaîne/jump) ; liste d'interfaces du moteur invalide ⇒ `INTERFACE_SOURCE_INVALID` ; valeur hors protocole ⇒ `PROTOCOL_VALUE_INVALID` ; reprise après redémarrage du démon ; **réponse incomplète, module trop ancien, jump non prioritaire, chaîne CELLGUARD inconnue, interfaces non confirmées ⇒ `ERROR`** |
+| `ProtectionStateTest` (59) | état initial `CHECKING` ; `ACTIVE` exige : même mode, `blocked_uids == UID attendus`, et **règles structurellement identiques** dans les deux familles ; une règle fausse, manquante, réordonnée ou illisible → `ERROR` ; une seule famille incorrecte suffit ; changement d'interface ou d'UID → `ERROR` ; mode divergent, backend absent, désactivation non vérifiée, moteur injoignable → `ERROR` avec la bonne `ProtectionIssue` ; `OFF` seulement si `enabled=0`, zéro UID, zéro règle et aucun jump ; module absent ⇒ `ERROR` si protection demandée, et `OFF` **seulement** sur un noyau prouvé propre (deux familles lisibles, aucune règle/chaîne/jump) ; liste d'interfaces du moteur invalide ⇒ `INTERFACE_SOURCE_INVALID` ; valeur hors protocole ⇒ `PROTOCOL_VALUE_INVALID` ; reprise après redémarrage du démon ; **réponse incomplète, module trop ancien, jump non prioritaire, chaîne CELLGUARD inconnue, interfaces non confirmées ⇒ `ERROR`** |
 | `RuleVerifierTest` (24) | comparaison exacte : règle manquante, en trop, dupliquée, mauvais UID, mauvaise interface, mauvaise cible, mauvais `reject-with`, mauvaise chaîne, ordre différent, REJECT↔DROP croisés, jump absent/dupliqué/mal formé, règle résiduelle dans la chaîne inactive, famille illisible, forme de règle inconnue, code ICMPv6, `checkEmpty` (noyau propre, résiduel, **backend absent ⇒ refus**, listing illisible) |
 | `EngineDumpParserTest` (6) | extraction des UID bloqués du `dump` (section config uniquement) ; section absente, dump tronqué, entrée malformée, doublon, UID non applicatif ou ligne inconnue ⇒ **inconnu** (`null`), jamais une liste vide ; configuration réellement vide ⇒ liste vide |
 | `ProtocolStrictnessTest` (13) | réponse complète ⇒ `ACTIVE` ; clé dupliquée, clé obligatoire absente, réponse tronquée ⇒ `PROTOCOL_INCOMPLETE` ; protocole supérieur ⇒ `PROTOCOL_UNSUPPORTED` (jamais interprété), protocole inférieur ou absent ⇒ `MODULE_OUTDATED` ; `config_error` ⇒ `CONFIG_INVALID` ; `snapshot=racy` ⇒ `SNAPSHOT_UNSTABLE` ; famille illisible jamais comptée vide ; source des interfaces exposée |
 | `EngineRepositoryInstallTest` (6) | verdict de l'installeur : succès complet accepté ; sortie tronquée, expiration, code non nul ou réponse ambiguë ⇒ échec |
 | `NetworkMonitorTest` (6) | refus d'enregistrement du `NetworkCallback` **signalé** (jamais avalé), nouvelle tentative puis reprise avec relevé frais, désenregistrement à l'annulation, événements transmis, relevé illisible ⇒ `readFailed`, liste d'interfaces illisible ⇒ `null` |
-| `EngineCoordinatorTest` (14) | coordonnateur avec moteur simulé : liste d'interfaces **toujours** relue du moteur (cache jamais une preuve), correction d'un `interfaces.conf` modifié, poussée après réinstallation du module, synchronisation non confirmée ⇒ `ERROR`, statut incomplet ⇒ `ERROR`, relevé `racy` jamais stable, `mutate` refusé si les interfaces ne sont pas confirmées, candidat rejeté ⇒ configuration conservée, `restartDaemon` exige un statut complet, abonnement réseau perdu ⇒ `ERROR` puis `CHECKING` |
+| `EngineCoordinatorTest` (22) | coordonnateur avec moteur simulé : liste d'interfaces **toujours** relue du moteur (cache jamais une preuve), correction d'un `interfaces.conf` modifié, poussée après réinstallation du module, synchronisation non confirmée ⇒ `ERROR`, statut incomplet ⇒ `ERROR`, relevé `racy` jamais stable, `mutate` refusé si les interfaces ne sont pas confirmées, candidat rejeté ⇒ configuration conservée, `restartDaemon` exige un statut complet, abonnement réseau perdu ⇒ `ERROR` puis `CHECKING` |
 
 Ce que ces tests garantissent : la génération du fichier de configuration est
 déterministe et sûre, le parsing du protocole moteur est tolérant et correct,
@@ -120,15 +120,21 @@ Couverture des scénarios :
 
 ## 3. Vérifications de compilation et d'artefacts (exécutées)
 
+Les lignes marquées **1.0.8** ont été réexécutées après les corrections D26–D28 ;
+les autres décrivent les builds publiés jusqu'à la 1.0.7 et restent valables pour
+la 1.0.7 (aucun de ces contrôles n'a changé).
+
 | Vérification | Résultat |
 |---|---|
-| `:app:compileDebugKotlin` | succès |
-| `:app:lintRelease` | succès (0 erreur) |
-| `:app:assembleRelease` (R8 + shrink) | succès, APK 2,87 Mo |
-| `:app:collectDist` | APK + ZIP copiés dans `dist/` |
-| Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` (nouvelle clé 1.0.1) |
+| `:app:compileDebugKotlin` | succès (**1.0.8**) |
+| `:app:lintRelease` | succès, **0 erreur / 3 avertissements** (**1.0.8**) |
+| `:app:assembleDebug` | succès, APK `versionCode 9` / `versionName 1.0.8-debug` (**1.0.8**) |
+| `:app:assembleRelease` (R8 + shrink) | succès — APK **non signé** produit, faute de clé dans l'environnement (**1.0.8**, voir §7) |
+| `:app:packageMagiskModule` | succès, ZIP 18 Ko avec `VERSION=1.0.8` (**1.0.8**) |
+| `:app:collectDist` | non exécuté en 1.0.8 : exige un APK signé |
+| Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` (nouvelle clé 1.0.1) — **1.0.7 publiée** |
 | `minSdkVersion` / `targetSdkVersion` | 30 / 37 |
-| `versionCode` / `versionName` | 8 / 1.0.7 |
+| `versionCode` / `versionName` | 9 / 1.0.8 |
 | Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
 | Contenu de l'APK | `assets/cellguard-module.zip` présent et **identique octet pour octet** au ZIP livré |
 | Contenu du ZIP module | 9 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh` |
@@ -461,8 +467,36 @@ Total : **174 tests JVM** (132 en 1.0.6, +42) et **274 assertions moteur**.
 
 ---
 
+## 6.7 Audit 1.0.8 — défauts D26 à D28 reproduits puis corrigés
+
+Même méthode : le comportement 1.0.7 est réintroduit dans une copie de travail,
+les nouveaux tests sont exécutés et **doivent échouer** ; le correctif restauré,
+ils repassent au vert. Aucune réécriture d'historique.
+
+| # | Défaut 1.0.7 | Reproduction (logique 1.0.7 réintroduite) | Correctif | Tests |
+|---|---|---|---|---|
+| D26 | Un événement réseau ordinaire ne déclenchait qu'une synchronisation d'interfaces : `interfaceIssue` pouvait changer sans que l'état publié soit invalidé, et un `ACTIVE` antérieur restait affiché | retrait de l'invalidation immédiate, du compteur de génération et du garde-fou de `publish()` ⇒ **4 échecs** | `onNetworkChanged` incrémente `networkGeneration` et rétrograde `ACTIVE`/`OFF` en `CHECKING` immédiatement ; `publish()` refuse `ACTIVE`/`OFF` si la preuve précède un événement ; le chemin réseau appelle `refresh()` (CHECKING → synchro → **nouveau statut** → réévaluation) ; `syncInterfaces()` public supprimé pour qu'il n'existe qu'un seul chemin | `EngineCoordinatorTest` : `a network event withdraws ACTIVE…`, `…withdraws OFF as well`, `a proof obtained before a network event is never published as ACTIVE`, `…cannot resurrect ACTIVE`, `a network change whose sync is refused is ERROR`, `an unreadable interface list…`, `the status read after a successful sync must itself be complete`, `rapid network events…` |
+| D27 | `offWithoutModule()` ne vérifiait ni `foreignJumps` ni `unparsedRules`, et nommait `MODULE_MISSING` un backend absent : une famille non inspectable pouvait passer pour propre | retour à l'ancien corps ⇒ **7 échecs** | la preuve `OFF` réutilise `RuleVerifier.checkEmpty(4/6)` : backend, lisibilité, règle non analysée, jump direct **et indirect**, chaîne résiduelle, `snapshot`, `config_error` | `ProtectionStateTest` : 10 tests `module absent plus …` + `module absent with two readable clean families is OFF` |
+| D28 | `snapshot` et `interfaces_source` n'étaient pas obligatoires ; une valeur absente ou inconnue de `snapshot` valait « stable » | retour au parseur 1.0.7 ⇒ **6 échecs** | les deux clés rejoignent `REQUIRED_KEYS` ; `snapshot ∈ {stable, racy}`, `interfaces_source ∈ {app, sysfs, invalid}` (valeurs réellement émises par `cellguardctl`) ; `racySnapshot = snapshot != "stable"` ; valeur hors protocole ⇒ `invalidKeys` | `EngineStatusParserTest` : `snapshot stable is accepted…`, `a reply without snapshot…`, `an unknown snapshot value…`, `a reply without interfaces_source…`, `an unknown interfaces_source value…`, `every value the engine really emits is accepted`, `a negative or malformed count is refused`, `a missing mandatory key is never replaced by a default` |
+
+Conséquence de compatibilité : un module antérieur à la 1.0.6 (qui n'émet pas
+`snapshot`/`interfaces_source`) est désormais refusé en `PROTOCOL_INCOMPLETE`
+plutôt qu'interprété. C'est le comportement voulu : l'application ne peut pas
+prouver un état qu'elle ne sait pas lire.
+
+Total après 1.0.8 : **202 tests JVM** (174 en 1.0.7) et **274 assertions moteur**.
+
+---
+
 ## 7. Ce qui n'a pas été testé et pourquoi
 
+- **Aucun APK signé 1.0.8 produit** : la clé de signature (identité
+  `6e69a381…fd92be`, 1.0.1 et suivantes) n'est pas présente dans
+  l'environnement de développement, et le dépôt ne la contient pas — c'est
+  volontaire. `assembleRelease` compile et produit un APK **non signé**, mais
+  aucune release 1.0.8 n'a été publiée : publier un APK signé avec une autre clé
+  casserait la mise à jour en place et l'identité de l'application. La 1.0.7
+  publiée reste donc la dernière version installable.
 - **Aucun appareil Android** dans l'environnement : pas de Pixel 8 Pro, pas de
   Magisk réel, pas de noyau Android. Les tests noyau sont donc simulés.
 - **Aucun émulateur rooté** disponible : un émulateur standard ne fournit ni

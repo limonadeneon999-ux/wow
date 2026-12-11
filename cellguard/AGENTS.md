@@ -61,12 +61,16 @@ cd engine-tests && ./run.sh
 - Commandes : `status`, `apply [force]`, `sync <file>`, `interfaces <a,b>`,
   `panic`, `enable`, `daemon start|stop|restart`, `selftest`, `dump`, `version`.
 - Sortie : `clé=valeur` + `RESULT=ok|error` (+ `ERROR=<code>`).
-- Clés de statut consommées par l'APK : `version`, `module`, `daemon`, `enabled`,
-  `mode`, `cell_ifaces`, `blocked_uids`, `iptables`, `ip6tables`, `jump_v4`,
-  `jump_v6`, `rules_v4`, `rules_v6`, `pending`, `last_apply`, `last_error`,
-  `warnings`.
+- Clés de statut consommées par l'APK : `proto`, `version`, `module`, `daemon`,
+  `enabled`, `mode`, `cell_ifaces`, `blocked_uids`, `iptables`, `ip6tables`,
+  `jump_v4`, `jump_v6`, `rules_v4`, `rules_v6`, `pending`, `last_apply`,
+  `last_error`, `warnings`, `rules_dump_4`, `rules_dump_6`, `snapshot`,
+  `interfaces_source`.
   **Toute modification de ces clés doit être répercutée dans
-  `EngineStatusParser` et ses tests.**
+  `EngineStatusParser` et ses tests.** Depuis la 1.0.8, `snapshot` et
+  `interfaces_source` sont **obligatoires** (`REQUIRED_KEYS`) et énumérés
+  (`stable|racy`, `app|sysfs|invalid`) : un module qui ne les émet pas est refusé
+  en `PROTOCOL_INCOMPLETE`.
 
 ## Pièges Compose rencontrés
 
@@ -80,12 +84,42 @@ cd engine-tests && ./run.sh
 
 ## Tests
 
-- Unitaires JVM : `app/src/test/java/dev/cellguard/app/...` (77 tests).
-- Moteur : `engine-tests/run.sh` (136 assertions, 24 sections, faux
+- Unitaires JVM : `app/src/test/java/dev/cellguard/app/...` (202 tests).
+- Moteur : `engine-tests/run.sh` (274 assertions, 46 sections, faux
   `iptables`/`ip6tables` avec injection de panne `FAKE_FAIL="N:CHAIN,A:CHAIN,I:OUTPUT"`,
   variables `CELLGUARD_MODDIR`, `CELLGUARD_STATE`, `CELLGUARD_SYSFS`,
   `CELLGUARD_IPT4`, `CELLGUARD_IPT6`).
 - Aucun test sur appareil physique : ne jamais affirmer le contraire.
+
+## 1.0.8 — Une preuve ne survit pas à un changement de réseau (2026-12-07)
+
+Audit D26–D28. Chaque défaut a été **reproduit** : la logique 1.0.7 est
+réintroduite dans une copie de travail, les nouveaux tests doivent échouer, puis
+le correctif est restauré et la suite repasse au vert.
+
+- **D26 (EngineCoordinator).** `onNetworkChanged()` incrémente
+  `networkGeneration` et rétrograde `ACTIVE`/`OFF` en `CHECKING` immédiatement ;
+  `publish(evaluation, generation)` refuse `ACTIVE`/`OFF` si un événement réseau
+  est survenu entre la capture et la publication. Le chemin réseau est
+  désormais `refresh()` : `CHECKING` → synchronisation → **nouveau statut** →
+  réévaluation. `syncInterfaces()` public supprimé (un seul chemin, pas de
+  synchronisation sans réévaluation). Reproduction : 4 échecs.
+- **D27 (ProtectionEvaluator.offWithoutModule).** `OFF` sans module exige
+  `RuleVerifier.checkEmpty()` sur les deux familles (backend, lisibilité, `U|`,
+  jumps directs **et** indirects `F|`, chaînes). Reproduction : 7 échecs.
+- **D28 (EngineStatusParser).** `snapshot` et `interfaces_source` ajoutés à
+  `REQUIRED_KEYS`, valeurs énumérées, `racySnapshot = snapshot != "stable"`.
+  Reproduction : 6 échecs.
+
+État : 202 tests JVM verts, 274 assertions moteur vertes, `lintRelease` 0 erreur.
+
+**Blocage de publication (important).** La clé de signature (identité
+`6e69a381…fd92be`) n'existe pas dans l'environnement de développement et n'est
+pas versionnée. `assembleRelease` compile mais produit un APK **non signé** ;
+`tools/build-all.sh` refuse de continuer. **Aucune release 1.0.8 n'a été
+publiée** et il ne faut pas en publier une signée avec une autre clé. Le code
+est sur la branche, prêt à être signé là où la clé se trouve
+(`docs/SECURITY.md` §9).
 
 ## 1.0.7 — No unproven state claim survives (2026-12-07)
 
@@ -289,12 +323,16 @@ cd engine-tests && ./run.sh
 - Commandes : `status`, `apply [force]`, `sync <file>`, `interfaces <a,b>`,
   `panic`, `enable`, `daemon start|stop|restart`, `selftest`, `dump`, `version`.
 - Sortie : `clé=valeur` + `RESULT=ok|error` (+ `ERROR=<code>`).
-- Clés de statut consommées par l'APK : `version`, `module`, `daemon`, `enabled`,
-  `mode`, `cell_ifaces`, `blocked_uids`, `iptables`, `ip6tables`, `jump_v4`,
-  `jump_v6`, `rules_v4`, `rules_v6`, `pending`, `last_apply`, `last_error`,
-  `warnings`.
+- Clés de statut consommées par l'APK : `proto`, `version`, `module`, `daemon`,
+  `enabled`, `mode`, `cell_ifaces`, `blocked_uids`, `iptables`, `ip6tables`,
+  `jump_v4`, `jump_v6`, `rules_v4`, `rules_v6`, `pending`, `last_apply`,
+  `last_error`, `warnings`, `rules_dump_4`, `rules_dump_6`, `snapshot`,
+  `interfaces_source`.
   **Toute modification de ces clés doit être répercutée dans
-  `EngineStatusParser` et ses tests.**
+  `EngineStatusParser` et ses tests.** Depuis la 1.0.8, `snapshot` et
+  `interfaces_source` sont **obligatoires** (`REQUIRED_KEYS`) et énumérés
+  (`stable|racy`, `app|sysfs|invalid`) : un module qui ne les émet pas est refusé
+  en `PROTOCOL_INCOMPLETE`.
 
 ## Pièges Compose rencontrés
 
@@ -308,8 +346,8 @@ cd engine-tests && ./run.sh
 
 ## Tests
 
-- Unitaires JVM : `app/src/test/java/dev/cellguard/app/...` (77 tests).
-- Moteur : `engine-tests/run.sh` (136 assertions, 24 sections, faux
+- Unitaires JVM : `app/src/test/java/dev/cellguard/app/...` (202 tests).
+- Moteur : `engine-tests/run.sh` (274 assertions, 46 sections, faux
   `iptables`/`ip6tables` avec injection de panne `FAKE_FAIL="N:CHAIN,A:CHAIN,I:OUTPUT"`,
   variables `CELLGUARD_MODDIR`, `CELLGUARD_STATE`, `CELLGUARD_SYSFS`,
   `CELLGUARD_IPT4`, `CELLGUARD_IPT6`).

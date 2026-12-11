@@ -18,10 +18,13 @@ L'application demande `QUERY_ALL_PACKAGES` (lister les applications) et
 ## 2. Installer l'application
 
 ```bash
-adb install -r dist/cellguard-1.0.7.apk
+adb install -r dist/cellguard-1.0.7.apk      # dernière version publiée
 ```
 
 Ou copier l'APK sur le téléphone et l'ouvrir.
+
+> La 1.0.8 n'a pas encore d'APK signé publié (clé absente de l'environnement de
+> build) : voir [SECURITY.md](SECURITY.md#9-publier-une-version-quand-la-clé-est-absente).
 
 **Migration depuis la 1.0.0** : la 1.0.0 est signée avec une clé compromise et les
 versions 1.0.1 et suivantes avec une nouvelle identité. Android refuse donc la mise à jour en place ; il
@@ -76,6 +79,8 @@ iptables=1
 ip6tables=1
 rules_dump_4=1
 rules_dump_6=1
+snapshot=stable
+interfaces_source=app
 …
 END=ok
 RESULT=ok
@@ -104,6 +109,10 @@ adb install -r dist/cellguard-1.0.7.apk
 ```
 
 Les données (règles, réglages, journal) sont conservées.
+
+Un module **antérieur à la 1.0.6** ne fournit ni `snapshot` ni
+`interfaces_source` : l'application 1.0.8 le signale (`PROTOCOL_INCOMPLETE`) et
+refuse d'afficher `ACTIVE`. Installer le module livré avec l'application.
 
 ### Moteur
 

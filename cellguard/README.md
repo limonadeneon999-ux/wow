@@ -11,9 +11,17 @@ réseau normal.
 > **Dépôt** : <https://github.com/limonadeneon999-ux/wow>
 > **Branche** : [`feature/cellguard-android-firewall`](https://github.com/limonadeneon999-ux/wow/tree/feature/cellguard-android-firewall)
 > **Release** : [`cellguard-v1.0.7`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.7)
-> **Version** : 1.0.7
+> **Version du code** : 1.0.8 (`versionCode` 9) — **non publiée**, voir ci-dessous
 
-Téléchargements directs :
+> ⚠️ **La 1.0.8 n'est pas publiée.** Le code et les tests sont prêts, mais la clé
+> de signature (identité `6e69a381…fd92be`, partagée par 1.0.1 → 1.0.7) n'est pas
+> disponible dans l'environnement de build, et elle n'est pas versionnée — par
+> conception. Publier un APK signé avec une autre clé empêcherait la mise à jour
+> en place et changerait l'identité de l'application. La 1.0.7 reste donc la
+> dernière version installable. Procédure de publication :
+> [docs/SECURITY.md](docs/SECURITY.md) §9.
+
+Téléchargements directs (dernière version publiée, 1.0.7) :
 
 - APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.7/cellguard-1.0.7.apk>
 - Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.7/cellguard-module.zip>
@@ -23,7 +31,30 @@ Téléchargements directs :
 > identité** et **ne peut pas remplacer la 1.0.0 en place** : il faut désinstaller
 > puis réinstaller, sans perdre les règles (le moteur les conserve). Les versions
 > 1.0.1 à 1.0.7 partagent cette identité : elles se mettent à jour normalement.
+> La 1.0.8 devra être signée avec la même clé pour se mettre à jour en place.
 > Procédure et vérification : [docs/SECURITY.md](docs/SECURITY.md).
+
+### Nouveautés 1.0.8 — une preuve ne survit pas à un changement de réseau
+
+Audit D26 à D28, chacun **reproduit** (test rouge avec la logique 1.0.7
+réintroduite) avant correction :
+
+1. **D26 — événement réseau** : un changement de réseau rétrograde immédiatement
+   `ACTIVE`/`OFF` en `CHECKING`, incrémente une génération de preuve, puis
+   relance une vérification complète (synchronisation, **nouveau statut moteur**,
+   réévaluation). Une réponse obtenue avant l'événement ne peut plus être publiée
+   comme `ACTIVE`. Le chemin réseau unique est `refresh()` ; `syncInterfaces()`
+   public a été supprimé.
+2. **D27 — preuve `OFF`** : le module absent n'est plus une preuve. `OFF` exige
+   `RuleVerifier.checkEmpty()` sur les deux familles : backend joignable, listing
+   lisible, aucune règle non analysée, aucun jump CELLGUARD direct ou indirect,
+   aucune chaîne résiduelle.
+3. **D28 — protocole** : `snapshot` et `interfaces_source` deviennent
+   obligatoires ; seules `stable|racy` et `app|sysfs|invalid` sont acceptées ;
+   un `snapshot` absent ou inconnu n'est jamais « stable ».
+
+Conséquence : un module antérieur à la 1.0.6 est refusé (`PROTOCOL_INCOMPLETE`)
+au lieu d'être interprété.
 
 ### Nouveautés 1.0.7 — vérité d'état renforcée
 
@@ -57,10 +88,10 @@ Ce dépôt contient une application complète, compilable et installable :
 
 | Élément | État |
 |---|---|
-| Application Android (Kotlin / Jetpack Compose / Material 3) | Compilée, APK signé produit |
+| Application Android (Kotlin / Jetpack Compose / Material 3) | Compilée ; APK **non signé** en 1.0.8 (clé absente), APK signé en 1.0.7 |
 | Moteur de filtrage root (iptables / ip6tables) | Écrit, testé par harnais automatisé |
 | Module Magisk (installation, démarrage, désinstallation, action d'urgence) | Complet, ZIP produit |
-| Tests unitaires JVM | 174 tests, tous verts |
+| Tests unitaires JVM | 202 tests, tous verts |
 | Tests du moteur (harnais shell avec faux iptables) | 274 assertions, toutes vertes (46 scénarios, dont pannes IPv4/IPv6/bascule/écriture injectées, liste canonique des règles, jump déplacé, règle conditionnelle, chaîne étrangère, `-S` illisible, `panic` vérifié et dérive à effectif constant) |
 | Tests sur appareil physique (Pixel 8 Pro / Android 17) | **Non réalisés** — aucun appareil accessible dans l'environnement de développement |
 
@@ -264,9 +295,11 @@ cd cellguard && ANDROID_HOME=/chemin/vers/android-sdk ./tools/build-all.sh
 ```
 
 Sorties :
-- `app/build/outputs/apk/release/app-release.apk`
+- `app/build/outputs/apk/release/app-release.apk` — signé **uniquement** si
+  `CELLGUARD_KEYSTORE` (ou `signing/keystore.properties`) est fourni ; sinon
+  `app-release-unsigned.apk`
 - `app/build/outputs/module/cellguard-module.zip`
-- `dist/cellguard-1.0.7.apk`
+- `dist/cellguard-<version>.apk`
 - `dist/cellguard-module.zip`
 
 La clé de release n'est **jamais** dans le dépôt. Fournir au build
@@ -281,7 +314,7 @@ Git). Sans clé, le script refuse de produire une release non signée. Détails 
 
 | Fichier | Rôle |
 |---|---|
-| `dist/cellguard-1.0.7.apk` | Application signée (interface + installeur de module) |
+| `dist/cellguard-1.0.7.apk` | Application signée (interface + installeur de module) — **dernière version publiée** |
 | `dist/cellguard-module.zip` | Module Magisk (moteur root) |
 | `dist/SHA256SUMS` | Empreintes SHA-256 des deux fichiers |
 | [Release GitHub](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.7) | Même APK et ZIP en pièces jointes téléchargeables |
