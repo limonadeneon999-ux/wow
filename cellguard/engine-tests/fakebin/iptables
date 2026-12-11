@@ -160,6 +160,20 @@ def evaluate(t, chain, uid, iface, depth=0):
     return t["policy"].get(chain, "ACCEPT")
 
 
+def probe_lock():
+    """Record whether the engine lock existed during a table listing.
+
+    Lets the suite prove that a snapshot was read while the lock was held,
+    instead of trusting the flag the engine prints about itself.
+    """
+    path = os.environ.get("FAKE_PROBE_LOCK")
+    if not path:
+        return
+    lock = os.environ.get("CELLGUARD_STATE", "") + "/.lock"
+    with open(path, "a") as fh:
+        fh.write("lock=%d\n" % (1 if os.path.isdir(lock) else 0))
+
+
 def main():
     args = sys.argv[1:]
     if not args:
@@ -178,6 +192,8 @@ def main():
         # FAKE_FAIL="S:OUTPUT" simulates a listing the caller is not allowed to read.
         if should_fail("-S", chain):
             fail("permission denied")
+        if not chain:
+            probe_lock()
         if chain:
             if chain not in t["chains"]:
                 fail("No chain/target/match by that name.")

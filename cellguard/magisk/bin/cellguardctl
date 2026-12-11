@@ -18,12 +18,14 @@ LOG="$STATE/engine.log"
 LOCK="$STATE/.lock"
 PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
-VERSION="1.0.8"
+VERSION="1.0.9"
 LAST_ERROR=""
 WARNING=""
 PROOF_REASON=""
 RB_FAILED=0
-SNAPSHOT_RACY=0
+# A snapshot is racy unless the code that produced it held the lock for the whole
+# read: the safe value is the default, never the reassuring one.
+SNAPSHOT_RACY=1
 IFACES_SOURCE="none"
 CFG_ERROR=""
 CFG_ENABLED=0
@@ -279,8 +281,9 @@ function is_iface(v) {
     if (length(v) > 15) return 0
     return 1
 }
-BEGIN { fam = ENVIRON["CG_FAM"]; want_rw = (fam == "6") ? "icmp6-port-unreachable" : "icmp-port-unreachable" }
-$1 == "-N" && $2 ~ /^CELLGUARD/ { printf "C|%s|%s\n", fam, $2; next }
+BEGIN { fam = ENVIRON["CG_FAM"]; want_rw = (fam == "6") ? "icmp6-port-unreachable" : "icmp-port-unreachable"; n = 0 }
+END { printf "E|%s|%d\n", fam, n }
+$1 == "-N" && $2 ~ /^CELLGUARD/ { printf "C|%s|%s\n", fam, $2; n++; next }
 $1 == "-A" {
     chain = $2
     if (chain ~ /^CELLGUARD/) {
@@ -300,14 +303,19 @@ $1 == "-A" {
             bad = 1; break
         }
         if (bad == 0 && nuid == 1 && nif == 1 && ntgt == 1 && is_app_uid(uid) && is_iface(iface)) {
-            if (target == "REJECT" && nrw == 1 && rw == want_rw)
+            if (target == "REJECT" && nrw == 1 && rw == want_rw) {
                 printf "R|%s|%s|%s|%s|REJECT|%s\n", fam, chain, uid, iface, rw
-            else if (target == "DROP" && nrw == 0)
+                n++
+            } else if (target == "DROP" && nrw == 0) {
                 printf "R|%s|%s|%s|%s|DROP|-\n", fam, chain, uid, iface
-            else
+                n++
+            } else {
                 printf "U|%s|%s|%s\n", fam, chain, $0
+                n++
+            }
         } else {
             printf "U|%s|%s|%s\n", fam, chain, $0
+            n++
         }
         next
     }
@@ -320,23 +328,39 @@ $1 == "-A" {
     }
     if (ntgt != 1 || tgt !~ /^CELLGUARD/) next
     cond = (NF == 4 && act == "jump") ? 0 : 1
-    if (chain == "OUTPUT")
+    if (chain == "OUTPUT") {
         printf "J|%s|OUTPUT|%s|%d|%s|%d\n", fam, tgt, pos[chain], act, cond
-    else
+        n++
+    } else {
         printf "F|%s|%s|%s|%d\n", fam, chain, tgt, pos[chain]
+        n++
+    }
 }
 '
 
-# Full, atomic view of one family. Returns non-zero when the table cannot be
-# read: an unreadable family is never reported as an empty one.
+# Full view of one family, written to the caller's private file.
+#
+#   snapshot_family <ipt> <fam> <dest>
+#
+# Returns non-zero when the table cannot be read *or* when the canonical listing
+# could not be produced in full: a truncated or half-written listing is never
+# reported as a short one. The listing always ends with its own E|fam|n record
+# marker, which also tells the caller how many records it should hold.
 snapshot_family() {
-    # $1 = ipt binary, $2 = family
     ipt=$1
     fam=$2
-    [ -n "$ipt" ] || return 1
+    dest=$3
+    [ -n "$ipt" ] && [ -n "$dest" ] || return 1
     out=$($ipt -S 2>/dev/null) || return 1
     [ -n "$out" ] || return 1
-    printf '%s\n' "$out" | CG_FAM=$fam awk "$CANON_AWK"
+    printf '%s\n' "$out" | CG_FAM=$fam awk "$CANON_AWK" > "$dest" 2>/dev/null || return 1
+    [ -s "$dest" ] || return 1
+    # The marker is the last line, and its count must match the records above it:
+    # anything else means the listing was cut short.
+    last=$(tail -n 1 "$dest" 2>/dev/null)
+    records=$(grep -c '^[RCJFU]|' "$dest" 2>/dev/null)
+    [ -n "$records" ] || records=0
+    [ "$last" = "E|$fam|$records" ] || return 1
     return 0
 }
 
@@ -469,6 +493,28 @@ remove_family() {
             n=$((n + 1))
             [ "$n" -ge 8 ] && { rc=1; break; }
         done
+        # A jump into one of our chains from anywhere else is a reference we own:
+        # the jump is removed, the chain that contains it is left untouched.
+        n=0
+        while [ "$n" -lt 16 ]; do
+            line=$($ipt -S 2>/dev/null | awk -v t="$ch" '
+                $1 == "-A" && $2 != "OUTPUT" {
+                    for (i = 3; i < NF; i++)
+                        if (($i == "-j" || $i == "--jump") && $(i + 1) == t) {
+                            s = $2
+                            for (j = 3; j <= NF; j++) s = s "|" $j
+                            print s
+                            exit
+                        }
+                }')
+            [ -n "$line" ] || break
+            from=${line%%|*}
+            spec=$(printf '%s' "${line#*|}" | tr '|' ' ')
+            # The spec comes from iptables itself, never from user input.
+            # shellcheck disable=SC2086
+            $ipt -D "$from" $spec >/dev/null 2>&1 || { rc=1; break; }
+            n=$((n + 1))
+        done
         $ipt -F "$ch" >/dev/null 2>&1 || true
         $ipt -X "$ch" >/dev/null 2>&1 || true
     done
@@ -528,7 +574,7 @@ family_proof() {
     PROOF_REASON=""
     [ -n "$ipt" ] || { PROOF_REASON="no_backend"; return 1; }
     snap=$(mktemp "$STATE/.proof.XXXXXX" 2>/dev/null) || { PROOF_REASON="no_tmp"; return 1; }
-    if ! snapshot_family "$ipt" "$fam" > "$snap" 2>/dev/null; then
+    if ! snapshot_family "$ipt" "$fam" "$snap"; then
         PROOF_REASON="unreadable"
         rm -f "$snap" 2>/dev/null
         return 1
@@ -661,7 +707,7 @@ restore_proof() {
     PROOF_REASON=""
     [ -n "$ipt" ] || { PROOF_REASON="no_backend"; return 1; }
     cur=$(mktemp "$STATE/.rproof.XXXXXX" 2>/dev/null) || { PROOF_REASON="no_tmp"; return 1; }
-    if ! snapshot_family "$ipt" "$fam" > "$cur" 2>/dev/null; then
+    if ! snapshot_family "$ipt" "$fam" "$cur"; then
         PROOF_REASON="unreadable"
         rm -f "$cur" 2>/dev/null
         return 1
@@ -963,7 +1009,10 @@ apply_all() {
     if [ "$ok4" = "1" ] && [ "$ok6" = "1" ]; then
         rm -f "$snap4" "$snap6" 2>/dev/null
         echo "$CFG_MODE|$CFG_UIDS|$IFACES" > "$SIGFILE"
-        now > "$STATE/last_apply"
+        # A zero timestamp means the clock could not be read: writing it would
+        # publish a value that is not a time at all.
+        ts=$(now)
+        [ "$ts" -gt 0 ] 2>/dev/null && printf '%s\n' "$ts" > "$STATE/last_apply" 2>/dev/null
         if [ "$src_conf" = "$CONF" ]; then
             rm -f "$STATE/last_error"
         fi
@@ -994,17 +1043,36 @@ apply_all() {
 
 # ------------------------------------------------------------------ status
 
+# Is this PID really our daemon? A recycled PID must never be signalled, and a
+# PID file left behind by another program must never make us claim a daemon.
+pid_is_cellguardd() {
+    [ -n "${1:-}" ] || return 1
+    case "$1" in ''|*[!0-9]*) return 1 ;; esac
+    [ -r "/proc/$1/cmdline" ] || return 1
+    cmd=$(tr '\000' ' ' < "/proc/$1/cmdline" 2>/dev/null)
+    case "$cmd" in
+        *cellguardd*) return 0 ;;
+    esac
+    return 1
+}
+
 daemon_running() {
     [ -f "$PIDFILE" ] || return 1
     pid=$(cat "$PIDFILE" 2>/dev/null)
     case "$pid" in ''|*[!0-9]*) return 1 ;; esac
-    kill -0 "$pid" 2>/dev/null || return 1
-    if [ -f "$HEARTBEAT" ]; then
-        hb=$(cat "$HEARTBEAT" 2>/dev/null)
-        case "$hb" in ''|*[!0-9]*) return 1 ;; esac
-        age=$(( $(now) - hb ))
-        [ "$age" -le 90 ] || return 1
-    fi
+    pid_is_cellguardd "$pid" || return 1
+    pid_alive "$pid" || return 1
+    # A daemon that never wrote a heartbeat is not running: the file is the only
+    # proof the loop is alive, and its absence is not a "recent" value.
+    [ -f "$HEARTBEAT" ] || return 1
+    hb=$(cat "$HEARTBEAT" 2>/dev/null)
+    case "$hb" in ''|*[!0-9]*) return 1 ;; esac
+    t=$(now)
+    # A timestamp in the future is not a fresh heartbeat: it is a broken clock or
+    # a forged file, and its negative age would otherwise pass every check.
+    [ "$hb" -le $((t + 5)) ] || return 1
+    age=$((t - hb))
+    [ "$age" -ge 0 ] && [ "$age" -le 90 ] || return 1
     return 0
 }
 
@@ -1036,11 +1104,12 @@ status_out() {
     [ "$CFG_ENABLED" = "1" ] || blocked_count=0
     echo "blocked_uids=$blocked_count"
 
+    listing_ok=1
     for fam in 4 6; do
         if [ "$fam" = "4" ]; then ipt="$IPT4"; tmp="$tmp4"; else ipt="$IPT6"; tmp="$tmp6"; fi
         if [ -n "$ipt" ]; then
             if [ "$fam" = "4" ]; then echo "iptables=1"; else echo "ip6tables=1"; fi
-            if [ -n "$tmp" ] && snapshot_family "$ipt" "$fam" > "$tmp" 2>/dev/null; then
+            if [ -n "$tmp" ] && snapshot_family "$ipt" "$fam" "$tmp"; then
                 echo "rules_dump_$fam=1"
                 rules=$(grep -c '^R|' "$tmp" 2>/dev/null || true)
                 rules=${rules:-0}
@@ -1053,9 +1122,12 @@ status_out() {
                 unparsed=$(grep -c '^U|' "$tmp" 2>/dev/null || true)
                 unparsed=${unparsed:-0}
             else
-                # An unreadable listing is never reported as an empty one.
+                # An unreadable listing is never reported as an empty one, and it
+                # makes the whole reply partial: no consumer may read it as a
+                # complete picture of the kernel.
                 echo "rules_dump_$fam=0"
                 rules="?"; chains="?"; jumps="?"; foreign="?"; unparsed="?"
+                listing_ok=0
                 : > "$tmp" 2>/dev/null
             fi
             echo "rules_v$fam=$rules"
@@ -1097,27 +1169,43 @@ status_out() {
     fi
 
     # Canonical listing, then an explicit completeness marker. END=ok means "this
-    # reply is complete"; it is never a statement about the kernel: the caller
-    # proves the rules itself from R|/J|/C| and rules_dump_*.
+    # reply carries a complete listing"; it is never a statement about the kernel:
+    # the caller proves the rules itself from R|/J|/C|/F|/U|, the E| record markers
+    # and rules_dump_*. When an accessible family could not be listed, the reply is
+    # END=partial: a partial listing is never presented as a complete one.
     [ -n "$tmp4" ] && cat "$tmp4" 2>/dev/null
     [ -n "$tmp6" ] && cat "$tmp6" 2>/dev/null
     rm -f "$tmp4" "$tmp6" 2>/dev/null
-    echo "END=ok"
+    if [ "$listing_ok" = "1" ]; then echo "END=ok"; else echo "END=partial"; fi
     return 0
+}
+
+# The only way to declare a snapshot stable: the caller holds the engine lock for
+# the whole read. Every other producer must go through status_after().
+status_locked() {
+    SNAPSHOT_RACY=0
+    status_out
+}
+
+# A snapshot produced outside a lock this process already holds. It re-acquires
+# the lock when it can, and otherwise answers racy: a reply that was read while
+# another operation could change the table is never a stable proof.
+status_after() {
+    budget=${1:-40}
+    if lock_acquire "$budget"; then
+        status_locked
+        lock_release
+    else
+        SNAPSHOT_RACY=1
+        status_out
+    fi
 }
 
 cmd_status() {
     # Read under the same lock as an apply, so a snapshot never catches a chain
     # in the middle of a swap. A short budget keeps the query responsive: when
     # the lock cannot be taken, the reply is marked racy instead of blocking.
-    SNAPSHOT_RACY=0
-    if lock_acquire 8; then
-        status_out
-        lock_release
-    else
-        SNAPSHOT_RACY=1
-        status_out
-    fi
+    status_after 8
     return 0
 }
 
@@ -1126,14 +1214,16 @@ cmd_status() {
 cmd_apply() {
     lock_acquire || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
     if apply_all "${1:-}"; then
+        # The reply describes the kernel this operation just wrote: it is read
+        # before the lock is released, never after.
+        status_locked
         lock_release
-        status_out
         echo "RESULT=ok"
         return 0
     fi
     err=$LAST_ERROR
+    status_locked
     lock_release
-    status_out
     echo "RESULT=error"
     echo "ERROR=$err"
     return 1
@@ -1199,14 +1289,14 @@ cmd_sync() {
             LAST_ERROR="write_failed"
             rm -f "$PENDING"
             if restore_validated; then rb=ok; else rb=failed; fi
+            status_locked
             lock_release
-            status_out
             echo "RESULT=error"; echo "ERROR=$LAST_ERROR"; echo "ROLLBACK=$rb"
             return 1
         fi
         log "config committed uids=[$CFG_UIDS] ifaces=[$IFACES] mode=$CFG_MODE"
+        status_locked
         lock_release
-        status_out
         echo "RESULT=ok"
         return 0
     fi
@@ -1215,8 +1305,8 @@ cmd_sync() {
     rm -f "$PENDING"
     if restore_validated; then rb=ok; else rb=failed; fi
     log "config rejected ($err) rollback=$rb"
+    status_locked
     lock_release
-    status_out
     echo "RESULT=error"
     echo "ERROR=$err"
     echo "ROLLBACK=$rb"
@@ -1224,20 +1314,38 @@ cmd_sync() {
 }
 
 cmd_interfaces() {
+    # The candidate is built in a private file: two concurrent calls can never
+    # overwrite each other's list, and the file is only published under the lock.
     list=${1:-}
     mkdir -p "$STATE"
-    : > "$IFCONF.tmp" 2>/dev/null
+    cand=$(mktemp "$STATE/.ifaces.XXXXXX" 2>/dev/null) || { echo "RESULT=error"; echo "ERROR=write_failed"; return 1; }
     oldifs=$IFS
     IFS=','
     for item in $list; do
         if iface_valid "$item"; then
-            echo "$item" >> "$IFCONF.tmp"
+            echo "$item" >> "$cand"
         fi
     done
     IFS=$oldifs
-    chmod 600 "$IFCONF.tmp" 2>/dev/null
-    mv "$IFCONF.tmp" "$IFCONF" 2>/dev/null || { echo "RESULT=error"; echo "ERROR=write_failed"; return 1; }
-    cmd_apply
+    chmod 600 "$cand" 2>/dev/null
+    lock_acquire || { rm -f "$cand"; echo "RESULT=error"; echo "ERROR=busy"; return 1; }
+    if ! mv "$cand" "$IFCONF" 2>/dev/null; then
+        rm -f "$cand" 2>/dev/null
+        lock_release
+        echo "RESULT=error"; echo "ERROR=write_failed"; return 1
+    fi
+    if apply_all force; then
+        status_locked
+        lock_release
+        echo "RESULT=ok"
+        return 0
+    fi
+    err=$LAST_ERROR
+    status_locked
+    lock_release
+    echo "RESULT=error"
+    echo "ERROR=$err"
+    return 1
 }
 
 cmd_panic() {
@@ -1292,14 +1400,14 @@ cmd_panic() {
 
     if [ "$ok4" = "1" ] && [ "$ok6" = "1" ]; then
         log "panic: cleanup verified"
+        status_locked
         lock_release
-        status_out
         echo "RESULT=ok"
         return 0
     fi
     log "panic: cleanup NOT verified (v4=$ok4 v6=$ok6)"
+    status_locked
     lock_release
-    status_out
     echo "RESULT=error"
     echo "ERROR=cleanup_not_verified"
     echo "CLEAN_V4=$ok4"
@@ -1307,24 +1415,101 @@ cmd_panic() {
     return 1
 }
 
+# Is this PID a live process? A zombie holds its PID but runs nothing, and
+# kill -0 still succeeds on it: counting it as alive would make stop wait for a
+# process that will never exit again.
+pid_alive() {
+    kill -0 "$1" 2>/dev/null || return 1
+    st=$(sed 's/^[^)]*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f1)
+    case "$st" in
+        Z|X|x) return 1 ;;
+    esac
+    return 0
+}
+
+# Wait (bounded) for a PID to disappear. Used by stop, so a restart never starts
+# a second daemon while the first one is still winding down.
+wait_pid_gone() {
+    pid=$1
+    budget=${2:-40}
+    i=0
+    while pid_alive "$pid"; do
+        [ "$i" -ge "$budget" ] && return 1
+        sleep 0.25
+        i=$((i + 1))
+    done
+    return 0
+}
+
 cmd_daemon() {
     case "${1:-}" in
         start)
-            if daemon_running; then echo "RESULT=ok"; echo "daemon=1"; return 0; fi
+            # The check-then-spawn sequence is serialised: two callers cannot both
+            # decide the daemon is absent and start one each.
+            lock_acquire || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
+            if daemon_running; then
+                lock_release
+                echo "RESULT=ok"; echo "daemon=1"
+                return 0
+            fi
+            # A PID file that names a dead or foreign process is stale.
+            rm -f "$PIDFILE" 2>/dev/null
             rm -f "$STATE/stop"
             nohup "$MODDIR/bin/cellguardd" >> "$STATE/daemon.log" 2>&1 &
-            sleep 1
-            if daemon_running; then echo "RESULT=ok"; echo "daemon=1"; else echo "RESULT=error"; echo "ERROR=start_failed"; return 1; fi
+            child=$!
+            i=0
+            while [ "$i" -lt 20 ]; do
+                daemon_running && break
+                sleep 0.25
+                i=$((i + 1))
+            done
+            if daemon_running; then
+                lock_release
+                echo "RESULT=ok"; echo "daemon=1"
+                return 0
+            fi
+            kill "$child" 2>/dev/null
+            wait_pid_gone "$child" 8 || kill -9 "$child" 2>/dev/null
+            lock_release
+            echo "RESULT=error"; echo "ERROR=start_failed"
+            return 1
             ;;
         stop)
-            touch "$STATE/stop"
+            touch "$STATE/stop" 2>/dev/null
             pid=$(cat "$PIDFILE" 2>/dev/null)
-            case "$pid" in ''|*[!0-9]*) : ;; *) kill "$pid" 2>/dev/null ;; esac
-            echo "RESULT=ok"
+            case "$pid" in
+                ''|*[!0-9]*)
+                    rm -f "$PIDFILE" 2>/dev/null
+                    echo "RESULT=ok"; echo "daemon=0"
+                    return 0
+                    ;;
+            esac
+            if pid_is_cellguardd "$pid"; then
+                kill "$pid" 2>/dev/null
+                if ! wait_pid_gone "$pid" 40; then
+                    # The stop file asks for a clean exit; a process that ignores
+                    # it after 10 s is forced, then re-checked.
+                    kill -9 "$pid" 2>/dev/null
+                    if ! wait_pid_gone "$pid" 8; then
+                        echo "RESULT=error"; echo "ERROR=stop_failed"
+                        return 1
+                    fi
+                fi
+            fi
+            rm -f "$PIDFILE" 2>/dev/null
+            echo "RESULT=ok"; echo "daemon=0"
             ;;
         restart)
-            cmd_daemon stop >/dev/null
-            sleep 1
+            if ! cmd_daemon stop >/dev/null 2>&1; then
+                echo "RESULT=error"; echo "ERROR=stop_failed"
+                return 1
+            fi
+            if daemon_running; then
+                # The previous instance is still alive: starting another one would
+                # leave two engines, and claiming success would be false.
+                echo "RESULT=error"; echo "ERROR=still_running"
+                return 1
+            fi
             cmd_daemon start
             ;;
         *)
@@ -1380,7 +1565,7 @@ cmd_dump() {
     echo "CELLGUARD DIAGNOSTIC DUMP"
     echo "time=$(date 2>/dev/null)"
     echo "version=$VERSION"
-    status_out
+    status_after 20
     echo "--- config ---"
     cat "$CONF" 2>/dev/null
     echo "--- interfaces ---"

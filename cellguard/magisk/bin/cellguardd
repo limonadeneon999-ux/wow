@@ -24,18 +24,46 @@ HB_TICKS=$((60 / INTERVAL))
 mkdir -p "$STATE" 2>/dev/null
 rm -f "$STOPFILE"
 
+# Single instance, whoever starts us. mkdir is atomic: the loser exits before it
+# can write a PID or a heartbeat, so two daemons can never coexist.
+DAEMONLOCK="$STATE/.daemon.lock"
+if ! mkdir "$DAEMONLOCK" 2>/dev/null; then
+    holder=$(cat "$DAEMONLOCK/pid" 2>/dev/null)
+    case "$holder" in ''|*[!0-9]*) holder=0 ;; esac
+    if [ "$holder" -gt 0 ] 2>/dev/null && kill -0 "$holder" 2>/dev/null; then
+        exit 0
+    fi
+    # The holder is gone: take the lock over.
+    rm -rf "$DAEMONLOCK" 2>/dev/null
+    mkdir "$DAEMONLOCK" 2>/dev/null || exit 0
+fi
+echo $$ > "$DAEMONLOCK/pid" 2>/dev/null
+
 echo $$ > "$PIDFILE" 2>/dev/null
 chmod 600 "$PIDFILE" 2>/dev/null
 date +%s > "$HEARTBEAT" 2>/dev/null
 
 cleanup() {
     rm -f "$PIDFILE" 2>/dev/null
+    rm -rf "$DAEMONLOCK" 2>/dev/null
     exit 0
 }
 trap cleanup TERM INT HUP
 
 # One fork per signature instead of three cksum processes: mtime+size is enough
 # to detect a rewrite, with a checksum fallback if stat is unavailable.
+# Interruptible pause: a stop request or a signal takes effect within a second
+# instead of waiting for a whole interval, so the lock is released promptly.
+pause() {
+    left=$1
+    while [ "$left" -gt 0 ]; do
+        [ -f "$STOPFILE" ] && return 1
+        sleep 1
+        left=$((left - 1))
+    done
+    return 0
+}
+
 file_sig() {
     if [ ! -f "$1" ]; then
         echo none
@@ -75,7 +103,7 @@ while :; do
         date +%s > "$HEARTBEAT" 2>/dev/null
         hb=0
     fi
-    sleep "$INTERVAL"
+    pause "$INTERVAL" || break
 done
 
 cleanup

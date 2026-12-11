@@ -42,6 +42,9 @@ section() { printf '\n\033[1m%s\033[0m\n' "$1"; }
 reset_env() {
     # A lock left by the previous test must not leak into the next one.
     rm -rf "$CELLGUARD_STATE/.lock"
+    # No daemon is expected between sections: a lock left by a dying instance
+    # would silently prevent the next start from creating one.
+    rm -rf "$CELLGUARD_STATE/.daemon.lock"
     python3 "$HERE/seed.py" "$FAKE_IPT_STATE" >/dev/null
     rm -rf "$CELLGUARD_STATE"/*.conf "$CELLGUARD_STATE"/rules.pending "$CELLGUARD_STATE"/applied.sig "$CELLGUARD_STATE"/refresh
     printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\n' > "$CELLGUARD_STATE/rules.conf"
@@ -799,6 +802,241 @@ check "candidate uid never blocked" "ACCEPT" "$(sim 10155 rmnet_data0)"
 check "validated rules restored" "2" "$(rules_of 4)"
 check "previous blocking effective again" "REJECT" "$(sim 10123 rmnet_data0)"
 check "candidate uid still allowed" "ACCEPT" "$(sim 10155 rmnet_data0)"
+
+# ---------------------------------------------------------------------------
+count_lines() { # count_lines <pattern> <file>
+    n=$(grep -c "$1" "$2" 2>/dev/null)
+    [ -n "$n" ] || n=0
+    echo "$n"
+}
+
+is_live() { # a zombie holds its PID but runs nothing
+    st=$(sed 's/^[^)]*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f1)
+    case "$st" in ''|Z|X|x) return 1 ;; esac
+    return 0
+}
+
+count_daemons() { # daemons started from this harness module directory
+    ps -eo args 2>/dev/null | grep -c "[c]ellguardd"
+}
+
+section "T45 - a snapshot is stable only when it was read under the lock"
+reset_env
+"$CTL" apply force >/dev/null
+OUT=$("$CTL" status)
+check "status taken under the lock is stable" "stable" "$(echo "$OUT" | grep '^snapshot=' | cut -d= -f2)"
+check "status listing is complete" "ok" "$(echo "$OUT" | grep '^END=' | cut -d= -f2)"
+# A competing holder: the lock is owned by another live process.
+mkdir -p "$CELLGUARD_STATE/.lock"
+sleep 30 &
+HOLDER=$!
+echo "$HOLDER" > "$CELLGUARD_STATE/.lock/pid"
+OUT=$("$CTL" status)
+check "status that could not take the lock is racy" "racy" "$(echo "$OUT" | grep '^snapshot=' | cut -d= -f2)"
+kill "$HOLDER" 2>/dev/null
+wait "$HOLDER" 2>/dev/null
+rm -rf "$CELLGUARD_STATE/.lock"
+# The listing read by an operation happens while that operation holds the lock:
+# the fake iptables records the lock state at every full-table listing.
+PROBE=$WORK/probe45
+rm -f "$PROBE"
+OUT=$(FAKE_PROBE_LOCK=$PROBE "$CTL" apply force)
+check "apply produced a stable snapshot" "stable" "$(echo "$OUT" | grep '^snapshot=' | cut -d= -f2)"
+check "apply listed the table under the lock" "0" "$(count_lines 'lock=0' "$PROBE")"
+check "apply listing was actually taken" "yes" "$([ "$(count_lines 'lock=1' "$PROBE")" -gt 0 ] && echo yes || echo no)"
+
+section "T46 - sync, panic and dump never read the table outside the lock"
+reset_env
+"$CTL" apply force >/dev/null
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\n' > "$WORK/cand46.conf"
+PROBE=$WORK/probe46
+rm -f "$PROBE"
+OUT=$(FAKE_PROBE_LOCK=$PROBE "$CTL" sync "$WORK/cand46.conf")
+check "sync snapshot stable" "stable" "$(echo "$OUT" | grep '^snapshot=' | cut -d= -f2)"
+check "sync listing complete" "ok" "$(echo "$OUT" | grep '^END=' | cut -d= -f2)"
+check "sync listed the table under the lock" "0" "$(count_lines 'lock=0' "$PROBE")"
+PROBE=$WORK/probe46b
+rm -f "$PROBE"
+OUT=$(FAKE_PROBE_LOCK=$PROBE "$CTL" panic)
+check "panic snapshot stable" "stable" "$(echo "$OUT" | grep '^snapshot=' | cut -d= -f2)"
+check "panic listed the table under the lock" "0" "$(count_lines 'lock=0' "$PROBE")"
+PROBE=$WORK/probe46c
+rm -f "$PROBE"
+OUT=$(FAKE_PROBE_LOCK=$PROBE "$CTL" dump)
+check "dump snapshot stable" "stable" "$(echo "$OUT" | grep '^snapshot=' | cut -d= -f2)"
+check "dump listed the table under the lock" "0" "$(count_lines 'lock=0' "$PROBE")"
+
+section "T47 - an unreadable family makes the reply partial, never complete"
+reset_env
+"$CTL" apply force >/dev/null
+OUT=$(FAKE_FAIL=S:TABLE "$CTL" status)
+check "reply is partial" "partial" "$(echo "$OUT" | grep '^END=' | cut -d= -f2)"
+check "v4 listing is not claimed" "0" "$(echo "$OUT" | grep '^rules_dump_4=' | cut -d= -f2)"
+check "v4 rule count is unknown" "?" "$(echo "$OUT" | grep '^rules_v4=' | cut -d= -f2)"
+check "the read itself was locked" "stable" "$(echo "$OUT" | grep '^snapshot=' | cut -d= -f2)"
+
+section "T48 - every listing carries its own record marker"
+reset_env
+"$CTL" apply force >/dev/null
+OUT=$("$CTL" status)
+check "one marker per family" "2" "$(echo "$OUT" | grep -c '^E|')"
+n4=$(echo "$OUT" | grep -c '^[RCJFU]|4|')
+m4=$(echo "$OUT" | grep '^E|4|' | cut -d'|' -f3)
+check "v4 marker matches its records" "$n4" "$m4"
+n6=$(echo "$OUT" | grep -c '^[RCJFU]|6|')
+m6=$(echo "$OUT" | grep '^E|6|' | cut -d'|' -f3)
+check "v6 marker matches its records" "$n6" "$m6"
+check "records were actually listed" "yes" "$([ "$n4" -gt 0 ] && echo yes || echo no)"
+
+section "T49 - one daemon, a real heartbeat, a stop that waits"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" daemon stop >/dev/null 2>&1
+rm -rf "$CELLGUARD_STATE/.daemon.lock" "$CELLGUARD_STATE/daemon.pid" "$CELLGUARD_STATE/daemon.heartbeat"
+( "$CTL" daemon start >/dev/null 2>&1 & "$CTL" daemon start >/dev/null 2>&1 & wait )
+check "one daemon after two concurrent starts" "1" "$(count_daemons)"
+check "daemon reported running" "1" "$(status_field daemon)"
+"$CTL" daemon start >/dev/null 2>&1
+check "a third start adds no instance" "1" "$(count_daemons)"
+rm -f "$CELLGUARD_STATE/daemon.heartbeat"
+check "missing heartbeat is not a running daemon" "0" "$(status_field daemon)"
+printf 'abc\n' > "$CELLGUARD_STATE/daemon.heartbeat"
+check "malformed heartbeat is not a running daemon" "0" "$(status_field daemon)"
+printf '%s\n' "$(( $(date +%s) + 600 ))" > "$CELLGUARD_STATE/daemon.heartbeat"
+check "future heartbeat is not a running daemon" "0" "$(status_field daemon)"
+printf '%s\n' "$(( $(date +%s) - 600 ))" > "$CELLGUARD_STATE/daemon.heartbeat"
+check "stale heartbeat is not a running daemon" "0" "$(status_field daemon)"
+date +%s > "$CELLGUARD_STATE/daemon.heartbeat"
+check "fresh heartbeat is a running daemon" "1" "$(status_field daemon)"
+PID=$(cat "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+OUT=$("$CTL" daemon stop)
+check "stop reports success" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the process is gone when stop returns" "0" "$(is_live "$PID" && echo 1 || echo 0)"
+check "no daemon left" "0" "$(count_daemons)"
+# A PID file pointing at a foreign process is neither trusted nor signalled.
+sleep 60 &
+FOREIGN=$!
+echo "$FOREIGN" > "$CELLGUARD_STATE/daemon.pid"
+check "a foreign pid is not a daemon" "0" "$(status_field daemon)"
+"$CTL" daemon stop >/dev/null 2>&1
+check "the foreign process survived stop" "1" "$(kill -0 "$FOREIGN" 2>/dev/null && echo 1 || echo 0)"
+kill "$FOREIGN" 2>/dev/null
+wait "$FOREIGN" 2>/dev/null
+rm -f "$CELLGUARD_STATE/daemon.pid"
+"$CTL" daemon start >/dev/null 2>&1
+OLD=$(cat "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+OUT=$("$CTL" daemon restart)
+NEW=$(cat "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+check "restart reports success" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "restart replaced the process" "yes" "$([ -n "$OLD" ] && [ "$OLD" != "$NEW" ] && echo yes || echo no)"
+check "the old process is gone" "0" "$(is_live "$OLD" && echo 1 || echo 0)"
+check "one daemon after restart" "1" "$(count_daemons)"
+"$CTL" daemon stop >/dev/null 2>&1
+
+section "T50 - panic removes indirect jumps and keeps foreign chains"
+reset_env
+"$CTL" apply force >/dev/null
+ACT=$("$IPT" -S OUTPUT | grep -o 'CELLGUARD4_[AB]' | head -1)
+"$IPT" -A FORWARD -j "$ACT" >/dev/null
+check "indirect jump installed" "1" "$("$IPT" -S FORWARD | grep -c 'CELLGUARD4_')"
+OUT=$("$CTL" panic)
+check "panic verified" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "no CELLGUARD reference anywhere" "0" "$("$IPT" -S | grep -c 'CELLGUARD')"
+check "the foreign chain is kept" "1" "$("$IPT" -S FORWARD | grep -c -- '-j fw_FORWARD')"
+check "panic snapshot stable" "stable" "$(echo "$OUT" | grep '^snapshot=' | cut -d= -f2)"
+# Panic left the configuration disabled: re-enable it before the failing attempt.
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\n' > "$CELLGUARD_STATE/rules.conf"
+"$CTL" apply force >/dev/null
+check "rules reinstalled before the failing panic" "1" "$(count_jumps)"
+printf 'probe\n' > "$CELLGUARD_STATE/keepme"
+OUT=$(FAKE_FAIL="D:OUTPUT" "$CTL" panic)
+check "panic with a failing delete is an error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the state directory is preserved on failure" "yes" "$([ -f "$CELLGUARD_STATE/keepme" ] && echo yes || echo no)"
+rm -f "$CELLGUARD_STATE/keepme"
+"$CTL" panic >/dev/null 2>&1
+
+section "T51 - last_apply is a real timestamp or nothing"
+reset_env
+rm -f "$CELLGUARD_STATE/last_apply"
+"$CTL" apply force >/dev/null
+LA=$(status_field last_apply)
+check "timestamp is a positive integer" "yes" "$(printf '%s' "$LA" | grep -qE '^[0-9]+$' && [ "$LA" -gt 0 ] && echo yes || echo no)"
+printf 'abc\n' > "$CELLGUARD_STATE/last_apply"
+check "a malformed file is reported raw" "abc" "$(status_field last_apply)"
+
+# ---------------------------------------------------------------------------
+rezip() { # rezip -> rebuilds $WORK/mod.zip from the current modsrc, prints its sha
+    rm -f "$WORK/mod.zip"
+    ( cd "$WORK/modsrc" && python3 -m zipfile -c "$WORK/mod.zip" . >/dev/null )
+    sha256sum "$WORK/mod.zip" | cut -d' ' -f1
+}
+
+section "T52 - an update whose engine cannot run is rolled back"
+reset_env
+"$CTL" apply force >/dev/null
+make_module_zip
+old_sha=$(sha256sum "$CELLGUARD_MODDIR/bin/cellguardctl" | cut -d' ' -f1)
+# The archive is valid (its checksum matches) but the new engine cannot answer.
+printf '#!/bin/sh\nexit 1\n' > "$WORK/modsrc/bin/cellguardctl"
+sha=$(rezip)
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
+check "broken engine refused" "new_engine_broken" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "previous engine restored" "$old_sha" "$(sha256sum "$CELLGUARD_MODDIR/bin/cellguardctl" | cut -d' ' -f1)"
+check "rules still applied" "2" "$(rules_of 4)"
+check "daemon restarted on the old engine" "yes" "$([ -f "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+check "no leftover .new" "0" "$([ -d "$CELLGUARD_MODDIR.new" ] && echo 1 || echo 0)"
+check "no leftover .old" "0" "$([ -d "$CELLGUARD_MODDIR.old" ] && echo 1 || echo 0)"
+"$CTL" daemon stop >/dev/null 2>&1
+
+section "T53 - the installer refuses unexpected entries and links"
+reset_env
+"$CTL" apply force >/dev/null
+make_module_zip
+printf '#!/bin/sh\nrm -rf /\n' > "$WORK/modsrc/evil.sh"
+sha=$(rezip)
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
+check "unexpected entry refused" "unexpected_entry" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "module untouched" "0" "$([ -e "$CELLGUARD_MODDIR/evil.sh" ] && echo 1 || echo 0)"
+check "rules still applied" "2" "$(rules_of 4)"
+rm -f "$WORK/modsrc/evil.sh"
+# A real symlink entry: python's zipfile stores a link as a regular file, so the
+# archive is rewritten with the link mode bit that unzip honours.
+python3 - "$WORK/modsrc" "$WORK/mod.zip" <<'PYZIP'
+import os, sys, zipfile
+root, out = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for base, _, files in os.walk(root):
+        for name in files:
+            path = os.path.join(base, name)
+            z.write(path, os.path.relpath(path, root))
+    info = zipfile.ZipInfo("bin/link")
+    info.create_system = 3
+    info.external_attr = (0o120777 << 16)
+    z.writestr(info, "/system/bin/sh")
+PYZIP
+sha=$(sha256sum "$WORK/mod.zip" | cut -d' ' -f1)
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
+check "symlink refused" "symlink_entry" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "no link installed" "0" "$([ -L "$CELLGUARD_MODDIR/bin/link" ] && echo 1 || echo 0)"
+rm -f "$WORK/modsrc/bin/link"
+"$CTL" daemon stop >/dev/null 2>&1
+
+section "T54 - the install reports whether the configuration could be applied"
+reset_env
+make_module_zip
+sha=$(sha256sum "$WORK/mod.zip" | cut -d' ' -f1)
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
+check "install succeeded" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "apply reported ok" "ok" "$(echo "$OUT" | grep '^APPLY=' | cut -d= -f2)"
+check "version reported" "yes" "$(echo "$OUT" | grep -q '^VERSION=1\.' && echo yes || echo no)"
+# A configuration the engine rejects is not an install failure, but it must be
+# visible: the app must not read "installed" as "enforced".
+printf 'CELLGUARD 1\nenabled=1\nmode=none\nblocked=10123\n' > "$CELLGUARD_STATE/rules.conf"
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
+check "install still ok" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "apply reported as failed" "error" "$(echo "$OUT" | grep '^APPLY=' | cut -d= -f2)"
+check "apply error reported" "config_bad_mode" "$(echo "$OUT" | grep '^APPLY_ERROR=' | cut -d= -f2)"
+"$CTL" daemon stop >/dev/null 2>&1
 
 # ---------------------------------------------------------------------------
 printf '\n==========================================\n'
