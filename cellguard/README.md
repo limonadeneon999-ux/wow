@@ -31,7 +31,9 @@ Téléchargements directs (dernière version publiée, 1.0.7) :
 > identité** et **ne peut pas remplacer la 1.0.0 en place** : il faut désinstaller
 > puis réinstaller, sans perdre les règles (le moteur les conserve). Les versions
 > 1.0.1 à 1.0.7 partagent cette identité : elles se mettent à jour normalement.
-> La 1.0.8 devra être signée avec la même clé pour se mettre à jour en place.
+> La 1.0.9 devra être signée avec la clé de release (identité 1.0.1+) pour se
+> mettre à jour en place par-dessus la 1.0.7. L'APK QA de `dist/` utilise une
+> autre identité : désinstaller avant de l'installer.
 > Procédure et vérification : [docs/SECURITY.md](docs/SECURITY.md).
 
 ### Artefacts 1.0.9 (dans `dist/`)
@@ -126,7 +128,7 @@ Ce dépôt contient une application complète, compilable et installable :
 
 | Élément | État |
 |---|---|
-| Application Android (Kotlin / Jetpack Compose / Material 3) | Compilée ; APK **non signé** en 1.0.8 (clé absente), APK signé en 1.0.7 |
+| Application Android (Kotlin / Jetpack Compose / Material 3) | Compilée ; APK release signé en 1.0.7 (clé de release) et APK release 1.0.9 signé avec une clé **QA jetable** (clé de release absente de l'environnement) |
 | Moteur de filtrage root (iptables / ip6tables) | Écrit, testé par harnais automatisé |
 | Module Magisk (installation, démarrage, désinstallation, action d'urgence) | Complet, ZIP produit |
 | Tests unitaires JVM | 202 tests, tous verts |
