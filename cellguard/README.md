@@ -11,9 +11,9 @@ réseau normal.
 > **Dépôt** : <https://github.com/limonadeneon999-ux/wow>
 > **Branche** : [`feature/cellguard-android-firewall`](https://github.com/limonadeneon999-ux/wow/tree/feature/cellguard-android-firewall)
 > **Release** : [`cellguard-v1.0.7`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.7)
-> **Version du code** : 1.0.8 (`versionCode` 9) — **non publiée**, voir ci-dessous
+> **Version du code** : 1.0.9 (`versionCode` 10) — **non publiée**, voir ci-dessous
 
-> ⚠️ **La 1.0.8 n'est pas publiée.** Le code et les tests sont prêts, mais la clé
+> ⚠️ **La 1.0.9 n'est pas publiée.** Le code et les tests sont prêts, mais la clé
 > de signature (identité `6e69a381…fd92be`, partagée par 1.0.1 → 1.0.7) n'est pas
 > disponible dans l'environnement de build, et elle n'est pas versionnée — par
 > conception. Publier un APK signé avec une autre clé empêcherait la mise à jour
@@ -33,6 +33,44 @@ Téléchargements directs (dernière version publiée, 1.0.7) :
 > 1.0.1 à 1.0.7 partagent cette identité : elles se mettent à jour normalement.
 > La 1.0.8 devra être signée avec la même clé pour se mettre à jour en place.
 > Procédure et vérification : [docs/SECURITY.md](docs/SECURITY.md).
+
+### Artefacts 1.0.9 (dans `dist/`)
+
+| Fichier | Nature | Remarque |
+|---|---|---|
+| `cellguard-1.0.9-qa.apk` | APK **release** (R8, 2,9 Mo), signé avec une clé **QA jetable** (`CN=CELLGUARD QA`) | Installable, mais **identité de signature différente** de la 1.0.7 : désinstaller l'ancienne version avant d'installer celle-ci. Ce n'est pas l'artefact de production — celui-ci exige la clé de release, absente de l'environnement (voir §Limites). |
+| `cellguard-module-1.0.9.zip` | Module Magisk (`VERSION=1.0.9`, `versionCode 10`) | Flasheable via Magisk ou installable depuis l'écran Paramètres de l'application. |
+| `SHA256SUMS` | Empreintes SHA-256 | Vérifier avant installation : `sha256sum -c SHA256SUMS`. |
+
+L'APK embarque le ZIP du module : l'écran Paramètres peut (ré)installer le
+moteur sans redémarrer en recovery, et vérifie l'empreinte avant de l'exécuter.
+
+### Nouveautés 1.0.9 — une preuve incomplète n'est pas une preuve
+
+La 1.0.8 refusait une preuve périmée ; elle acceptait encore une preuve
+partielle. La 1.0.9 ferme dix voies par lesquelles une réponse tronquée, un
+compteur incohérent, un horodatage illisible, un démon mort, une commande root
+annulée ou un `dump` non vérifié pouvaient devenir un état affiché.
+
+- le relevé du noyau est publié par famille, avec un marqueur de fin : un
+  enregistrement manquant, dupliqué ou arrivé après son marqueur rend la liste
+  illisible au lieu d'être silencieusement ignoré ;
+- les compteurs annoncés (`rules_*`, `chains_*`, `foreign_jumps_*`,
+  `unparsed_*`) sont confrontés au listing : un écart donne `COUNTER_MISMATCH` ;
+- `last_apply` vide, négatif ou non numérique est refusé (`invalidKeys`) au lieu
+  de valoir « jamais appliqué » ;
+- `ACTIVE` exige un démon vivant, un relevé stable et complet, et une
+  configuration acceptée par le moteur ;
+- une commande root annulée est réellement tuée, et une commande dont un
+  sous-processus garde le tube ne bloque plus la réponse ;
+- l'installeur refuse une archive qui contient une entrée inattendue ou un lien
+  symbolique, exécute le nouveau moteur **avant** de supprimer l'ancien, et
+  revient en arrière s'il ne répond pas ; il rapporte séparément `APPLY=` (la
+  configuration a-t-elle pu être appliquée ?) ;
+- l'adoption d'une configuration moteur orpheline n'a lieu qu'avec un `dump`
+  complet, des UID tous connus et un statut stable.
+
+Détail des défauts, reproductions et tests : `docs/TESTS.md` §6.8.
 
 ### Nouveautés 1.0.8 — une preuve ne survit pas à un changement de réseau
 

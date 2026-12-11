@@ -91,6 +91,29 @@ cd engine-tests && ./run.sh
   `CELLGUARD_IPT4`, `CELLGUARD_IPT6`).
 - Aucun test sur appareil physique : ne jamais affirmer le contraire.
 
+## 1.0.9 — Une preuve incomplète n'est pas une preuve (2026-12-07)
+
+- `cellguardctl status` termine chaque famille par `E|f|n` (nombre
+  d'enregistrements émis) ; l'application compare ce marqueur, les compteurs et
+  le listing (`RuleVerifier.counters()` → `COUNTER_MISMATCH`).
+- Une ligne que le parseur ne comprend pas devient `?|…` dans `unparsedRules`
+  au lieu d'être ignorée ; un enregistrement après le marqueur de sa famille est
+  refusé (`RULES_UNREADABLE`).
+- `last_apply` : entier > 0 ou chaîne vide ; toute autre valeur est invalide et
+  ne produit pas d'horodatage.
+- `ProtectionEvaluator` exige `daemonRunning` + `snapshot=stable` + `complete`
+  + `config_error` vide + compteurs cohérents avant `ACTIVE`.
+- `RootShell` : attente par sondage annulable, lecture par thread démon (un
+  petit-fils qui garde le tube ne bloque plus), `destroy`/`destroyForcibly`
+  bornés en `NonCancellable`, plafond de sortie.
+- `cellguard-install.sh` : liste blanche des entrées de premier niveau, refus
+  des liens, `cellguardctl version` avant bascule, retour arrière automatique,
+  `APPLY=`/`APPLY_ERROR=` rapportés.
+- Fixtures de test : `StatusFacts.kt` dérive compteurs et marqueurs du listing ;
+  un test ne peut plus décrire une réponse que le moteur ne sait pas produire.
+
+Tests : **229 JVM**, **339 assertions moteur**. Détail : `docs/TESTS.md` §6.8.
+
 ## 1.0.8 — Une preuve ne survit pas à un changement de réseau (2026-12-07)
 
 Audit D26–D28. Chaque défaut a été **reproduit** : la logique 1.0.7 est
