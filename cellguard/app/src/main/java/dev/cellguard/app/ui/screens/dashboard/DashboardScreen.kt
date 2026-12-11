@@ -406,9 +406,10 @@ private fun NetworkCard(network: NetInfo) {
                     style = MaterialTheme.typography.titleMedium,
                     color = palette.textPrimary,
                 )
-                if (!network.operatorName.isNullOrBlank()) {
+                val operator = network.operatorName
+                if (!operator.isNullOrBlank()) {
                     Text(
-                        text = network.operatorName!!,
+                        text = operator,
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary,
                     )

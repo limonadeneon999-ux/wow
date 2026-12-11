@@ -27,6 +27,10 @@ object EngineStatusParser {
         "proto", "version", "module", "daemon", "enabled", "mode", "cell_ifaces",
         "blocked_uids", "iptables", "ip6tables", "rules_dump_4", "rules_dump_6",
         "rules_v4", "rules_v6", "jump_v4", "jump_v6", "last_error", "warnings",
+        // The engine announces what it listed; a reply without these counters
+        // cannot be checked against the listing it carries.
+        "chains_v4", "chains_v6", "foreign_jumps_v4", "foreign_jumps_v6",
+        "unparsed_v4", "unparsed_v6", "last_apply",
         // Without these two the reply says nothing about how the interfaces were
         // obtained or whether the listing was taken under the lock: a missing
         // value must never be read as the reassuring one.
@@ -78,8 +82,15 @@ object EngineStatusParser {
         if (source != null && source !in INTERFACES_SOURCES) invalid += "interfaces_source"
         val mode = BlockMode.fromWire(map["mode"])
         if (map["mode"] != null && mode == null) invalid += "mode"
-        val lastApply = map["last_apply"]?.toLongOrNull()
-        if (map["last_apply"] != null && lastApply == null) invalid += "last_apply"
+        // last_apply: the engine prints the raw content of its timestamp file.
+        // An empty value is its documented "nothing applied yet" (the file does
+        // not exist on a fresh install); anything that is not a positive number
+        // is a malformed reply, never a missing one.
+        val lastApplyRaw = map["last_apply"]
+        val lastApply = lastApplyRaw?.takeIf { it.isNotEmpty() }?.toLongOrNull()?.takeIf { it > 0 }
+        if (lastApplyRaw != null && lastApplyRaw.isNotEmpty() && lastApply == null) {
+            invalid += "last_apply"
+        }
         return EngineStatus(
             reachable = true,
             version = map["version"].orEmpty(),
@@ -88,14 +99,20 @@ object EngineStatusParser {
             enabled = flag("enabled"),
             mode = mode,
             cellInterfaces = map["cell_ifaces"].orEmpty().split(' ').filter { it.isNotBlank() },
-            blockedUidCount = int("blocked_uids") ?: 0,
+            blockedUidCount = int("blocked_uids"),
             iptables = flag("iptables"),
             ip6tables = flag("ip6tables"),
             jumpV4 = flag("jump_v4"),
             jumpV6 = flag("jump_v6"),
-            rulesV4 = int("rules_v4") ?: 0,
-            rulesV6 = int("rules_v6") ?: 0,
-            lastApplyAt = lastApply?.takeIf { it > 0 },
+            rulesV4 = int("rules_v4"),
+            rulesV6 = int("rules_v6"),
+            chainsV4 = int("chains_v4"),
+            chainsV6 = int("chains_v6"),
+            foreignJumpCountV4 = int("foreign_jumps_v4"),
+            foreignJumpCountV6 = int("foreign_jumps_v6"),
+            unparsedCountV4 = int("unparsed_v4"),
+            unparsedCountV6 = int("unparsed_v6"),
+            lastApplyAt = lastApply,
             lastError = map["last_error"]?.takeIf { it.isNotBlank() },
             warnings = map["warnings"].orEmpty().split(' ').filter { it.isNotBlank() },
             rules = listing.rules,
@@ -103,7 +120,12 @@ object EngineStatusParser {
             unparsedRules = listing.unparsed,
             rulesReadableV4 = flag("rules_dump_4"),
             rulesReadableV6 = flag("rules_dump_6"),
-            proto = int("proto") ?: 0,
+            proto = int("proto"),
+            listingRecordsV4 = listing.markerV4,
+            listingRecordsV6 = listing.markerV6,
+            // END=partial: the engine could not list an accessible family. The
+            // reply is readable, but it is not a complete picture of the kernel.
+            listingPartial = map["END"] == "partial",
             // A reply is complete only when it ended with END=ok AND carries every
             // mandatory key exactly once, with values the protocol allows.
             complete = map["END"] == "ok" && pairs.duplicates.isEmpty() &&
@@ -190,11 +212,19 @@ object EngineStatusParser {
         val chains: List<String>,
         val foreignJumps: List<InstalledJump>,
         val unparsed: List<String>,
+        /** Record count each family's own E| marker announced. */
+        val markerV4: Int? = null,
+        val markerV6: Int? = null,
     )
 
     /**
-     * One "R|", "J|", "C|", "F|" or "U|" line per fact. Lines are collected in
+     * One "R|", "J|", "C|", "F|", "U|" or "E|" line per fact. Lines are collected in
      * order and never collapsed, so duplicates stay visible to the verifier.
+     *
+     * Each family block ends with its own `E|family|count` marker. A record that
+     * comes after the marker of its family, a second marker, a marker without a
+     * count, or any line that is neither a protocol value nor a known record makes
+     * the listing unverifiable: a partial listing is never a complete one.
      */
     private fun ruleListing(raw: String): Listing {
         val rules = mutableListOf<InstalledRule>()
@@ -202,8 +232,23 @@ object EngineStatusParser {
         val chains = mutableListOf<String>()
         val foreign = mutableListOf<InstalledJump>()
         val unparsed = mutableListOf<String>()
+        var markerV4: Int? = null
+        var markerV6: Int? = null
+        var closed4 = false
+        var closed6 = false
         raw.lineSequence().forEach { line ->
             val trimmed = line.trim()
+            if (trimmed.isEmpty()) return@forEach
+            val family = when {
+                trimmed.startsWith("R|") || trimmed.startsWith("J|") || trimmed.startsWith("C|") ||
+                    trimmed.startsWith("F|") || trimmed.startsWith("U|") ->
+                    familyOf(trimmed.substringAfter('|'))
+                else -> null
+            }
+            if (family != null && ((family == "4" && closed4) || (family == "6" && closed6))) {
+                unparsed += "$family|$trimmed"
+                return@forEach
+            }
             when {
                 trimmed.startsWith("R|") -> {
                     val body = trimmed.removePrefix("R|")
@@ -233,9 +278,29 @@ object EngineStatusParser {
                     }
                 }
                 trimmed.startsWith("U|") -> unparsed += trimmed.removePrefix("U|")
+                trimmed.startsWith("E|") -> {
+                    val body = trimmed.removePrefix("E|")
+                    val parts = body.split('|')
+                    val count = parts.getOrNull(1)?.toIntOrNull()
+                    when {
+                        parts.size != 2 || count == null || count < 0 -> unparsed += "?|$trimmed"
+                        parts[0] == "4" && markerV4 == null -> {
+                            markerV4 = count
+                            closed4 = true
+                        }
+                        parts[0] == "6" && markerV6 == null -> {
+                            markerV6 = count
+                            closed6 = true
+                        }
+                        else -> unparsed += "?|$trimmed"
+                    }
+                }
+                // A line that is neither a protocol value nor a known record is
+                // never dropped: it may be exactly the rule that was added.
+                !trimmed.contains('=') -> unparsed += "?|$trimmed"
             }
         }
-        return Listing(rules, jumps, chains, foreign, unparsed)
+        return Listing(rules, jumps, chains, foreign, unparsed, markerV4, markerV6)
     }
 
     /** Family prefix used to attach an unparsed line to its family. */

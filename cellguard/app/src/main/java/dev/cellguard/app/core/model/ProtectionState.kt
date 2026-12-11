@@ -121,6 +121,12 @@ enum class ProtectionIssue {
 
     /** Android no longer reports network changes: no state is current. */
     NETWORK_MONITOR_FAILED,
+
+    /** The engine's counters disagree with the listing it sent: partial proof. */
+    COUNTER_MISMATCH,
+
+    /** The rules are installed, but no daemon maintains them across changes. */
+    DAEMON_STOPPED,
 }
 
 /** Result of the evaluation: the state to display and, when relevant, why. */

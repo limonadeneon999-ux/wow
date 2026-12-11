@@ -1,6 +1,7 @@
 package dev.cellguard.app.data.engine
 
 import dev.cellguard.app.core.engine.ApplyVerifier
+import dev.cellguard.app.core.engine.EngineDumpParser
 import dev.cellguard.app.core.engine.EngineStatusParser
 import dev.cellguard.app.core.engine.ProtectionEvaluator
 import dev.cellguard.app.core.engine.RuleTransaction
@@ -579,58 +580,52 @@ class EngineCoordinator(
      * install over a running module, wiped data, signature migration), adopt the
      * engine configuration instead of wiping the rules the user had chosen.
      *
-     * Returns false when the engine holds UIDs that cannot be mapped back to an
-     * installed application: rebuilding a partial configuration would silently
-     * unblock the others, so the caller must refuse to apply anything.
+     * Nothing is adopted from a status that is not a fact, and nothing is written
+     * to DataStore until the dump has been read back against a second status: a
+     * racy, partial or contradictory reply describes a configuration the engine
+     * may not hold any more.
+     *
+     * Returns false when the engine's configuration cannot be proven or holds UIDs
+     * that cannot be mapped back to an installed application: rebuilding a partial
+     * configuration would silently unblock the others.
      */
     private suspend fun adoptEngineConfigurationLocked(apps: List<AppEntry>, status: EngineStatus): Boolean {
         val current = rulesRepository.current()
         if (current.blockedPackages.isNotEmpty()) return true
         if (!status.reachable || !status.moduleInstalled) return true
         if (status.blockedUidCount == 0) return true
+        val issue = adoptionStatusIssue(status)
+        if (issue != null) return refuseAdoption("statut non probant (${issue.name.lowercase()})")
         _status.value = status
-        val dumped = engine.blockedUids()
-        if (dumped == null) {
-            // The dump could not be read as a whole. Treating it as an empty list
-            // would let the next apply wipe every rule the engine still enforces.
-            record(
-                packageName = "engine",
-                label = "Configuration",
-                action = "ADOPT",
-                detail = "Reprise refusée : le dump du moteur est incomplet ou illisible",
-                success = false,
-            )
-            return false
+        val config = EngineDumpParser.config(engine.dump())
+            ?: return refuseAdoption("le dump du moteur est incomplet ou illisible")
+        // The dump and the status are two different commands: the engine must
+        // report the same configuration after the dump as before it.
+        val after = engine.status()
+        val coherent = after.enabled == status.enabled &&
+            after.mode == status.mode &&
+            after.blockedUidCount == status.blockedUidCount &&
+            after.blockedUidCount == config.uids.size &&
+            after.enabled == config.enabled &&
+            after.mode == config.mode
+        if (adoptionStatusIssue(after) != null || !coherent) {
+            return refuseAdoption("la configuration du moteur n'a pas été confirmée")
         }
-        val uids = dumped.toSet()
+        val uids = config.uids.toSet()
         if (uids.isEmpty()) return true
         val mapped = apps.filter { it.uid in uids }
         val unmapped = uids - mapped.map { it.uid }.toSet()
         if (unmapped.isNotEmpty()) {
-            record(
-                packageName = "engine",
-                label = "Configuration",
-                action = "ADOPT",
-                detail = "Reprise refusée : ${unmapped.size} UID du moteur sans application installée " +
+            return refuseAdoption(
+                "${unmapped.size} UID du moteur sans application installée " +
                     "(${unmapped.sorted().joinToString(",")})",
-                success = false,
             )
-            return false
-        }
-        val mode = status.mode
-        if (mode == null) {
-            record(
-                packageName = "engine",
-                label = "Configuration",
-                action = "ADOPT",
-                detail = "Reprise refusée : mode du moteur invalide",
-                success = false,
-            )
-            return false
         }
         val packages = mapped.map { it.packageName }.toSet()
         val saved = runCatching {
-            rulesRepository.replace(current.copy(enabled = status.enabled, mode = mode, blockedPackages = packages))
+            rulesRepository.replace(
+                current.copy(enabled = config.enabled, mode = config.mode, blockedPackages = packages)
+            )
         }.isSuccess
         record(
             packageName = "engine",
@@ -644,6 +639,28 @@ class EngineCoordinator(
             success = saved,
         )
         return saved
+    }
+
+    private suspend fun refuseAdoption(reason: String): Boolean {
+        record(
+            packageName = "engine",
+            label = "Configuration",
+            action = "ADOPT",
+            detail = "Reprise refusée : $reason",
+            success = false,
+        )
+        return false
+    }
+
+    /** Why a status cannot be the base of an adoption, or null when it can. */
+    private fun adoptionStatusIssue(status: EngineStatus): ProtectionIssue? {
+        EngineStatusParser.protocolIssue(status)?.let { return it }
+        if (status.invalidKeys.isNotEmpty()) return ProtectionIssue.PROTOCOL_VALUE_INVALID
+        if (!status.complete) return ProtectionIssue.PROTOCOL_INCOMPLETE
+        if (status.racySnapshot) return ProtectionIssue.SNAPSHOT_UNSTABLE
+        if (status.configError != null) return ProtectionIssue.CONFIG_INVALID
+        if (status.mode == null) return ProtectionIssue.PROTOCOL_VALUE_INVALID
+        return null
     }
 
     private fun uidsFor(rules: RuleSet, apps: List<AppEntry>): List<Int> =

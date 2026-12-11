@@ -1,7 +1,6 @@
 package dev.cellguard.app.data.engine
 
 import android.content.Context
-import dev.cellguard.app.core.engine.EngineDumpParser
 import dev.cellguard.app.core.engine.EngineStatusParser
 import dev.cellguard.app.core.engine.RuleConfigBuilder
 import dev.cellguard.app.core.model.CommandResult
@@ -93,8 +92,6 @@ class EngineRepository(
      * UIDs the engine is currently configured to block, or null when the dump
      * cannot be read as a whole. Null is "unknown", never "nothing blocked".
      */
-    override suspend fun blockedUids(): List<Int>? = EngineDumpParser.blockedUids(dump())
-
     override suspend fun restartDaemon(): EngineCommand = execute("$CTL daemon restart")
 
     override suspend fun installModule(): CommandResult = withContext(Dispatchers.IO) {

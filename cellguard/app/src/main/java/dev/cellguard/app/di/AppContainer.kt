@@ -16,7 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -56,12 +56,15 @@ class AppContainer(context: Context) {
     fun start() {
         applicationScope.launch { journalRepository.load() }
         applicationScope.launch {
-            networkMonitor.observe().collectLatest { info ->
+            // conflate(), not collectLatest(): a new network event must never cancel
+            // a root command in flight. The verification runs to completion, and the
+            // next event then verifies the network that actually exists.
+            networkMonitor.observe().conflate().collect { info ->
                 coordinator.onNetworkChanged(info)
                 if (info.subscriptionFailed) {
                     // The network is unknown: no state may be claimed, and pushing
                     // an interface list now would be a guess.
-                    return@collectLatest
+                    return@collect
                 }
                 // A network event may add or remove a cellular interface, even when
                 // the active network is Wi-Fi. One verification re-syncs the list,

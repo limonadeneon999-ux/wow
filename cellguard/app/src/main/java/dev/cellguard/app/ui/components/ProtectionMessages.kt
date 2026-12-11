@@ -38,6 +38,8 @@ fun ProtectionIssue?.shortLabel(): String = when (this) {
     ProtectionIssue.PROTOCOL_VALUE_INVALID -> "Valeur du moteur invalide"
     ProtectionIssue.INTERFACE_SOURCE_INVALID -> "Liste d'interfaces du moteur invalide"
     ProtectionIssue.NETWORK_MONITOR_FAILED -> "Surveillance du réseau interrompue"
+    ProtectionIssue.COUNTER_MISMATCH -> "Relevé du noyau incohérent"
+    ProtectionIssue.DAEMON_STOPPED -> "Surveillance du moteur arrêtée"
 }
 
 /** Full explanation, shown in the banners. */
@@ -107,6 +109,13 @@ fun ProtectionIssue?.explain(): String? = when (this) {
         "Le moteur a renvoyé une valeur qui n'appartient pas au protocole (par exemple rules_v4=?). Elle n'est pas lue comme 0 : l'état ne peut pas être prouvé. Réinstallez le module."
     ProtectionIssue.INTERFACE_SOURCE_INVALID ->
         "La liste d'interfaces enregistrée par le moteur est invalide : le moteur refuse d'appliquer une configuration sur une liste qu'il ne peut pas lire. Corrigez-la depuis l'application."
+    ProtectionIssue.COUNTER_MISMATCH ->
+        "Le moteur annonce plus d'objets (règles, chaînes, renvois) que son relevé n'en contient : " +
+            "le relevé est partiel et ne prouve rien."
+    ProtectionIssue.DAEMON_STOPPED ->
+        "Les règles sont installées, mais le démon CELLGUARD ne tourne pas : si le réseau change " +
+            "alors que l'application est fermée, elles ne seront pas réappliquées. " +
+            "Redémarrez le moteur depuis Diagnostic."
     ProtectionIssue.NETWORK_MONITOR_FAILED ->
         "Android ne transmet plus les changements de réseau : l'application ne peut plus savoir si le réseau a changé. Aucun état n'est affiché comme actuel jusqu'au rétablissement de la surveillance."
 }

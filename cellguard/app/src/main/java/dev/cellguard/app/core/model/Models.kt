@@ -94,6 +94,20 @@ data class EngineStatus(
     val configError: String? = null,
     /** Where the interface list comes from: "app", "sysfs" or "none". */
     val interfacesSource: String? = null,
+    /** CELLGUARD chains the engine announced for each family. */
+    val chainsV4: Int = 0,
+    val chainsV6: Int = 0,
+    /** Jumps to a CELLGUARD chain outside OUTPUT, as announced by the engine. */
+    val foreignJumpCountV4: Int = 0,
+    val foreignJumpCountV6: Int = 0,
+    /** Rules the engine could not describe, as announced for each family. */
+    val unparsedCountV4: Int = 0,
+    val unparsedCountV6: Int = 0,
+    /** Record count announced by each family's own E| marker (null when absent). */
+    val listingRecordsV4: Int? = null,
+    val listingRecordsV6: Int? = null,
+    /** True when the engine could not list an accessible family (END=partial). */
+    val listingPartial: Boolean = false,
     /** True when the listing was taken without the engine lock (may catch a swap). */
     val racySnapshot: Boolean = false,
     /** Keys whose value is not a valid protocol value: never read as false or 0. */

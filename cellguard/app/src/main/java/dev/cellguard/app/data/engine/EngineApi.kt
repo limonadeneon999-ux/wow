@@ -18,7 +18,6 @@ interface EngineApi {
     suspend fun panic(): EngineCommand
     suspend fun selfTest(): EngineCommand
     suspend fun dump(): String
-    suspend fun blockedUids(): List<Int>?
     suspend fun restartDaemon(): EngineCommand
     suspend fun installModule(): CommandResult
 }

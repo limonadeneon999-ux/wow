@@ -11,8 +11,9 @@ import dev.cellguard.app.core.model.RuleSet
  * Turns the verified engine status into the only states the interface may
  * display. Nothing is claimed without proof:
  *
- * - ACTIVE: same mode, same UIDs, and the exact expected rules in both families,
- *   behind exactly one jump, with nothing left in the other chain;
+ * - ACTIVE: same mode, same UIDs, the exact expected rules in both families
+ *   behind exactly one jump with nothing left in the other chain, and a live
+ *   daemon that maintains them when the network changes without the app;
  * - OFF: reachable engine, disabled configuration, no UID, no rule, no jump;
  * - PENDING: saved but not adopted yet, or no cellular interface;
  * - ERROR: anything that cannot be proven.
@@ -48,7 +49,17 @@ object ProtectionEvaluator {
         // A specific diagnosis is more useful than "incomplete": an invalid value
         // also makes the reply incomplete, but the cause is the value.
         if (status.invalidKeys.isNotEmpty()) return error(ProtectionIssue.PROTOCOL_VALUE_INVALID)
-        if (!status.complete) return error(ProtectionIssue.PROTOCOL_INCOMPLETE)
+        if (!status.complete) {
+            // A partial listing names the family the engine could not read.
+            if (status.listingPartial) {
+                if (!status.iptables) return error(ProtectionIssue.IPV4_BACKEND_MISSING)
+                if (!status.ip6tables) return error(ProtectionIssue.IPV6_BACKEND_MISSING)
+                if (!status.rulesReadableV4 || !status.rulesReadableV6) {
+                    return error(ProtectionIssue.RULES_UNREADABLE)
+                }
+            }
+            return error(ProtectionIssue.PROTOCOL_INCOMPLETE)
+        }
         // A listing taken without the engine lock may have caught a chain swap:
         // the rules it shows cannot be used to claim anything.
         if (status.racySnapshot) return error(ProtectionIssue.SNAPSHOT_UNSTABLE)
@@ -97,11 +108,16 @@ object ProtectionEvaluator {
         if (uids.isEmpty()) {
             RuleVerifier.checkEmpty(4, status).let { if (!it.ok) return error(it.issue!!) }
             RuleVerifier.checkEmpty(6, status).let { if (!it.ok) return error(it.issue!!) }
-            return active()
+        } else {
+            RuleVerifier.checkFamily(4, status, uids, rules.mode).let { if (!it.ok) return error(it.issue!!) }
+            RuleVerifier.checkFamily(6, status, uids, rules.mode).let { if (!it.ok) return error(it.issue!!) }
         }
-
-        RuleVerifier.checkFamily(4, status, uids, rules.mode).let { if (!it.ok) return error(it.issue!!) }
-        RuleVerifier.checkFamily(6, status, uids, rules.mode).let { if (!it.ok) return error(it.issue!!) }
+        // The rules are right now. They may not be right in a minute: the app is
+        // not running when it is closed, and the interfaces change without it. The
+        // daemon is what re-applies the rules on those changes, so without a live,
+        // heartbeating daemon the protection is installed but not maintained, and
+        // that is exactly what the state says.
+        if (!status.daemonRunning) return pending(ProtectionIssue.DAEMON_STOPPED)
         return active()
     }
 

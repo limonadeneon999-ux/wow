@@ -50,6 +50,38 @@ object RuleVerifier {
         }
     }
 
+    /**
+     * The counters the engine announced must describe exactly what it listed.
+     *
+     * A reply that announces two rules and lists one is not a short listing: it
+     * is a reply whose counts and content disagree, and the missing record may be
+     * the residual rule that decides between ACTIVE and ERROR. Every counter is
+     * compared, including the record count each family's own marker carries.
+     */
+    private fun counters(family: Int, status: EngineStatus): ProtectionIssue? {
+        val rules = status.rules.count { it.family == family }
+        val chains = status.chains.count { it.startsWith(prefix(family)) }
+        val foreign = status.foreignJumps.count { it.family == family }
+        val unparsed = status.unparsedRules.count { it.startsWith("$family|") }
+        val jumps = status.jumps.count { it.family == family }
+        val announcedRules = if (family == 4) status.rulesV4 else status.rulesV6
+        val announcedChains = if (family == 4) status.chainsV4 else status.chainsV6
+        val announcedForeign = if (family == 4) status.foreignJumpCountV4 else status.foreignJumpCountV6
+        val announcedUnparsed = if (family == 4) status.unparsedCountV4 else status.unparsedCountV6
+        val marker = if (family == 4) status.listingRecordsV4 else status.listingRecordsV6
+        if (announcedRules != rules) return ProtectionIssue.COUNTER_MISMATCH
+        if (announcedChains != chains) return ProtectionIssue.COUNTER_MISMATCH
+        if (announcedForeign != foreign) return ProtectionIssue.COUNTER_MISMATCH
+        if (announcedUnparsed != unparsed) return ProtectionIssue.COUNTER_MISMATCH
+        // The marker must exist and count every record of its family: a listing
+        // cut short loses its marker or its last records, never both silently.
+        if (marker == null) return ProtectionIssue.RULES_UNREADABLE
+        if (marker != rules + chains + foreign + unparsed + jumps) {
+            return ProtectionIssue.COUNTER_MISMATCH
+        }
+        return null
+    }
+
     private fun readable(family: Int, status: EngineStatus) =
         if (family == 4) status.rulesReadableV4 else status.rulesReadableV6
 
@@ -65,7 +97,26 @@ object RuleVerifier {
     private fun common(family: Int, status: EngineStatus): RuleCheck {
         EngineStatusParser.protocolIssue(status)?.let { return RuleCheck.bad(it) }
         if (status.invalidKeys.isNotEmpty()) return RuleCheck.bad(ProtectionIssue.PROTOCOL_VALUE_INVALID)
-        if (!status.complete) return RuleCheck.bad(ProtectionIssue.PROTOCOL_INCOMPLETE)
+        // A record that belongs to no family cannot be attributed, and an unknown
+        // line may be the very rule that changes the verdict: both make every
+        // family unverifiable.
+        if (status.unparsedRules.any { it.startsWith("?|") }) {
+            return RuleCheck.bad(ProtectionIssue.RULES_UNREADABLE)
+        }
+        if (!status.complete) {
+            // A partial listing names the family it could not read: report that
+            // cause instead of a generic "incomplete" reply.
+            if (status.listingPartial) {
+                if (!hasBackend(family, status)) {
+                    return RuleCheck.bad(
+                        if (family == 4) ProtectionIssue.IPV4_BACKEND_MISSING
+                        else ProtectionIssue.IPV6_BACKEND_MISSING,
+                    )
+                }
+                if (!readable(family, status)) return RuleCheck.bad(ProtectionIssue.RULES_UNREADABLE)
+            }
+            return RuleCheck.bad(ProtectionIssue.PROTOCOL_INCOMPLETE)
+        }
         if (status.racySnapshot) return RuleCheck.bad(ProtectionIssue.SNAPSHOT_UNSTABLE)
         if (status.configError != null) return RuleCheck.bad(ProtectionIssue.CONFIG_INVALID)
         if (!hasBackend(family, status)) {
@@ -80,6 +131,7 @@ object RuleVerifier {
         if (status.foreignJumps.any { it.family == family }) {
             return RuleCheck.bad(ProtectionIssue.FOREIGN_JUMP)
         }
+        counters(family, status)?.let { return RuleCheck.bad(it) }
         val known = chainNames(family)
         if (status.chains.filter { it.startsWith(prefix(family)) }.any { it !in known }) {
             return RuleCheck.bad(ProtectionIssue.FOREIGN_CHAIN)
