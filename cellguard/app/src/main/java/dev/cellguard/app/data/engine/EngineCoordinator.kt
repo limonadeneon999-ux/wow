@@ -599,15 +599,23 @@ class EngineCoordinator(
         _status.value = status
         val config = EngineDumpParser.config(engine.dump())
             ?: return refuseAdoption("le dump du moteur est incomplet ou illisible")
-        // The dump and the status are two different commands: the engine must
-        // report the same configuration after the dump as before it.
+        // The status and the dump are two different commands. They describe the
+        // same configuration only when the engine read the same file generation
+        // for both, and when the exact UID set of the dump is the one the status
+        // announced: a same-sized but different list is not a match.
+        val statusGen = status.configGen
+            ?: return refuseAdoption("le statut ne porte pas d'empreinte de configuration")
+        if (config.configGen != statusGen) {
+            return refuseAdoption("le dump appartient à une autre génération de configuration")
+        }
+        if (config.uids.toSet() != status.blockedSet) {
+            return refuseAdoption("les UID du dump ne sont pas ceux annoncés par le statut")
+        }
         val after = engine.status()
-        val coherent = after.enabled == status.enabled &&
-            after.mode == status.mode &&
-            after.blockedUidCount == status.blockedUidCount &&
-            after.blockedUidCount == config.uids.size &&
+        val coherent = after.configGen == config.configGen &&
             after.enabled == config.enabled &&
-            after.mode == config.mode
+            after.mode == config.mode &&
+            after.blockedSet == config.uids.toSet()
         if (adoptionStatusIssue(after) != null || !coherent) {
             return refuseAdoption("la configuration du moteur n'a pas été confirmée")
         }

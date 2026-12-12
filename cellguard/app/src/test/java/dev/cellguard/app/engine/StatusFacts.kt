@@ -59,6 +59,8 @@ fun statusText(
         "mode=reject",
         "cell_ifaces=rmnet_data0",
         "blocked_uids=1",
+        "blocked_set=10123",
+        "config_gen=gen-1",
         "iptables=1",
         "ip6tables=1",
         "jump_v4=1",

@@ -16,7 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.conflate
+import dev.cellguard.app.data.net.NetworkEventPipeline
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -56,22 +56,24 @@ class AppContainer(context: Context) {
     fun start() {
         applicationScope.launch { journalRepository.load() }
         applicationScope.launch {
-            // conflate(), not collectLatest(): a new network event must never cancel
-            // a root command in flight. The verification runs to completion, and the
-            // next event then verifies the network that actually exists.
-            networkMonitor.observe().conflate().collect { info ->
-                coordinator.onNetworkChanged(info)
-                if (info.subscriptionFailed) {
-                    // The network is unknown: no state may be claimed, and pushing
-                    // an interface list now would be a guess.
-                    return@collect
-                }
-                // A network event may add or remove a cellular interface, even when
-                // the active network is Wi-Fi. One verification re-syncs the list,
-                // reads a fresh engine status and republishes the protection state
-                // from it: the old proof never survives the change.
-                coordinator.refresh(appRepository.load())
-            }
+            // Every event invalidates the current proof immediately; only the
+            // verification is conflated, so a root command in flight is never
+            // cancelled and a burst of events never queues several of them.
+            NetworkEventPipeline(
+                invalidate = { info -> coordinator.onNetworkChanged(info) },
+                verify = { info ->
+                    if (info.subscriptionFailed) {
+                        // The network is unknown: no state may be claimed, and
+                        // pushing an interface list now would be a guess.
+                        return@NetworkEventPipeline
+                    }
+                    // A network event may add or remove a cellular interface, even
+                    // when the active network is Wi-Fi. One verification re-syncs
+                    // the list, reads a fresh engine status and republishes the
+                    // protection state from it: the old proof never survives.
+                    coordinator.refresh(appRepository.load())
+                },
+            ).collect(networkMonitor.observe())
         }
         packageMonitor.start()
     }

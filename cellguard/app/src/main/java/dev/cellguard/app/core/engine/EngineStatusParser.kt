@@ -80,6 +80,20 @@ object EngineStatusParser {
         if (snapshot != null && snapshot != "stable" && snapshot != "racy") invalid += "snapshot"
         val source = map["interfaces_source"]
         if (source != null && source !in INTERFACES_SOURCES) invalid += "interfaces_source"
+        // The configuration identity is optional at the protocol level: a reply
+        // without it still proves the kernel, it simply cannot be adopted. A
+        // malformed value is never read as a valid one.
+        val blockedSetRaw = map["blocked_set"]
+        val blockedSet = blockedSetRaw.orEmpty().split(',').filter { it.isNotBlank() }.mapNotNull {
+            it.trim().toIntOrNull()?.takeIf { uid -> uid >= 0 }
+        }.toSortedSet()
+        if (blockedSetRaw != null && blockedSetRaw.isNotBlank() &&
+            blockedSet.size != blockedSetRaw.split(',').count { it.isNotBlank() }
+        ) {
+            invalid += "blocked_set"
+        }
+        val configGen = map["config_gen"]?.takeIf { it.isNotEmpty() }
+        if (configGen != null && !configGen.matches(Regex("[A-Za-z0-9._-]+"))) invalid += "config_gen"
         val mode = BlockMode.fromWire(map["mode"])
         if (map["mode"] != null && mode == null) invalid += "mode"
         // last_apply: the engine prints the raw content of its timestamp file.
@@ -100,6 +114,8 @@ object EngineStatusParser {
             mode = mode,
             cellInterfaces = map["cell_ifaces"].orEmpty().split(' ').filter { it.isNotBlank() },
             blockedUidCount = int("blocked_uids"),
+            blockedSet = blockedSet,
+            configGen = configGen,
             iptables = flag("iptables"),
             ip6tables = flag("ip6tables"),
             jumpV4 = flag("jump_v4"),

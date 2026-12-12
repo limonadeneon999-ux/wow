@@ -22,6 +22,17 @@ class EngineRepositoryInstallTest {
     ) = RootShell.ShellResult(exitCode, output, timedOut = timedOut, truncated = truncated)
 
     @Test
+    fun `an install whose command never stopped is refused`() {
+        // Something the installer started survived the cancellation: its verdict
+        // is not the verdict of a finished install.
+        val outcome = EngineRepository.installOutcome(
+            RootShell.ShellResult(0, "RESULT=ok", descendantsGone = false),
+        )
+        assertFalse(outcome.ok)
+        assertEquals("not_stopped", outcome.error)
+    }
+
+    @Test
     fun `a complete successful install is accepted`() {
         val outcome = EngineRepository.installOutcome(result("installed\nRESULT=ok"))
         assertTrue(outcome.ok)

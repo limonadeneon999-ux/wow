@@ -221,6 +221,66 @@ class ReliabilityTest {
         }
     }
 
+
+    @Test
+    fun `a cancelled command takes its grandchildren with it`() {
+        runBlocking {
+            val marker = File.createTempFile("cellguard-gc", ".txt")
+            try {
+                // The shell exits its foreground loop only when cancelled; the
+                // background sleep is the grandchild that used to survive.
+                val job = launch(start = CoroutineStart.UNDISPATCHED) {
+                    shell().exec("sleep 37.31 & echo \$! > ${marker.path}; sleep 60")
+                }
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (marker.readText().isBlank() && System.nanoTime() < deadline) Thread.sleep(20)
+                val grandchild = marker.readText().trim().toLong()
+                assertTrue("the grandchild must be running", alive(grandchild))
+                job.cancel()
+                withTimeoutOrNull(10_000) { job.join() }
+                assertFalse("no descendant may outlive a cancelled command", alive(grandchild))
+            } finally {
+                marker.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `a timed-out command takes its grandchildren with it`() {
+        runBlocking {
+            val marker = File.createTempFile("cellguard-gc2", ".txt")
+            try {
+                val result = shell(timeoutMs = 400)
+                    .exec("sleep 37.32 & echo \$! > ${marker.path}; sleep 60")
+                assertTrue(result.timedOut)
+                assertTrue("the cleanup must be proven", result.descendantsGone)
+                val grandchild = marker.readText().trim().toLong()
+                assertFalse("no descendant may outlive a timed-out command", alive(grandchild))
+            } finally {
+                marker.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `a clean exit keeps the background process the command started`() {
+        runBlocking {
+            val marker = File.createTempFile("cellguard-bg", ".txt")
+            val pid = try {
+                // `cellguardctl daemon start` starts a process on purpose: a
+                // successful command must not have its work undone.
+                val result = shell().exec("sleep 37.33 & echo \$! > ${marker.path}")
+                assertTrue(result.ok)
+                assertTrue(result.descendantsGone)
+                marker.readText().trim().toLong()
+            } finally {
+                marker.delete()
+            }
+            assertTrue("a deliberate background process survives", alive(pid))
+            ProcessBuilder("/bin/sh", "-c", "kill -9 $pid").start().waitFor()
+        }
+    }
+
     @Test
     fun `a grandchild holding the output pipe does not block the reply`() {
         runBlocking {
@@ -260,6 +320,7 @@ class ReliabilityTest {
         version=1.0.9
         RESULT=ok
         --- config ---
+        config_gen=gen-1
         CELLGUARD 1
         enabled=1
         mode=reject

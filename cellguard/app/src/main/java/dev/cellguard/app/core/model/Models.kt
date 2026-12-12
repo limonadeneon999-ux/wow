@@ -61,6 +61,10 @@ data class EngineStatus(
     val mode: BlockMode? = null,
     val cellInterfaces: List<String> = emptyList(),
     val blockedUidCount: Int = 0,
+    /** The exact configured UID set, as announced by the engine. */
+    val blockedSet: Set<Int> = emptySet(),
+    /** Fingerprint of the configuration file this reply was read with. */
+    val configGen: String? = null,
     val iptables: Boolean = false,
     val ip6tables: Boolean = false,
     val jumpV4: Boolean = false,

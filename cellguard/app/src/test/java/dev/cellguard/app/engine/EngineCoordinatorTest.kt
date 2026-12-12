@@ -178,6 +178,81 @@ class EngineCoordinatorTest {
         net: FakeNet = FakeNet(),
     ) = EngineCoordinator(engine, rulesStore, FakeJournal(), NetworkMonitor(net))
 
+    // --- adoption: a dump is only usable for the generation it describes ------
+
+    private fun dumpText(gen: String, uids: List<Int>) = buildString {
+        appendLine("CELLGUARD DIAGNOSTIC DUMP")
+        appendLine("--- config ---")
+        appendLine("config_gen=$gen")
+        appendLine("CELLGUARD 1")
+        appendLine("enabled=1")
+        appendLine("mode=reject")
+        uids.forEach { appendLine("blocked=$it") }
+        appendLine("--- interfaces ---")
+        appendLine("rmnet_data0")
+        appendLine("RESULT=ok")
+    }
+
+    private fun adoptable(gen: String? = "gen-1", uids: Set<Int> = setOf(10123)) =
+        coherent().copy(blockedUidCount = uids.size, blockedSet = uids, configGen = gen)
+
+    private fun emptyStore() = FakeRules(RuleSet(enabled = true, blockedPackages = emptySet()))
+
+    @Test
+    fun `the engine configuration is adopted when the dump names the same generation`() = runTest {
+        val engine = FakeEngine(adoptable())
+        engine.confirmPush()
+        engine.dumpText = dumpText("gen-1", listOf(10123))
+        val store = emptyStore()
+        val coordinator = coordinator(engine, store)
+
+        coordinator.reconcile(apps)
+
+        assertEquals(setOf("com.example.app"), store.value.blockedPackages)
+    }
+
+    @Test
+    fun `a dump from another generation is never adopted`() = runTest {
+        val engine = FakeEngine(adoptable("gen-2"))
+        engine.dumpText = dumpText("gen-1", listOf(10123))
+        val store = emptyStore()
+        val coordinator = coordinator(engine, store)
+
+        coordinator.reconcile(apps)
+
+        assertEquals(emptySet<String>(), store.value.blockedPackages)
+        assertEquals(ProtectionState.ERROR, coordinator.protection.value)
+        assertEquals(ProtectionIssue.ADOPTION_INCOMPLETE, coordinator.protectionIssue.value)
+    }
+
+    @Test
+    fun `a same-sized but different uid list is never adopted`() = runTest {
+        // Both sides say "one UID": only the identity of the UID proves they are
+        // the same configuration.
+        val engine = FakeEngine(adoptable("gen-1", setOf(10123)))
+        engine.dumpText = dumpText("gen-1", listOf(10145))
+        val store = emptyStore()
+        val coordinator = coordinator(engine, store)
+
+        coordinator.reconcile(apps)
+
+        assertEquals(emptySet<String>(), store.value.blockedPackages)
+        assertEquals(ProtectionState.ERROR, coordinator.protection.value)
+    }
+
+    @Test
+    fun `a status without a configuration generation is never adopted`() = runTest {
+        val engine = FakeEngine(adoptable(gen = null))
+        engine.dumpText = dumpText("gen-1", listOf(10123))
+        val store = emptyStore()
+        val coordinator = coordinator(engine, store)
+
+        coordinator.reconcile(apps)
+
+        assertEquals(emptySet<String>(), store.value.blockedPackages)
+        assertEquals(ProtectionState.ERROR, coordinator.protection.value)
+    }
+
     // --- interface synchronisation ---------------------------------------------
 
     @Test

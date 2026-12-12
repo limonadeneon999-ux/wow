@@ -21,12 +21,15 @@ object EngineDumpParser {
         val enabled: Boolean,
         val mode: BlockMode,
         val uids: List<Int>,
+        /** Fingerprint of the configuration file this dump was read with. */
+        val configGen: String,
     )
 
     private const val HEADER = "CELLGUARD 1"
     private const val CONFIG_START = "--- config ---"
     private const val CONFIG_END = "--- interfaces ---"
     private val BLOCKED = Regex("^blocked=(\\d{1,10})$")
+    private val CONFIG_GEN = Regex("^config_gen=([A-Za-z0-9._-]+)$")
 
     /** The UIDs the engine holds, or null when the dump cannot be trusted. */
     fun blockedUids(dump: String): List<Int>? = config(dump)?.uids
@@ -42,11 +45,18 @@ object EngineDumpParser {
         val end = lines.drop(start + 1).indexOfFirst { it == CONFIG_END }
         if (end < 0) return null
         val section = lines.drop(start + 1).take(end)
+        // The section opens with the fingerprint the engine read the file with.
+        // Without it the dump cannot be tied to a generation, and a dump from
+        // another instant must never be adopted.
+        val gen = section.firstOrNull()?.let { CONFIG_GEN.find(it)?.groupValues?.get(1) }
+            ?: return null
+        if (gen == "racy" || gen == "none" || gen == "unreadable") return null
+        val body = section.drop(1)
         var header = 0
         var enabled: Boolean? = null
         var mode: BlockMode? = null
         val uids = mutableListOf<Int>()
-        for (line in section) {
+        for (line in body) {
             if (line.isEmpty() || line.startsWith("#")) continue
             when {
                 line == HEADER -> header++
@@ -75,6 +85,6 @@ object EngineDumpParser {
         val blockMode = mode ?: return null
         // A disabled engine enforces nothing: its list is kept for a later enable,
         // and adopting it as active rules would be a guess about intent.
-        return Config(on, blockMode, uids.sorted())
+        return Config(on, blockMode, uids.sorted(), gen)
     }
 }
