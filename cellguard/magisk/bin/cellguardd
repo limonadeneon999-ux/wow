@@ -27,15 +27,45 @@ rm -f "$STOPFILE"
 # Single instance, whoever starts us. mkdir is atomic: the loser exits before it
 # can write a PID or a heartbeat, so two daemons can never coexist.
 DAEMONLOCK="$STATE/.daemon.lock"
+
+# A live PID is not enough: PIDs are reused, and a lock left by a killed daemon
+# must not be honoured because its number now belongs to some other process. The
+# holder is ours only while its command line still says cellguardd.
+holder_is_cellguardd() {
+    h=${1:-}
+    case "$h" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$h" -gt 0 ] 2>/dev/null || return 1
+    kill -0 "$h" 2>/dev/null || return 1
+    [ -r "/proc/$h/cmdline" ] || return 1
+    c=$(tr '\000' ' ' < "/proc/$h/cmdline" 2>/dev/null)
+    case "$c" in *cellguardd*) return 0 ;; esac
+    return 1
+}
+
+lock_age() {
+    n=$(date +%s 2>/dev/null)
+    m=$(stat -c %Y "$DAEMONLOCK" 2>/dev/null)
+    case "$n$m" in ''|*[!0-9]*) echo 999; return 0 ;; esac
+    [ "$n" -gt 0 ] && [ "$m" -gt 0 ] && echo $((n - m)) || echo 999
+}
+
 if ! mkdir "$DAEMONLOCK" 2>/dev/null; then
     holder=$(cat "$DAEMONLOCK/pid" 2>/dev/null)
-    case "$holder" in ''|*[!0-9]*) holder=0 ;; esac
-    if [ "$holder" -gt 0 ] 2>/dev/null && kill -0 "$holder" 2>/dev/null; then
+    if holder_is_cellguardd "$holder"; then
+        # Another cellguardd owns the loop: this instance is redundant.
         exit 0
     fi
-    # The holder is gone: take the lock over.
-    rm -rf "$DAEMONLOCK" 2>/dev/null
-    mkdir "$DAEMONLOCK" 2>/dev/null || exit 0
+    if [ -f "$DAEMONLOCK/pid" ]; then
+        # The PID file names a dead or foreign process: the lock is stale.
+        rm -rf "$DAEMONLOCK" 2>/dev/null
+        mkdir "$DAEMONLOCK" 2>/dev/null || exit 0
+    else
+        # No PID yet: only an old lock is abandoned, a fresh one may be about to
+        # receive its PID.
+        [ "$(lock_age)" -ge 5 ] || exit 0
+        rm -rf "$DAEMONLOCK" 2>/dev/null
+        mkdir "$DAEMONLOCK" 2>/dev/null || exit 0
+    fi
 fi
 echo $$ > "$DAEMONLOCK/pid" 2>/dev/null
 

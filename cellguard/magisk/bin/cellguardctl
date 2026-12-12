@@ -18,7 +18,7 @@ LOG="$STATE/engine.log"
 LOCK="$STATE/.lock"
 PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
-VERSION="1.0.9"
+VERSION="1.0.10"
 LAST_ERROR=""
 WARNING=""
 PROOF_REASON=""
@@ -84,6 +84,12 @@ lock_age() {
 
 lock_acquire() {
     budget=${1:-80}
+    # Reentrant inside one process: a command that already holds the lock can
+    # call another one that needs it without deadlocking on itself.
+    if lock_owned; then
+        LOCK_DEPTH=$((LOCK_DEPTH + 1))
+        return 0
+    fi
     i=0
     while ! mkdir "$LOCK" 2>/dev/null; do
         i=$((i + 1))
@@ -102,11 +108,30 @@ lock_acquire() {
         sleep 0.25
     done
     echo $$ > "$LOCK/pid" 2>/dev/null
+    LOCK_DEPTH=1
     return 0
 }
 
+# A command may need the lock and call another command that needs it too: the
+# lock is held by the process, and released when the outermost holder is done.
+LOCK_DEPTH=${LOCK_DEPTH:-0}
+
 lock_release() {
+    if [ "$LOCK_DEPTH" -gt 1 ]; then
+        LOCK_DEPTH=$((LOCK_DEPTH - 1))
+        return 0
+    fi
+    # Only the owner releases: a process that lost the lock must not delete the
+    # directory another process is working in.
+    lock_owned || return 1
+    LOCK_DEPTH=0
     rm -rf "$LOCK" 2>/dev/null
+}
+
+lock_owned() {
+    [ -d "$LOCK" ] || return 1
+    holder=$(cat "$LOCK/pid" 2>/dev/null)
+    [ -n "$holder" ] && [ "$holder" = "$$" ]
 }
 
 iface_valid() {
@@ -130,6 +155,22 @@ uid_is_app() {
 }
 
 # ------------------------------------------------------------ configuration
+
+# Content fingerprint of the committed configuration. Two different UID lists
+# with the same number of entries produce different values, so "same count" is
+# never mistaken for "same configuration".
+config_gen() {
+    if [ ! -f "$CONF" ]; then
+        echo "none"
+        return 0
+    fi
+    set -- $(cksum "$CONF" 2>/dev/null)
+    if [ -n "${1:-}" ] && [ -n "${2:-}" ]; then
+        echo "$1-$2"
+    else
+        echo "unreadable"
+    fi
+}
 
 # Single validator for the configuration format. Used both to read the
 # committed file and to accept a candidate: one implementation, one verdict.
@@ -1103,6 +1144,10 @@ status_out() {
     blocked_count=$(echo $CFG_UIDS | wc -w)
     [ "$CFG_ENABLED" = "1" ] || blocked_count=0
     echo "blocked_uids=$blocked_count"
+    # The exact identity of the configured UID set, and a fingerprint of the whole
+    # configuration file: a dump is only usable when both match this reply.
+    echo "blocked_set=$(echo $CFG_UIDS | tr ' ' ',' )"
+    echo "config_gen=$(config_gen)"
 
     listing_ok=1
     for fam in 4 6; do
@@ -1475,11 +1520,16 @@ cmd_daemon() {
             return 1
             ;;
         stop)
+            # Serialised with every other engine command: killing the loop while
+            # another process is applying rules would leave the kernel and the
+            # configuration out of step.
+            lock_acquire 20 || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
             touch "$STATE/stop" 2>/dev/null
             pid=$(cat "$PIDFILE" 2>/dev/null)
             case "$pid" in
                 ''|*[!0-9]*)
                     rm -f "$PIDFILE" 2>/dev/null
+                    lock_release
                     echo "RESULT=ok"; echo "daemon=0"
                     return 0
                     ;;
@@ -1491,26 +1541,41 @@ cmd_daemon() {
                     # it after 10 s is forced, then re-checked.
                     kill -9 "$pid" 2>/dev/null
                     if ! wait_pid_gone "$pid" 8; then
+                        lock_release
                         echo "RESULT=error"; echo "ERROR=stop_failed"
                         return 1
                     fi
                 fi
             fi
-            rm -f "$PIDFILE" 2>/dev/null
+            # Only the PID file that named the stopped process is removed: one
+            # written by a newer instance in the meantime is not ours to delete.
+            current=$(cat "$PIDFILE" 2>/dev/null)
+            [ "$current" = "$pid" ] && rm -f "$PIDFILE" 2>/dev/null
+            lock_release
             echo "RESULT=ok"; echo "daemon=0"
             ;;
         restart)
+            # One lock hold for the whole cycle: a concurrent start must not slip
+            # between the stop and the start.
+            lock_acquire 20 || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
             if ! cmd_daemon stop >/dev/null 2>&1; then
+                lock_release
                 echo "RESULT=error"; echo "ERROR=stop_failed"
                 return 1
             fi
             if daemon_running; then
                 # The previous instance is still alive: starting another one would
                 # leave two engines, and claiming success would be false.
+                lock_release
                 echo "RESULT=error"; echo "ERROR=still_running"
                 return 1
             fi
             cmd_daemon start
+            rc=$?
+            # The lock acquired by restart is still held: start only released its
+            # own hold.
+            lock_release
+            return $rc
             ;;
         *)
             echo "RESULT=error"; echo "ERROR=bad_arg"; return 1 ;;
@@ -1565,11 +1630,26 @@ cmd_dump() {
     echo "CELLGUARD DIAGNOSTIC DUMP"
     echo "time=$(date 2>/dev/null)"
     echo "version=$VERSION"
-    status_after 20
-    echo "--- config ---"
-    cat "$CONF" 2>/dev/null
-    echo "--- interfaces ---"
-    cat "$IFCONF" 2>/dev/null
+    # One lock hold for the whole picture: the status, the configuration and its
+    # fingerprint describe the same instant, so a consumer can prove they belong
+    # together. Without the lock the reply is marked racy and must not be adopted.
+    if lock_acquire 20; then
+        status_locked
+        echo "--- config ---"
+        echo "config_gen=$(config_gen)"
+        cat "$CONF" 2>/dev/null
+        echo "--- interfaces ---"
+        cat "$IFCONF" 2>/dev/null
+        lock_release
+    else
+        SNAPSHOT_RACY=1
+        status_out
+        echo "--- config ---"
+        echo "config_gen=racy"
+        cat "$CONF" 2>/dev/null
+        echo "--- interfaces ---"
+        cat "$IFCONF" 2>/dev/null
+    fi
     echo "--- links ---"
     ip -o link 2>/dev/null || true
     echo "--- addresses ---"
