@@ -11,9 +11,9 @@ réseau normal.
 > **Dépôt** : <https://github.com/limonadeneon999-ux/wow>
 > **Branche** : [`feature/cellguard-android-firewall`](https://github.com/limonadeneon999-ux/wow/tree/feature/cellguard-android-firewall)
 > **Release** : [`cellguard-v1.0.7`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.7)
-> **Version du code** : 1.0.9 (`versionCode` 10) — **non publiée**, voir ci-dessous
+> **Version du code** : 1.0.10 (`versionCode` 11) — **non publiée**, voir ci-dessous
 
-> ⚠️ **La 1.0.9 n'est pas publiée.** Le code et les tests sont prêts, mais la clé
+> ⚠️ **La 1.0.10 n'est pas publiée.** Le code et les tests sont prêts, mais la clé
 > de signature (identité `6e69a381…fd92be`, partagée par 1.0.1 → 1.0.7) n'est pas
 > disponible dans l'environnement de build, et elle n'est pas versionnée — par
 > conception. Publier un APK signé avec une autre clé empêcherait la mise à jour
@@ -31,48 +31,65 @@ Téléchargements directs (dernière version publiée, 1.0.7) :
 > identité** et **ne peut pas remplacer la 1.0.0 en place** : il faut désinstaller
 > puis réinstaller, sans perdre les règles (le moteur les conserve). Les versions
 > 1.0.1 à 1.0.7 partagent cette identité : elles se mettent à jour normalement.
-> La 1.0.9 devra être signée avec la clé de release (identité 1.0.1+) pour se
-> mettre à jour en place par-dessus la 1.0.7. L'APK QA de `dist/` utilise une
+> La 1.0.10 devra être signée avec la clé de release (identité 1.0.1+) pour se
+> mettre à jour en place par-dessus la 1.0.7. L'APK QA de `dist-qa/` utilise une
 > autre identité : désinstaller avant de l'installer.
 > Procédure et vérification : [docs/SECURITY.md](docs/SECURITY.md).
 
-### Artefacts 1.0.9 (dans `dist/`)
+### Artefacts 1.0.10 (dans `dist-qa/`)
+
+`dist/` ne contient que des artefacts **officiels** (identité `6e69a381…fd92be`).
+La clé de release étant absente de l'environnement, la 1.0.10 est construite avec
+une clé QA jetable et publiée dans `dist-qa/`, jamais dans `dist/` : `tools/build-all.sh`
+refuse tout APK qui ne porte pas l'identité officielle (voir `docs/TESTS.md` §6.9, T66).
 
 | Fichier | Nature | Remarque |
 |---|---|---|
-| `cellguard-1.0.9-qa.apk` | APK **release** (R8, 2,9 Mo), signé avec une clé **QA jetable** (`CN=CELLGUARD QA`) | Installable, mais **identité de signature différente** de la 1.0.7 : désinstaller l'ancienne version avant d'installer celle-ci. Ce n'est pas l'artefact de production — celui-ci exige la clé de release, absente de l'environnement (voir §Limites). |
-| `cellguard-module-1.0.9.zip` | Module Magisk (`VERSION=1.0.9`, `versionCode 10`) | Flasheable via Magisk ou installable depuis l'écran Paramètres de l'application. |
+| `cellguard-1.0.10-qa.apk` | APK **release** (R8), signé avec une clé **QA jetable** (`CN=CELLGUARD QA`, `85b713b9…886619`) | Installable, mais **identité différente** de la 1.0.7 : désinstaller l'ancienne version avant. Ce n'est pas l'artefact de production. |
+| `cellguard-module-1.0.10.zip` | Module Magisk (`version=1.0.10`, `versionCode 11`) | Flasheable via Magisk ou installable depuis l'écran Paramètres de l'application. |
 | `SHA256SUMS` | Empreintes SHA-256 | Vérifier avant installation : `sha256sum -c SHA256SUMS`. |
 
-L'APK embarque le ZIP du module : l'écran Paramètres peut (ré)installer le
-moteur sans redémarrer en recovery, et vérifie l'empreinte avant de l'exécuter.
+L'APK embarque exactement ce ZIP (`assets/cellguard-module.zip`) : l'écran
+Paramètres peut (ré)installer le moteur sans recovery, et vérifie l'empreinte
+avant de l'exécuter.
 
-### Nouveautés 1.0.9 — une preuve incomplète n'est pas une preuve
+### Nouveautés 1.0.10 — une preuve appartient à une configuration précise
 
-La 1.0.8 refusait une preuve périmée ; elle acceptait encore une preuve
-partielle. La 1.0.9 ferme dix voies par lesquelles une réponse tronquée, un
-compteur incohérent, un horodatage illisible, un démon mort, une commande root
-annulée ou un `dump` non vérifié pouvaient devenir un état affiché.
+Audit D39 à D45, chacun **reproduit** (test rouge avec la logique 1.0.9
+réintroduite) avant correction :
 
-- le relevé du noyau est publié par famille, avec un marqueur de fin : un
-  enregistrement manquant, dupliqué ou arrivé après son marqueur rend la liste
-  illisible au lieu d'être silencieusement ignoré ;
-- les compteurs annoncés (`rules_*`, `chains_*`, `foreign_jumps_*`,
-  `unparsed_*`) sont confrontés au listing : un écart donne `COUNTER_MISMATCH` ;
-- `last_apply` vide, négatif ou non numérique est refusé (`invalidKeys`) au lieu
-  de valoir « jamais appliqué » ;
-- `ACTIVE` exige un démon vivant, un relevé stable et complet, et une
-  configuration acceptée par le moteur ;
-- une commande root annulée est réellement tuée, et une commande dont un
-  sous-processus garde le tube ne bloque plus la réponse ;
-- l'installeur refuse une archive qui contient une entrée inattendue ou un lien
-  symbolique, exécute le nouveau moteur **avant** de supprimer l'ancien, et
-  revient en arrière s'il ne répond pas ; il rapporte séparément `APPLY=` (la
-  configuration a-t-elle pu être appliquée ?) ;
-- l'adoption d'une configuration moteur orpheline n'a lieu qu'avec un `dump`
-  complet, des UID tous connus et un statut stable.
+1. **D39 — dump d'une autre génération** : le statut et le `dump` sont deux
+   commandes distinctes. Le moteur publie maintenant une empreinte de
+   configuration (`config_gen`) dans les deux, et le `dump` est pris sous le
+   verrou (`snapshot=stable|racy`). L'application n'adopte une configuration
+   orpheline que si le `dump` porte **la même génération** que le statut, avec
+   **exactement** les mêmes UID : à effectif égal mais UID différents, rien n'est
+   adopté.
+2. **D40 — événements réseau conflés avant invalidation** : chaque événement
+   invalide désormais la preuve **immédiatement** (collecteur dédié), et seule la
+   vérification est confinée à la dernière valeur. Une rafale Wi-Fi → 4G → Wi-Fi
+   pendant une commande root ne perd plus l'état intermédiaire.
+3. **D41 — cycle de vie du démon non sérialisé** : `daemon stop` et `daemon restart`
+   prennent le verrou du moteur ; un `restart` le tient du début à la fin. Un
+   `apply` en cours n'est plus tué par un arrêt concurrent, et un arrêt ne
+   supprime plus le fichier PID d'une instance plus récente.
+4. **D42 — verrou du démon fondé sur un PID réutilisé** : `.daemon.lock` est
+   honoré seulement si le processus détenteur est **encore** un `cellguardd`
+   (ligne de commande vérifiée). Un verrou laissé par un démon tué ne bloque
+   plus le moteur indéfiniment.
+5. **D43 — commande annulée, descendants vivants** : chaque commande porte un
+   marqueur hérité par ses enfants ; une annulation ou un délai tue **tout
+   l'arbre** puis **prouve** qu'il est éteint. Sinon le résultat vaut
+   `not_stopped`, jamais un succès. Une sortie normale conserve le processus
+   d'arrière-plan lancé volontairement (le démon).
+6. **D44 — installeur qui annonçait un succès partiel** : il valide chaque étape
+   (démon, statut, application réelle), nomme l'étape en échec (`FAILED_STEP=`),
+   restaure l'ancien moteur et **conserve** le moteur défaillant pour diagnostic.
+7. **D45 — bouton d'urgence et désinstallation** : `action.sh` ne proclame le
+   succès qu'après relecture indépendante des deux familles ; `uninstall.sh`
+   n'efface l'état que si le noyau est prouvé propre.
 
-Détail des défauts, reproductions et tests : `docs/TESTS.md` §6.8.
+Détail des défauts, reproductions et tests : `docs/TESTS.md` §6.9.
 
 ### Nouveautés 1.0.8 — une preuve ne survit pas à un changement de réseau
 
@@ -128,11 +145,11 @@ Ce dépôt contient une application complète, compilable et installable :
 
 | Élément | État |
 |---|---|
-| Application Android (Kotlin / Jetpack Compose / Material 3) | Compilée ; APK release signé en 1.0.7 (clé de release) et APK release 1.0.9 signé avec une clé **QA jetable** (clé de release absente de l'environnement) |
+| Application Android (Kotlin / Jetpack Compose / Material 3) | Compilée ; APK release signé en 1.0.7 (clé de release) et APK release 1.0.10 signé avec une clé **QA jetable** (clé de release absente de l'environnement) |
 | Moteur de filtrage root (iptables / ip6tables) | Écrit, testé par harnais automatisé |
 | Module Magisk (installation, démarrage, désinstallation, action d'urgence) | Complet, ZIP produit |
-| Tests unitaires JVM | 202 tests, tous verts |
-| Tests du moteur (harnais shell avec faux iptables) | 274 assertions, toutes vertes (46 scénarios, dont pannes IPv4/IPv6/bascule/écriture injectées, liste canonique des règles, jump déplacé, règle conditionnelle, chaîne étrangère, `-S` illisible, `panic` vérifié et dérive à effectif constant) |
+| Tests unitaires JVM | 242 tests, tous verts |
+| Tests du moteur (harnais shell avec faux iptables) | 422 assertions, toutes vertes (74 scénarios : pannes IPv4/IPv6/bascule/écriture injectées, liste canonique des règles, jump déplacé, règle conditionnelle, chaîne étrangère, `-S` illisible, `panic` vérifié, dérive à effectif constant, mise à jour transactionnelle, bouton d'urgence, désinstallation, verrous) |
 | Tests sur appareil physique (Pixel 8 Pro / Android 17) | **Non réalisés** — aucun appareil accessible dans l'environnement de développement |
 
 Aucune des affirmations ci-dessous ne prétend avoir été validée sur un téléphone

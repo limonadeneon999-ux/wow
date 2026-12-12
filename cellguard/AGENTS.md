@@ -85,11 +85,47 @@ cd engine-tests && ./run.sh
 ## Tests
 
 - Unitaires JVM : `app/src/test/java/dev/cellguard/app/...` (202 tests).
-- Moteur : `engine-tests/run.sh` (274 assertions, 46 sections, faux
+- Moteur : `engine-tests/run.sh` (422 assertions, 74 sections, faux
   `iptables`/`ip6tables` avec injection de panne `FAKE_FAIL="N:CHAIN,A:CHAIN,I:OUTPUT"`,
   variables `CELLGUARD_MODDIR`, `CELLGUARD_STATE`, `CELLGUARD_SYSFS`,
   `CELLGUARD_IPT4`, `CELLGUARD_IPT6`).
 - Aucun test sur appareil physique : ne jamais affirmer le contraire.
+
+## 1.0.10 — Une preuve appartient à une configuration précise (2026-12-07)
+
+Audit D39–D45. Chaque défaut a été reproduit (moteur 1.0.9 via `CELLGUARD_SRC`,
+ou logique 1.0.9 remise en place) avant correction.
+
+- **D39 (génération de configuration).** `cellguardctl status` émet
+  `config_gen=<n>-<somme>` et `blocked_set=<uid,…>` ; `dump` prend son relevé
+  sous le verrou (`snapshot=stable|racy`) et porte la **même** `config_gen` en
+  tête de section `--- config ---`. `EngineCoordinator` n'adopte que si la
+  génération et l'ensemble exact d'UID concordent ; sinon `ADOPTION_INCOMPLETE`.
+  `PROTOCOL_VERSION` reste **2** : les clés ajoutées sont optionnelles, un
+  moteur 1.0.9 reste lisible.
+- **D40 (`NetworkEventPipeline`).** Un collecteur dédié invalide **chaque**
+  événement ; un `StateFlow` + `conflate()` alimente la vérification. Ne jamais
+  remettre `conflate()` en amont de l'invalidation.
+- **D41 (verrou réentrant).** `lock_acquire`/`lock_release` comptent la
+  profondeur (`LOCK_DEPTH`) : un `restart` tient le verrou du début à la fin,
+  `stop` le prend aussi et ne supprime le PID file que s'il nomme encore le
+  processus arrêté.
+- **D42 (propriété du verrou du démon).** `.daemon.lock` n'est honoré que si le
+  détenteur est encore un `cellguardd` (`/proc/<pid>/cmdline`) ; un PID réutilisé
+  ne bloque plus le moteur.
+- **D43 (`RootShell`).** Chaque commande exporte `CELLGUARD_EXEC=<jeton>` ;
+  annulation/délai ⇒ `killMarkedProcesses()` tue l'arbre via `/proc/*/environ`
+  et prouve `ALIVE=0`, sinon `descendantsGone=false` ⇒ `not_stopped`. Une sortie
+  normale ne tue rien (le démon lancé volontairement survit).
+- **D44/D45 (installeur, urgence, désinstallation).** `FAILED_STEP=`,
+  rollback prouvé, moteur défaillant conservé ; `action.sh` relit les deux
+  familles après nettoyage ; `uninstall.sh` ne supprime l'état que si le noyau
+  est prouvé propre.
+
+Artefacts : `dist-qa/cellguard-1.0.10-qa.apk` (clé QA, **pas** la production),
+`dist-qa/cellguard-module-1.0.10.zip`. `dist/` reste strictement officiel.
+
+Tests : **242 JVM**, **422 assertions moteur**. Détail : `docs/TESTS.md` §6.9.
 
 ## 1.0.9 — Une preuve incomplète n'est pas une preuve (2026-12-07)
 
@@ -370,7 +406,7 @@ cd engine-tests && ./run.sh
 ## Tests
 
 - Unitaires JVM : `app/src/test/java/dev/cellguard/app/...` (202 tests).
-- Moteur : `engine-tests/run.sh` (274 assertions, 46 sections, faux
+- Moteur : `engine-tests/run.sh` (422 assertions, 74 sections, faux
   `iptables`/`ip6tables` avec injection de panne `FAKE_FAIL="N:CHAIN,A:CHAIN,I:OUTPUT"`,
   variables `CELLGUARD_MODDIR`, `CELLGUARD_STATE`, `CELLGUARD_SYSFS`,
   `CELLGUARD_IPT4`, `CELLGUARD_IPT6`).

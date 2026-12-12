@@ -187,6 +187,28 @@ Le démon `cellguardd` est un processus shell lancé par Magisk :
 
 ---
 
+## Limites introduites par l'audit 1.0.10
+
+- **Preuve d'extinction des descendants (D43).** Après une annulation ou un
+  délai, `RootShell` tue l'arbre de la commande en lisant
+  `/proc/<pid>/environ` et ne considère l'opération terminée que s'il peut
+  prouver `ALIVE=0`. Sur un appareil où `/proc` masque l'environnement des
+  processus d'un autre UID, la preuve échoue : le résultat vaut `not_stopped`
+  (échec explicite) au lieu d'un succès non prouvé. Ce comportement n'a pas été
+  observé sur un appareil réel.
+- **Adoption d'une configuration orpheline.** L'application exige désormais que
+  le `dump` et le statut portent la **même** `config_gen`. Un module antérieur à
+  la 1.0.10 n'émet pas cette empreinte : l'adoption est refusée
+  (`ADOPTION_INCOMPLETE`) et la mise à jour du module est proposée. Aucune règle
+  n'est perdue : le moteur conserve `rules.conf`, et l'adoption redevient
+  possible après la mise à jour du module.
+- **Verrou du démon.** Un `.daemon.lock` dont le PID appartient à un processus
+  vivant qui n'est pas un `cellguardd` est considéré comme périmé. Si un
+  `cellguardd` légitime mais bloqué détenait le verrou, un second démarrage est
+  refusé par le verrou du moteur (`ERROR=busy`), jamais par une double instance.
+
+---
+
 ## Limite de mise à jour : changement de clé de signature (1.0.0 → 1.0.1)
 
 La clé de signature de la 1.0.0 a été publiée par erreur dans le dépôt et doit

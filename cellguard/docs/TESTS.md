@@ -527,6 +527,72 @@ unique (`StatusFacts.kt`) pour qu'un test ne puisse plus décrire une réponse q
 le moteur ne sait pas produire.
 
 ---
+## 6.9 Audit 1.0.10 — défauts D39 à D45 reproduits puis corrigés
+
+La 1.0.9 refusait une preuve incomplète ; elle acceptait encore une preuve qui
+appartenait à **une autre configuration**, et trois courses subsistaient autour
+du démon, des événements réseau et des commandes annulées. Sept défauts ont été
+traités avec la même méthode : reproduire (logique 1.0.9 réintroduite ou moteur
+1.0.9 exécuté), observer l'échec, corriger, couvrir.
+
+| # | Défaut 1.0.9 | Reproduction | Correctif | Tests |
+|---|---|---|---|---|
+| D39 | Le statut et le `dump` étaient deux commandes distinctes : l'application pouvait adopter la configuration d'une **autre génération**, ou une liste d'UID de même effectif mais différente | moteur 1.0.9 via `CELLGUARD_SRC` ⇒ **4 échecs** T67–T69 ; contrôle d'adoption 1.0.9 remis (comparaison de compteurs) ⇒ **2 échecs** `EngineCoordinatorTest` | le moteur publie `config_gen` (nombre d'UID + somme) dans le statut **et** dans le `dump`, pris sous le verrou (`snapshot=stable|racy`) ; l'adoption exige la même génération, **exactement** les mêmes UID, et une confirmation après relecture ; un `dump` sans génération n'est jamais adopté | `EngineCoordinatorTest` : 4 tests d'adoption ; `EngineDumpParserTest` : génération absente/`racy`/`none` ; moteur T67–T69 |
+| D40 | `conflate()` était appliqué **avant** l'invalidation : une rafale d'événements perdait les invalidations intermédiaires, et l'invalidation attendait la fin de la commande root en cours | pipeline 1.0.9 remis (`source.conflate().collect { invalider; vérifier }`) ⇒ **1 échec** `every event invalidates…` | `NetworkEventPipeline` : un collecteur dédié invalide **chaque** événement, puis publie la dernière valeur dans un `StateFlow` consommé avec `conflate()` pour la vérification | `NetworkEventPipelineTest` : 3 tests |
+| D41 | `daemon stop` ne prenait pas le verrou, et `restart` le prenait deux fois séparément : un arrêt concurrent pouvait tuer le démon au milieu d'un `apply`, et un arrêt pouvait supprimer le fichier PID d'une instance plus récente | moteur 1.0.9 ⇒ **6 échecs** T70/T71 | `stop` et `restart` prennent le verrou (`lock_acquire 20`, sinon `ERROR=busy`) ; `restart` le tient du début à la fin (verrou réentrant avec compteur de profondeur) ; `stop` ne supprime le fichier PID que s'il nomme encore le processus arrêté | moteur T70–T72 |
+| D42 | `.daemon.lock` était honoré sur un simple `kill -0` : un PID réutilisé par un autre processus bloquait le moteur **définitivement** | moteur 1.0.9 ⇒ **3 échecs** T73 | le détenteur doit être **encore** un `cellguardd` (`/proc/<pid>/cmdline`) ; sinon le verrou est périmé et repris ; un verrou sans PID n'est abandonné qu'après 5 s | moteur T73, T74 |
+| D43 | Une commande annulée tuait le `su` mais laissait ses descendants appliquer des règles | `killMarkedProcesses` neutralisé ⇒ **2 échecs** `ReliabilityTest` | chaque commande exporte `CELLGUARD_EXEC=<jeton>` (hérité par les enfants) ; une annulation ou un délai tue tout l'arbre via `/proc/*/environ` puis **prouve** `ALIVE=0` ; sinon `descendantsGone=false` ⇒ `not_stopped`, jamais un succès ; une sortie normale conserve le processus lancé volontairement | `ReliabilityTest` : 3 tests ; `EngineRepositoryInstallTest` : `an install whose command never stopped is refused` |
+| D44 | L'installeur 1.0.9 pouvait annoncer un succès après un remplacement dont le moteur ne démarrait pas, et ne nommait pas l'étape en échec | moteur 1.0.9 via `CELLGUARD_SRC` ⇒ **24 échecs** T52, T54–T60 (`install refused expected error got ok`, `rollback proven`, `previous engine restored`) | validation par étape (version, démon, statut, application réelle), `FAILED_STEP=`, retour arrière prouvé, moteur défaillant conservé pour diagnostic | moteur T52–T60 |
+| D45 | `action.sh` se fiait à `panic` pour annoncer un succès ; il n'existait pas de `uninstall.sh` | action/uninstall 1.0.9 remis ⇒ **17 échecs** T61–T65 | relecture indépendante des deux familles après nettoyage ; désinstallation qui ne supprime l'état que si le noyau est prouvé propre ; backend absent signalé `absent`, jamais `clean` | moteur T61–T65 |
+
+Reproductions effectivement exécutées le 2026-12-07 :
+
+1. **Moteur 1.0.9** (`git archive HEAD cellguard/magisk`, `CELLGUARD_SRC=…/1.0.9/bin`)
+   avec `action.sh` et `uninstall.sh` 1.0.9 remis en place ⇒ **58 échecs**
+   (T24, T52, T54–T65, T67–T71, T73), dont tous les `install refused expected
+   error got ok` et tous les `rollback proven`. Fichiers 1.0.10 restaurés ensuite.
+2. **Contrôle d'adoption** remis à la comparaison de compteurs ⇒ **2 échecs**
+   (`a dump from another generation is never adopted`, `a status without a
+   configuration generation is never adopted`). Le test « même effectif, UID
+   différents » reste vert avec la mutation : il documente un chemin de refus
+   déjà couvert par `unmapped`, il ne prouve pas à lui seul D39.
+3. **Pipeline réseau** remis à `conflate()` avant invalidation ⇒ **1 échec**
+   (`every event invalidates, even while a verification is in flight`).
+4. **`RootShell`** : `killMarkedProcesses` neutralisé ⇒ **2 échecs**
+   (`a cancelled command takes its grandchildren with it`,
+   `a timed-out command takes its grandchildren with it`) ; le test « une sortie
+   normale conserve le processus d'arrière-plan » reste vert, c'est sa fonction.
+5. **Garde de signature** : `OFFICIAL_SHA256` remplacé par l'empreinte QA ⇒
+   `tools/verify-apk.sh dist-qa/cellguard-1.0.10-qa.apk` retourne **0** au lieu
+   de **3** (l'APK QA serait accepté comme production). Restauré, il retourne 3.
+
+Après restauration : **242 tests JVM** et **422 assertions moteur** au vert.
+
+### Artefacts 1.0.10 et identité de signature
+
+| Fichier | SHA-256 | Identité |
+|---|---|---|
+| `dist-qa/cellguard-1.0.10-qa.apk` | `f6dc1d54…9500dede` | `CN=CELLGUARD QA` — `85b713b9…02886619` (**non officielle**) |
+| `dist-qa/cellguard-module-1.0.10.zip` | `e9b07b8e…8d5f968` | sans objet (ZIP non signé) |
+| `dist/cellguard-1.0.7.apk` (inchangé) | voir `dist/SHA256SUMS` | `CN=CELLGUARD` — `6e69a381…fd92be` (**officielle**) |
+
+Le module embarqué dans l'APK QA est **identique octet pour octet** au ZIP
+autonome (`assets/cellguard-module.zip` = `e9b07b8e…8d5f968`), vérifié par
+`sha256sum`. `dist/` n'a pas été touché : aucun artefact non officiel n'y entre.
+
+### Ce que la 1.0.10 ne prouve pas
+
+- Aucun test sur appareil réel : le comportement du noyau Pixel 8 Pro / Android 17
+  (netd, eBPF, changements d'interface réels) reste **non validé**.
+- Le test « même effectif, UID différents » ne discrimine pas la mutation : il
+  est conservé comme garde, pas comme preuve de D39.
+- `descendantsGone` s'appuie sur `/proc/<pid>/environ`. Sur un appareil où `/proc`
+  masque l'environnement des processus d'un autre UID, la preuve échoue et le
+  résultat vaut `not_stopped` : c'est un refus honnête, pas une régression, mais
+  il n'a pas été observé sur matériel.
+
+---
+
 
 ## 7. Ce qui n'a pas été testé et pourquoi
 
