@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Minimal `unzip -o -q <zip> -d <dir>` for the engine test suite.
+
+The suite runs on a host that may not ship unzip; the device always has one
+(Magisk's busybox provides it). This shim keeps the installer's extraction path
+real instead of skipping it.
+"""
+import os
+import sys
+import zipfile
+
+args = [a for a in sys.argv[1:]]
+dest = "."
+zip_path = None
+i = 0
+while i < len(args):
+    a = args[i]
+    if a in ("-d",):
+        i += 1
+        dest = args[i] if i < len(args) else "."
+    elif a.startswith("-"):
+        pass
+    elif zip_path is None:
+        zip_path = a
+    i += 1
+
+if not zip_path or not os.path.isfile(zip_path):
+    sys.stderr.write("unzip: cannot find %s\n" % (zip_path or "<none>"))
+    sys.exit(9)
+
+try:
+    with zipfile.ZipFile(zip_path) as z:
+        for info in z.infolist():
+            mode = (info.external_attr >> 16) & 0o170000
+            target = os.path.join(dest, info.filename)
+            parent = os.path.dirname(target)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            if info.is_dir() or info.filename.endswith("/"):
+                os.makedirs(target, exist_ok=True)
+                continue
+            if mode == 0o120000:
+                # Real unzip recreates a symlink from the stored mode: the
+                # installer's link check must see one too.
+                payload = z.read(info).decode("utf-8", "replace")
+                if os.path.lexists(target):
+                    os.remove(target)
+                os.symlink(payload, target)
+            else:
+                with z.open(info) as src, open(target, "wb") as out:
+                    out.write(src.read())
+except Exception as exc:  # noqa: BLE001 - the exit code is the contract
+    sys.stderr.write("unzip: %s\n" % exc)
+    sys.exit(1)
+sys.exit(0)

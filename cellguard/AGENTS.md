@@ -432,3 +432,31 @@ Certificat 1.0.1 :
 - Mesurer la consommation du démon.
 - Valider le rendu visuel réel (captures, tailles d'écran, mode clair).
 - Vérifier l'installation du module depuis l'APK avec Magisk 31.
+
+## 1.0.11 — verrou, preuve, transaction
+
+- **Verrou** : fichier `$STATE/.lock` = `pid` + heure de démarrage (`/proc/<pid>/stat`
+  champ 22), posé par `link(2)` sur un fichier temporaire. Un répertoire n'est
+  jamais une destination de `link(2)` (il serait copié *dedans*) : `lock_try()`
+  et `claim_lock()` refusent explicitement une destination qui est un répertoire,
+  et un verrou de répertoire 1.0.10 n'est jamais écrasé, seulement lu.
+  `daemon stop` compare l'heure de démarrage avant de tuer (`ERROR=pid_reused`).
+- **Preuve** : `magisk/bin/cellguard-proof.sh` est le seul juge du nettoyage.
+  Il ne dépend ni de `cellguardctl` ni de la logique qui a posé les règles :
+  il relit `iptables -S`/`ip6tables -S` et rend `clean|dirty|unverified` par
+  famille. `action.sh` et `uninstall.sh` le consomment ; ils ne concluent plus
+  eux-mêmes. Il doit être présent dans le ZIP (T81).
+- **Installeur** : validation de la configuration *avant* la permutation
+  (`config_invalid`, `ROLLBACK=not_needed`), sonde de vie du démon indépendante
+  (`/proc`), annulation classée (`restart_old_failed`, `verify_old_failed`),
+  `.old` orphelin déplacé dans `$STATE/rescue/` (`RESCUED_backup=`).
+- **Harnais** : `reset_env` copie tout `magisk/bin/` (fixture = vraie installation),
+  `kill_stray_daemons` n'arrête que les démons dont `CELLGUARD_STATE` correspond
+  (un démon résiduel recréait `$STATE` et faussait T63), `fakebin/unzip` est un
+  shim python qui restaure les modes et ignore les entrées de répertoire.
+- **Build** : JDK 21 (`/usr/lib/jvm/java-21-openjdk-amd64`) + Gradle
+  `/workspace/gradle-9.9.3/bin/gradle` ; `tools/build-all.sh` signe et publie
+  `dist/` seulement si l'identité est `6e69a381…fd92be`. Le keystore de release
+  vit hors du dépôt (`/workspace/.cellguard-signing/`), jamais versionné.
+- **État des tests** : `engine-tests/run.sh` → 467 assertions / 81 sections vertes ;
+  `:app:testDebugUnitTest` → 242 tests verts.

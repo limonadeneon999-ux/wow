@@ -24,13 +24,39 @@ HB_TICKS=$((60 / INTERVAL))
 mkdir -p "$STATE" 2>/dev/null
 rm -f "$STOPFILE"
 
-# Single instance, whoever starts us. mkdir is atomic: the loser exits before it
-# can write a PID or a heartbeat, so two daemons can never coexist.
+# Single instance, whoever starts us.
+#
+# The lock is a file naming its owner: "<pid>\n<start time>". It is built at a
+# private path and hard-linked into place, because link(2) is atomic and fails
+# when the name exists: the lock is never visible without its owner, so there is
+# no window where an empty lock could be read as an abandoned one. A PID alone is
+# not an identity (PIDs are recycled), so the start time from /proc/<pid>/stat is
+# recorded and compared.
 DAEMONLOCK="$STATE/.daemon.lock"
 
-# A live PID is not enough: PIDs are reused, and a lock left by a killed daemon
-# must not be honoured because its number now belongs to some other process. The
-# holder is ours only while its command line still says cellguardd.
+proc_starttime() {
+    case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
+    st=$(sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20)
+    case "$st" in ''|*[!0-9]*) return 1 ;; esac
+    echo "$st"
+}
+
+SELF_START=$(proc_starttime $$ 2>/dev/null || true)
+
+# "pid starttime" of a lock file, or of a 1.0.10 lock directory.
+lock_ident() {
+    if [ -d "$1" ]; then
+        p=$(sed -n '1p' "$1/pid" 2>/dev/null)
+        s=$(sed -n '2p' "$1/pid" 2>/dev/null)
+    else
+        p=$(sed -n '1p' "$1" 2>/dev/null)
+        s=$(sed -n '2p' "$1" 2>/dev/null)
+    fi
+    case "$p" in ''|*[!0-9]*) return 1 ;; esac
+    case "$s" in ''|*[!0-9]*) s="" ;; esac
+    printf '%s %s\n' "$p" "$s"
+}
+
 holder_is_cellguardd() {
     h=${1:-}
     case "$h" in ''|*[!0-9]*) return 1 ;; esac
@@ -42,6 +68,8 @@ holder_is_cellguardd() {
     return 1
 }
 
+# Age of the lock, only used for a legacy 1.0.10 lock directory left without a
+# PID file: no process can be named, so only the age can decide.
 lock_age() {
     n=$(date +%s 2>/dev/null)
     m=$(stat -c %Y "$DAEMONLOCK" 2>/dev/null)
@@ -49,33 +77,81 @@ lock_age() {
     [ "$n" -gt 0 ] && [ "$m" -gt 0 ] && echo $((n - m)) || echo 999
 }
 
-if ! mkdir "$DAEMONLOCK" 2>/dev/null; then
-    holder=$(cat "$DAEMONLOCK/pid" 2>/dev/null)
-    if holder_is_cellguardd "$holder"; then
+# Is the lock held by another live cellguardd instance? The recorded start time
+# must match too: the same PID in a later process is not the same daemon.
+lock_held_by_other() {
+    ident=$(lock_ident "$DAEMONLOCK" 2>/dev/null) || return 1
+    set -- $ident
+    h=${1:-}
+    want=${2:-}
+    holder_is_cellguardd "$h" || return 1
+    [ "$h" != "$$" ] || return 1
+    if [ -n "$want" ]; then
+        [ "$(proc_starttime "$h" 2>/dev/null)" = "$want" ] || return 1
+    fi
+    return 0
+}
+
+claim_lock() {
+    # link(2) copies a file *into* a directory target: a legacy lock directory
+    # must never be used as a destination, or the claim would silently succeed
+    # inside it and two daemons would run.
+    [ -d "$DAEMONLOCK" ] && return 1
+    if ! printf '%s\n%s\n' "$$" "${SELF_START:-}" > "$STATE/.daemon.lock.$$" 2>/dev/null; then
+        rm -f "$STATE/.daemon.lock.$$" 2>/dev/null
+        return 1
+    fi
+    if ln "$STATE/.daemon.lock.$$" "$DAEMONLOCK" 2>/dev/null; then
+        rm -f "$STATE/.daemon.lock.$$" 2>/dev/null
+        return 0
+    fi
+    rm -f "$STATE/.daemon.lock.$$" 2>/dev/null
+    return 1
+}
+
+if ! claim_lock; then
+    if lock_held_by_other; then
         # Another cellguardd owns the loop: this instance is redundant.
         exit 0
     fi
-    if [ -f "$DAEMONLOCK/pid" ]; then
-        # The PID file names a dead or foreign process: the lock is stale.
-        rm -rf "$DAEMONLOCK" 2>/dev/null
-        mkdir "$DAEMONLOCK" 2>/dev/null || exit 0
-    else
-        # No PID yet: only an old lock is abandoned, a fresh one may be about to
-        # receive its PID.
-        [ "$(lock_age)" -ge 5 ] || exit 0
-        rm -rf "$DAEMONLOCK" 2>/dev/null
-        mkdir "$DAEMONLOCK" 2>/dev/null || exit 0
+    if [ -d "$DAEMONLOCK" ]; then
+        # A 1.0.10 lock directory whose owner is gone. It is only removed when the
+        # owner is provably dead; an unreadable one is left alone.
+        if [ -f "$DAEMONLOCK/pid" ] || [ "$(lock_age)" -ge 5 ]; then
+            rm -rf "$DAEMONLOCK" 2>/dev/null
+        fi
+    elif [ -f "$DAEMONLOCK" ]; then
+        # A lock file naming a dead or foreign instance is stale. An unreadable
+        # one is not: it is left in place and this instance refuses to start.
+        lock_ident "$DAEMONLOCK" >/dev/null 2>&1 && rm -f "$DAEMONLOCK" 2>/dev/null
     fi
+    claim_lock || exit 0
 fi
-echo $$ > "$DAEMONLOCK/pid" 2>/dev/null
 
-echo $$ > "$PIDFILE" 2>/dev/null
+printf '%s\n%s\n' "$$" "${SELF_START:-}" > "$PIDFILE" 2>/dev/null
 chmod 600 "$PIDFILE" 2>/dev/null
 date +%s > "$HEARTBEAT" 2>/dev/null
 
+# An instance that is shutting down owns nothing it did not create: a newer
+# daemon may already have replaced the lock and the PID file. Both are removed
+# only while they still name this exact instance (PID and start time).
 cleanup() {
-    rm -f "$PIDFILE" 2>/dev/null
-    rm -rf "$DAEMONLOCK" 2>/dev/null
+    p=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
+    s=$(sed -n '2p' "$PIDFILE" 2>/dev/null)
+    if [ "$p" = "$$" ] && [ "$s" = "${SELF_START:-}" ]; then
+        rm -f "$PIDFILE" 2>/dev/null
+    fi
+    ident=$(lock_ident "$DAEMONLOCK" 2>/dev/null)
+    if [ -n "$ident" ]; then
+        set -- $ident
+        if [ "${1:-}" = "$$" ] && { [ -z "${2:-}" ] || [ "${2:-}" = "${SELF_START:-}" ]; }; then
+            if [ -d "$DAEMONLOCK" ]; then
+                rm -rf "$DAEMONLOCK" 2>/dev/null
+            else
+                rm -f "$DAEMONLOCK" 2>/dev/null
+            fi
+        fi
+    fi
     exit 0
 }
 trap cleanup TERM INT HUP

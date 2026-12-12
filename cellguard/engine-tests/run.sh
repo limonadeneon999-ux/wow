@@ -22,10 +22,17 @@ export CELLGUARD_SYSFS=$WORK/sysnet
 export CELLGUARD_IPT4=$HERE/fakebin/iptables
 export CELLGUARD_IPT6=$HERE/fakebin/ip6tables
 
+# The suite also provides the tools a device ships (unzip via Magisk's busybox):
+# the installer's real extraction path is exercised instead of being skipped.
+export PATH="$HERE/fakebin:$PATH"
+
 mkdir -p "$CELLGUARD_MODDIR/bin" "$CELLGUARD_STATE" "$CELLGUARD_SYSFS"
-cp "$SRC/cellguardctl" "$SRC/cellguardd" "$CELLGUARD_MODDIR/bin/"
+# Every runtime script the module ships, so the fixture is a real install.
+cp "$SRC"/* "$CELLGUARD_MODDIR/bin/"
 # The shipped scripts target /system/bin/sh; the harness runs on a Linux host.
-sed -i '1s|.*|#!/usr/bin/env sh|' "$CELLGUARD_MODDIR/bin/cellguardctl" "$CELLGUARD_MODDIR/bin/cellguardd"
+for f in "$CELLGUARD_MODDIR/bin"/*; do
+    sed -i '1s|.*|#!/usr/bin/env sh|' "$f"
+done
 chmod 755 "$CELLGUARD_MODDIR/bin/"*
 echo "id=cellguard" > "$CELLGUARD_MODDIR/module.prop"
 
@@ -40,6 +47,24 @@ check() { # check <desc> <expected> <actual>
 }
 section() { printf '\n\033[1m%s\033[0m\n' "$1"; }
 
+# A daemon left over from a previous section would recreate the state directory
+# behind a test and hide real behaviour: stop only the daemons that belong to
+# this fixture (same CELLGUARD_STATE in their environment).
+kill_stray_daemons() {
+    for d in /proc/[0-9]*; do
+        p=${d#/proc/}
+        [ -r "$d/cmdline" ] || continue
+        case "$(tr '\000' ' ' < "$d/cmdline" 2>/dev/null)" in
+            *cellguardd*) : ;;
+            *) continue ;;
+        esac
+        if tr '\000' '\n' < "$d/environ" 2>/dev/null |
+            grep -qx "CELLGUARD_STATE=$CELLGUARD_STATE"; then
+            kill "$p" 2>/dev/null
+        fi
+    done
+}
+
 reset_env() {
     mkdir -p "$CELLGUARD_STATE" "$CELLGUARD_SYSFS"
     # A lock left by the previous test must not leak into the next one.
@@ -48,6 +73,9 @@ reset_env() {
     # would silently prevent the next start from creating one.
     rm -rf "$CELLGUARD_STATE/.daemon.lock"
     python3 "$HERE/seed.py" "$FAKE_IPT_STATE" >/dev/null
+    kill_stray_daemons
+    rm -f "$CELLGUARD_STATE/stop" "$CELLGUARD_STATE/daemon.pid" \
+        "$CELLGUARD_STATE/daemon.heartbeat"
     rm -rf "$CELLGUARD_STATE"/*.conf "$CELLGUARD_STATE"/rules.pending "$CELLGUARD_STATE"/applied.sig "$CELLGUARD_STATE"/refresh
     printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\n' > "$CELLGUARD_STATE/rules.conf"
     printf 'rmnet_data0\n' > "$CELLGUARD_STATE/interfaces.conf"
@@ -60,9 +88,22 @@ make_module_zip() { # make_module_zip -> $WORK/mod.zip, scripts made host-runnab
     # Copy the engine under test, not the working tree: CELLGUARD_SRC may point
     # to another release (audit reproduction).
     cp -r "$(dirname "$SRC")/." "$WORK/modsrc/"
-    sed -i '1s|.*|#!/usr/bin/env sh|' "$WORK/modsrc/bin/cellguardctl" "$WORK/modsrc/bin/cellguardd" "$WORK/modsrc/bin/cellguard-install.sh"
+    sed -i '1s|.*|#!/usr/bin/env sh|' "$WORK/modsrc/bin/cellguardctl" "$WORK/modsrc/bin/cellguardd" \
+        "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/modsrc/bin/cellguard-proof.sh"
     chmod 755 "$WORK/modsrc"/bin/*
     ( cd "$WORK/modsrc" && python3 -m zipfile -c "$WORK/mod.zip" . >/dev/null )
+}
+
+# Simulate another process holding the engine lock. The lock is a file naming
+# its owner (pid + start time), so the fixture names a live instance.
+hold_lock() { # hold_lock <pid>
+    printf '%s\n%s\n' "$1" "$(sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20)" \
+        > "$CELLGUARD_STATE/.lock"
+}
+
+drop_lock() {
+    rm -f "$CELLGUARD_STATE/.lock" 2>/dev/null
+    rm -rf "$CELLGUARD_STATE/.lock" 2>/dev/null
 }
 
 sim() { # sim <uid> <iface>
@@ -830,15 +871,14 @@ OUT=$("$CTL" status)
 check "status taken under the lock is stable" "stable" "$(echo "$OUT" | grep '^snapshot=' | cut -d= -f2)"
 check "status listing is complete" "ok" "$(echo "$OUT" | grep '^END=' | cut -d= -f2)"
 # A competing holder: the lock is owned by another live process.
-mkdir -p "$CELLGUARD_STATE/.lock"
 sleep 30 &
 HOLDER=$!
-echo "$HOLDER" > "$CELLGUARD_STATE/.lock/pid"
+hold_lock "$HOLDER"
 OUT=$("$CTL" status)
 check "status that could not take the lock is racy" "racy" "$(echo "$OUT" | grep '^snapshot=' | cut -d= -f2)"
 kill "$HOLDER" 2>/dev/null
 wait "$HOLDER" 2>/dev/null
-rm -rf "$CELLGUARD_STATE/.lock"
+drop_lock
 # The listing read by an operation happens while that operation holds the lock:
 # the fake iptables records the lock state at every full-table listing.
 PROBE=$WORK/probe45
@@ -985,7 +1025,8 @@ make_failing_engine() { # make_failing_engine <shell-condition-on-$1/$2> <body>
         printf 'fi\n'
         printf 'exec %s "$@"\n' "$WORK/realctl"
     } > "$WORK/modsrc/bin/cellguardctl"
-    sed -i '1s|.*|#!/usr/bin/env sh|' "$WORK/modsrc/bin/cellguardd" "$WORK/modsrc/bin/cellguard-install.sh"
+    sed -i '1s|.*|#!/usr/bin/env sh|' "$WORK/modsrc/bin/cellguardd" \
+        "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/modsrc/bin/cellguard-proof.sh"
     chmod 755 "$WORK/modsrc"/bin/*
 }
 
@@ -1060,9 +1101,9 @@ check "version reported" "yes" "$(echo "$OUT" | grep -q '^VERSION=1\.' && echo y
 printf 'CELLGUARD 1\nenabled=1\nmode=none\nblocked=10123\n' > "$CELLGUARD_STATE/rules.conf"
 OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
 check "install refused" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
-check "the apply step is named" "apply" "$(echo "$OUT" | grep '^FAILED_STEP=' | cut -d= -f2)"
-check "rollback proven" "ok" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
-check "engine still installed after rollback" "yes" "$([ -x "$CELLGUARD_MODDIR/bin/cellguardctl" ] && echo yes || echo no)"
+check "the invalid configuration is named" "config_invalid" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "nothing was swapped for an unreadable configuration" "not_needed" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
+check "engine still installed after the refusal" "yes" "$([ -x "$CELLGUARD_MODDIR/bin/cellguardctl" ] && echo yes || echo no)"
 printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\n' > "$CELLGUARD_STATE/rules.conf"
 "$CTL" apply force >/dev/null 2>&1
 "$CTL" daemon stop >/dev/null 2>&1
@@ -1163,8 +1204,8 @@ reset_env
 check "rules installed before the panic" "2" "$(rules_of 4)"
 OUT=$(CELLGUARD_MODDIR="$CELLGUARD_MODDIR" sh "$HERE/../magisk/action.sh" 2>&1)
 check "action reports ok" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
-check "ipv4 proven clean" "1" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
-check "ipv6 proven clean" "1" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
+check "ipv4 proven clean" "clean" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "ipv6 proven clean" "clean" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
 check "the success message is printed" "1" "$(echo "$OUT" | grep -c 'both families verified clean')"
 check "no CELLGUARD rule left" "0" "$("$IPT" -S | grep -c 'CELLGUARD')"
 check "ipv4 traffic restored" "ACCEPT" "$(sim 10123 rmnet_data0)"
@@ -1206,12 +1247,17 @@ check "state directory kept" "yes" "$(echo "$OUT" | grep -q "^STATE_KEPT=$CELLGU
 check "configuration still on disk" "yes" "$([ -f "$CELLGUARD_STATE/rules.conf" ] && echo yes || echo no)"
 "$IPT" -F CELLGUARD4_Z; "$IPT" -X CELLGUARD4_Z
 
-section "T65 - a missing backend is reported as absent, not as clean or dirty"
+section "T65 - an unreadable family is never reported as clean"
 reset_env
 "$CTL" apply force >/dev/null
+# The ipv6 backend cannot be read: nothing about that family is proven, so the
+# removal cannot be announced and the state is kept.
 OUT=$(CELLGUARD_MODDIR="$CELLGUARD_MODDIR" CELLGUARD_IPT6=/nonexistent/ip6tables sh "$HERE/../magisk/uninstall.sh" 2>&1)
-check "ipv6 is absent" "absent" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
-check "the uninstall still completes on ipv4" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "ipv6 is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
+check "ipv4 alone is not a cleanup" "clean" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the uninstall refuses" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the state is kept" "yes" "$(echo "$OUT" | grep -q "^STATE_KEPT=$CELLGUARD_STATE$" && echo yes || echo no)"
+check "no false success message" "0" "$(echo "$OUT" | grep -c 'removed. No CELLGUARD rule')"
 reset_env
 
 # ---------------------------------------------------------------------------
@@ -1244,7 +1290,8 @@ section "T67 - the status names the configuration it was read with"
 reset_env
 "$CTL" apply force >/dev/null
 check "the exact uid set is announced" "10123,10145" "$(status_field blocked_set)"
-check "the configuration fingerprint is announced" "yes" "$(status_field config_gen | grep -qE '^[0-9]+-[0-9]+$' && echo yes || echo no)"
+check "the configuration fingerprint is announced" "yes" "$(status_field config_gen | grep -qE '^(sha256-[0-9a-f]{64}|crc-[0-9]+-[0-9]+)$' && echo yes || echo no)"
+check "the fingerprint is a SHA-256 when the device provides one" "sha256" "$(status_field config_gen | cut -d- -f1)"
 
 section "T68 - a dump carries the same generation as the status"
 reset_env
@@ -1263,12 +1310,11 @@ reset_env
 "$CTL" apply force >/dev/null
 sleep 30 &
 HOLDER=$!
-mkdir -p "$CELLGUARD_STATE/.lock"
-echo "$HOLDER" > "$CELLGUARD_STATE/.lock/pid"
+hold_lock "$HOLDER"
 DUMP=$("$CTL" dump 2>/dev/null)
 check "the dump says it is racy" "racy" "$(echo "$DUMP" | grep '^snapshot=' | cut -d= -f2)"
 check "its configuration generation is unusable" "racy" "$(echo "$DUMP" | sed -n '/^--- config ---$/{n;p;}' | cut -d= -f2)"
-rm -rf "$CELLGUARD_STATE/.lock"
+drop_lock
 kill "$HOLDER" 2>/dev/null
 
 # ---------------------------------------------------------------------------
@@ -1282,12 +1328,11 @@ reset_env
 check "daemon running before the stop" "yes" "$([ -f "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
 sleep 30 &
 HOLDER=$!
-mkdir -p "$CELLGUARD_STATE/.lock"
-echo "$HOLDER" > "$CELLGUARD_STATE/.lock/pid"
+hold_lock "$HOLDER"
 OUT=$("$CTL" daemon stop 2>/dev/null)
 check "stop reports the lock as busy" "busy" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
 check "the daemon was not killed" "yes" "$([ -f "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
-rm -rf "$CELLGUARD_STATE/.lock"
+drop_lock
 kill "$HOLDER" 2>/dev/null
 OUT=$("$CTL" daemon stop 2>/dev/null)
 check "stop works once the lock is free" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
@@ -1299,13 +1344,12 @@ reset_env
 "$CTL" daemon start >/dev/null
 sleep 30 &
 HOLDER=$!
-mkdir -p "$CELLGUARD_STATE/.lock"
-echo "$HOLDER" > "$CELLGUARD_STATE/.lock/pid"
+hold_lock "$HOLDER"
 OUT=$("$CTL" daemon restart 2>/dev/null)
 check "restart reports the lock as busy" "busy" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
 check "the daemon is still the same process" "yes" "$([ -f "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
 check "protection still applied" "REJECT" "$(sim 10123 rmnet_data0)"
-rm -rf "$CELLGUARD_STATE/.lock"
+drop_lock
 kill "$HOLDER" 2>/dev/null
 OUT=$("$CTL" daemon restart 2>/dev/null)
 check "restart works once the lock is free" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
@@ -1335,10 +1379,13 @@ sleep 30 &
 OTHER=$!
 mkdir -p "$CELLGUARD_STATE/.daemon.lock"
 echo "$OTHER" > "$CELLGUARD_STATE/.daemon.lock/pid"
-OUT=$("$CTL" daemon start 2>/dev/null)
+OUT=$("$CTL" daemon start 2>>"$WORK/t73.err"); T73RC=$?
 check "the daemon starts despite the foreign lock" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+[ -s "$WORK/t73.err" ] && { echo "  [t73 stderr]"; sed 's/^/    /' "$WORK/t73.err"; }
+echo "  [t73 rc=$T73RC out=$OUT]"
 check "the daemon is running" "1" "$([ -f "$CELLGUARD_STATE/daemon.pid" ] && echo 1 || echo 0)"
-check "the lock belongs to the daemon now" "yes" "$([ "$(cat "$CELLGUARD_STATE/.daemon.lock/pid" 2>/dev/null)" != "$OTHER" ] && echo yes || echo no)"
+check "the lock belongs to the daemon now" "yes" "$([ "$(sed -n '1p' "$CELLGUARD_STATE/.daemon.lock" 2>/dev/null)" != "$OTHER" ] && echo yes || echo no)"
+check "the legacy directory lock is gone" "0" "$([ -d "$CELLGUARD_STATE/.daemon.lock" ] && echo 1 || echo 0)"
 kill "$OTHER" 2>/dev/null
 "$CTL" daemon stop >/dev/null 2>&1
 
@@ -1346,12 +1393,140 @@ section "T74 - a second daemon never starts over a live one"
 reset_env
 "$CTL" apply force >/dev/null
 "$CTL" daemon start >/dev/null
-FIRST=$(cat "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+FIRST=$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
 CELLGUARD_INTERVAL=1 "$CELLGUARD_MODDIR/bin/cellguardd" >/dev/null 2>&1
 check "the second instance exited immediately" "0" "$?"
-check "the first daemon is untouched" "$FIRST" "$(cat "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)"
+check "the first daemon is untouched" "$FIRST" "$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)"
 check "exactly one daemon" "1" "$(ps aux | grep -c '[c]ellguardd')"
 "$CTL" daemon stop >/dev/null 2>&1
+
+# ---------------------------------------------------------------------------
+# 1.0.11 audit: a fresh install, a real update, and every refusal that must not
+# touch what is already running.
+# ---------------------------------------------------------------------------
+
+section "T75 - a fresh install leaves a proven, running engine"
+reset_env
+make_module_zip
+sha=$(sha256sum "$WORK/mod.zip" | cut -d' ' -f1)
+rm -rf "$CELLGUARD_MODDIR" "$CELLGUARD_MODDIR.new" "$CELLGUARD_MODDIR.old"
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
+check "install succeeded" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the engine answered its version" "yes" "$(echo "$OUT" | grep -q '^VERSION=1\.' && echo yes || echo no)"
+check "the engine reports the configuration it kept" "1" "$(echo "$OUT" | grep '^STATE_ENABLED=' | cut -d= -f2)"
+check "the kept configuration names both UIDs" "2" "$(echo "$OUT" | grep '^STATE_BLOCKED=' | cut -d= -f2)"
+check "the engine applied the configuration" "ok" "$(echo "$OUT" | grep '^APPLY=' | cut -d= -f2)"
+check "the daemon runs the installed engine" "1" "$(count_daemons)"
+check "the rules are in the kernel" "2" "$(rules_of 4)"
+check "the proof script is installed" "yes" "$([ -x "$CELLGUARD_MODDIR/bin/cellguard-proof.sh" ] && echo yes || echo no)"
+check "no leftover .new" "0" "$([ -e "$CELLGUARD_MODDIR.new" ] && echo 1 || echo 0)"
+check "no leftover .old" "0" "$([ -e "$CELLGUARD_MODDIR.old" ] && echo 1 || echo 0)"
+"$CTL" daemon stop >/dev/null 2>&1
+
+section "T76 - an update replaces the engine and the new daemon runs it"
+reset_env
+"$CTL" apply force >/dev/null
+make_module_zip
+# The new engine is the real one, stamped so the reply proves which build ran.
+sed -i 's/^VERSION="1\.0\.11"$/VERSION="1.0.12"/' "$WORK/modsrc/bin/cellguardctl"
+sha=$(rezip)
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
+check "update succeeded" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the new version is installed" "1.0.12" "$(echo "$OUT" | grep '^VERSION=' | cut -d= -f2)"
+check "the installed engine is the new one" "1.0.12" "$("$CTL" status | grep '^version=' | cut -d= -f2)"
+check "the daemon is the new engine" "yes" "$([ -f "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+check "the rules survived the update" "2" "$(rules_of 4)"
+check "the update kept the user configuration" "2" "$(echo "$OUT" | grep '^STATE_BLOCKED=' | cut -d= -f2)"
+"$CTL" daemon stop >/dev/null 2>&1
+
+section "T77 - a configuration naming an unvalidated UID is refused before the swap"
+reset_env
+"$CTL" apply force >/dev/null
+make_module_zip
+sha=$(sha256sum "$WORK/mod.zip" | cut -d' ' -f1)
+old_sha=$(sha256sum "$CELLGUARD_MODDIR/bin/cellguardctl" | cut -d' ' -f1)
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=abc\n' > "$CELLGUARD_STATE/rules.conf"
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
+check "install refused" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the bad UID is named" "config_invalid" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "nothing was swapped" "not_needed" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
+check "the engine is untouched" "$old_sha" "$(sha256sum "$CELLGUARD_MODDIR/bin/cellguardctl" | cut -d' ' -f1)"
+check "the bad configuration is kept for diagnosis" "abc" "$(sed -n 's/^blocked=//p' "$CELLGUARD_STATE/rules.conf")"
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\n' > "$CELLGUARD_STATE/rules.conf"
+"$CTL" apply force >/dev/null 2>&1
+"$CTL" daemon stop >/dev/null 2>&1
+
+section "T78 - an archive whose digest does not match is refused"
+reset_env
+"$CTL" apply force >/dev/null
+make_module_zip
+old_sha=$(sha256sum "$CELLGUARD_MODDIR/bin/cellguardctl" | cut -d' ' -f1)
+sha=$(sha256sum "$WORK/mod.zip" | cut -d' ' -f1)
+# The archive changes after its digest was announced: what is installed would not
+# be what was verified.
+sed -i 's/^VERSION="1\.0\.11"$/VERSION="9.9.9"/' "$WORK/modsrc/bin/cellguardctl"
+rezip >/dev/null
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
+check "install refused" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the digest is named as the cause" "checksum_mismatch" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "the engine is untouched" "$old_sha" "$(sha256sum "$CELLGUARD_MODDIR/bin/cellguardctl" | cut -d' ' -f1)"
+check "the rules are still applied" "2" "$(rules_of 4)"
+check "nothing was extracted" "0" "$([ -e "$CELLGUARD_MODDIR.new" ] && echo 1 || echo 0)"
+"$CTL" daemon stop >/dev/null 2>&1
+
+section "T79 - the uninstaller refuses while the daemon cannot be stopped"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" daemon start >/dev/null
+# The installed engine answers every command except "daemon stop": the uninstall
+# cannot prove the daemon is gone, so it must keep everything for diagnosis.
+cp "$CTL" "$WORK/realctl"
+chmod 755 "$WORK/realctl"
+{
+    printf '#!/usr/bin/env sh\n'
+    printf 'if [ "${1:-}" = "daemon" ] && [ "${2:-}" = "stop" ]; then\n'
+    printf '    echo "RESULT=error"\n'
+    printf '    echo "ERROR=busy"\n'
+    printf '    exit 1\n'
+    printf 'fi\n'
+    printf 'exec %s "$@"\n' "$WORK/realctl"
+} > "$CELLGUARD_MODDIR/bin/cellguardctl"
+chmod 755 "$CELLGUARD_MODDIR/bin/cellguardctl"
+OUT=$(CELLGUARD_MODDIR="$CELLGUARD_MODDIR" sh "$HERE/../magisk/uninstall.sh" 2>&1)
+check "uninstall refused" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the daemon is named as the cause" "daemon_running" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "the configuration is kept" "yes" "$([ -f "$CELLGUARD_STATE/rules.conf" ] && echo yes || echo no)"
+check "the daemon is still alive" "1" "$(count_daemons)"
+cp "$WORK/realctl" "$CELLGUARD_MODDIR/bin/cellguardctl"
+chmod 755 "$CELLGUARD_MODDIR/bin/cellguardctl"
+"$CTL" daemon stop >/dev/null 2>&1
+
+section "T80 - a leftover rollback directory is rescued, never deleted, by a fresh install"
+reset_env
+"$CTL" apply force >/dev/null
+make_module_zip
+sha=$(sha256sum "$WORK/mod.zip" | cut -d' ' -f1)
+mkdir -p "$CELLGUARD_MODDIR.old/bin"
+printf 'kept\n' > "$CELLGUARD_MODDIR.old/bin/probe"
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
+check "install succeeded" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the leftover is announced" "yes" "$(echo "$OUT" | grep -q '^RESCUED_backup=' && echo yes || echo no)"
+check "the old directory is kept aside" "1" "$(ls -d "$CELLGUARD_STATE"/rescue/backup.* 2>/dev/null | wc -l | tr -d ' ')"
+check "its content is intact" "1" "$(cat "$CELLGUARD_STATE"/rescue/backup.*/bin/probe 2>/dev/null | grep -c kept)"
+rm -rf "$CELLGUARD_STATE"/rescue
+"$CTL" daemon stop >/dev/null 2>&1
+
+section "T81 - the published module carries the proof script it depends on"
+reset_env
+make_module_zip
+for entry in bin/cellguard-proof.sh bin/cellguard-install.sh bin/cellguardd bin/cellguardctl uninstall.sh module.prop; do
+    check "$entry is in the archive" "1" "$(python3 - "$WORK/mod.zip" "$entry" <<'PYZIP'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    print(sum(1 for n in z.namelist() if n == sys.argv[2]))
+PYZIP
+)"
+done
 
 # ---------------------------------------------------------------------------
 printf '\n==========================================\n'

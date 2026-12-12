@@ -72,7 +72,8 @@ La reconstruction est vérifiée (nombre de règles) **avant** la bascule.
 
 `cellguardctl apply` :
 
-1. verrou (`mkdir` atomique) contre les applications concurrentes APK/démon ;
+1. verrou fichier (`link(2)`, propriétaire `pid` + heure de démarrage) contre les
+   applications concurrentes APK/démon ;
 2. résolution des binaires (`iptables`, `ip6tables`, fallback `-legacy`) ;
 3. lecture validée de `rules.conf` (en-tête `CELLGUARD 1`, `enabled`, `mode`,
    `blocked=UID` uniquement, UID applicatifs uniquement) ;

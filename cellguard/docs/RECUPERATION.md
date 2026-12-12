@@ -67,7 +67,21 @@ RESULT=ok
 3. Redémarrer.
 
 `uninstall.sh` exécute `panic`, arrête le démon, retire toute chaîne résiduelle
-et supprime `/data/adb/cellguard`.
+et supprime `/data/adb/cellguard` — mais **seulement s'il peut le prouver**.
+Trois refus possibles, chacun laissant l'état intact pour le diagnostic :
+
+| `ERROR=` | Signification | Que faire |
+|---|---|---|
+| `daemon_running` | le démon n'a pas pu être arrêté (il répond encore) | relancer `cellguardctl daemon stop`, puis réessayer |
+| `cleanup_not_verified` | `bin/cellguard-proof.sh` ne prouve pas les deux familles `clean` (une famille illisible, un backend absent, ou une règle CELLGUARD restante) | inspecter `cellguardctl status`, `cellguardctl dump` |
+| `state_not_removed` | le répertoire d'état existe encore après suppression | vérifier les droits de `/data/adb` |
+
+La preuve est produite par `bin/cellguard-proof.sh`, indépendant de la logique de
+nettoyage : `CLEAN_V4=clean|dirty|unverified`, idem `CLEAN_V6`.
+
+Un `.old` laissé par une installation interrompue n'est jamais détruit : il est
+déplacé dans `/data/adb/cellguard/rescue/backup.<horodatage>.<pid>` (trois copies
+les plus récentes conservées).
 
 ### 4.2 Application
 

@@ -21,7 +21,7 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **202 tests, 202 réussis, 0 échec** (BUILD SUCCESSFUL).
+Résultat : **242 tests, 242 réussis, 0 échec** (BUILD SUCCESSFUL, 1.0.11).
 
 | Classe | Couverture |
 |---|---|
@@ -60,7 +60,7 @@ Harnais : `engine-tests/run.sh` + `engine-tests/seed.py`, avec de faux binaires
 cd cellguard/engine-tests && ./run.sh
 ```
 
-Résultat : **274 assertions, 274 réussies, 0 échec** (46 sections).
+Résultat : **467 assertions, 467 réussies, 0 échec** (81 sections, 1.0.11).
 
 Le faux `iptables` accepte une injection de panne (`FAKE_FAIL="N:CELLGUARD4_B,I:OUTPUT,…"`)
 qui permet de tester réellement les chemins d'échec : création de chaîne,
@@ -129,15 +129,15 @@ la 1.0.7 (aucun de ces contrôles n'a changé).
 | `:app:compileDebugKotlin` | succès (**1.0.8**) |
 | `:app:lintRelease` | succès, **0 erreur / 3 avertissements** (**1.0.8**) |
 | `:app:assembleDebug` | succès, APK `versionCode 9` / `versionName 1.0.8-debug` (**1.0.8**) |
-| `:app:assembleRelease` (R8 + shrink) | succès — APK **non signé** produit, faute de clé dans l'environnement (**1.0.8**, voir §7) |
-| `:app:packageMagiskModule` | succès, ZIP 18 Ko avec `VERSION=1.0.8` (**1.0.8**) |
-| `:app:collectDist` | non exécuté en 1.0.8 : exige un APK signé |
-| Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` (nouvelle clé 1.0.1) — **1.0.7 publiée** |
+| `:app:assembleRelease` (R8 + shrink) | succès — APK **signé** avec la clé de release (**1.0.11**) |
+| `:app:packageMagiskModule` | succès, ZIP avec `version=1.0.11` (**1.0.11**) |
+| `:app:collectDist` | exécuté par `tools/build-all.sh` : `dist/` publié après vérification d'identité (**1.0.11**) |
+| Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` — **1.0.11 publiée** |
 | `minSdkVersion` / `targetSdkVersion` | 30 / 37 |
-| `versionCode` / `versionName` | 9 / 1.0.8 |
+| `versionCode` / `versionName` | 12 / 1.0.11 |
 | Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
 | Contenu de l'APK | `assets/cellguard-module.zip` présent et **identique octet pour octet** au ZIP livré |
-| Contenu du ZIP module | 9 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh` |
+| Contenu du ZIP module | 10 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh`, `bin/cellguard-proof.sh` (T81) |
 | Déterminisme du ZIP | horodatage fixe, ordre trié : deux builds produisent un ZIP identique octet pour octet |
 | Clone frais du dépôt | `git clone` de la branche → `testDebugUnitTest` + `assembleRelease` + `collectDist` : BUILD SUCCESSFUL |
 | Reproductibilité de l'APK | taille identique, empreinte différente d'un build à l'autre (horodatage de signature) : l'empreinte publiée fait foi |
@@ -235,8 +235,15 @@ adb shell su -c 'iptables -S OUTPUT'
 ## 6. Empreintes des fichiers livrés
 
 ```
+e1d9247b2eb425f3d804179ba8e5ce9a4ba53b2d717a0ee7315c370f5a8c36f3  cellguard-1.0.11.apk
+63270da8c9ca24315b810939d18263f84329746f7f823b8fd375a7dd939d11af  cellguard-module.zip
+```
+
+Livraison précédente (1.0.7, toujours publiée) :
+
+```
 d4fb634845043c6cde2c1cdfcf7e26d57b678961ddf1e4106b5e48113c6293e0  cellguard-1.0.7.apk
-16357330acbe989b12722d6a431a6e9ffb367d4b355247bdf3d919f4170c25d2  cellguard-module.zip
+16357330acbe989b12722d6a431a6e9ffb367d4b355247bdf3d919f4170c25d2  cellguard-1.0.7 module
 ```
 
 Les empreintes sont recalculées par `tools/build-all.sh` à chaque build : elles
@@ -593,6 +600,29 @@ autonome (`assets/cellguard-module.zip` = `e9b07b8e…8d5f968`), vérifié par
 
 ---
 
+
+## 6.10 Audit 1.0.11 — défauts D46 à D52 reproduits puis corrigés
+
+Chaque défaut a d'abord été reproduit par une assertion rouge sur le code 1.0.10,
+puis corrigé jusqu'à ce que la suite complète soit verte (467 assertions).
+
+| # | Défaut (1.0.10) | Preuve | Correction |
+|---|---|---|---|
+| D46 | Le verrou était un *répertoire* : `link(2)` copie un fichier **dans** un répertoire, donc une revendication pouvait réussir à l'intérieur d'un verrou existant, et un verrou orphelin bloquait le moteur sans fin | T40, T73 | verrou fichier `pid` + heure de démarrage, posé par `link(2)` ; refus explicite de toute destination qui est un répertoire |
+| D47 | `daemon stop` tuait le PID du fichier sans vérifier que ce PID était encore *ce* démon | T49, T74 | comparaison de l'heure de démarrage `/proc/<pid>/stat` ; `ERROR=pid_reused` sinon |
+| D48 | Un second démon pouvait démarrer sur un démon vivant (fenêtre entre le test et le `nohup`) | T74 | `daemon start` prend le verrou avant de tester puis de lancer |
+| D49 | `action.sh` pouvait imprimer deux `RESULT=` (dont un vide) : un lecteur strict y voit une réponse ambiguë | T61, T62 | un seul `RESULT=`, plus `PANIC_RESULT=`, `CLEAN_V4/V6` issus de la preuve |
+| D50 | `uninstall.sh` supprimait l'état sans preuve indépendante, et ne distinguait pas « démon arrêté » de « démon impossible à arrêter » | T63, T64, T79 | `bin/cellguard-proof.sh` consommé par le désinstalleur ; refus `daemon_running` / `cleanup_not_verified` / `state_not_removed` |
+| D51 | L'installeur pouvait perdre un `.old` d'une installation interrompue | T60, T80 | `$STATE/rescue/backup.<ts>.<pid>`, trois copies conservées, jamais écrasées |
+| D52 | La fixture de test ne contenait pas tous les scripts du module, et un démon résiduel recréait le répertoire d'état derrière les tests | T63 (faux positif) | `reset_env` copie tout `magisk/bin/`, `kill_stray_daemons` n'arrête que les démons du fixture |
+
+Nouveaux scénarios : T75 (installation neuve prouvée), T76 (mise à jour réelle,
+le nouveau démon tourne), T77 (UID invalide refusé avant permutation), T78 (archive
+modifiée après annonce de son empreinte), T79 (désinstallation refusée quand le
+démon ne peut pas être arrêté), T80 (sauvegarde d'un `.old` orphelin), T81 (le ZIP
+publié contient le script de preuve dont il dépend).
+
+---
 
 ## 7. Ce qui n'a pas été testé et pourquoi
 

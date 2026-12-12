@@ -18,7 +18,7 @@ LOG="$STATE/engine.log"
 LOCK="$STATE/.lock"
 PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
-VERSION="1.0.10"
+VERSION="1.0.11"
 LAST_ERROR=""
 WARNING=""
 PROOF_REASON=""
@@ -65,21 +65,105 @@ resolve_bin() {
 
 # Serialize concurrent applies (APK + daemon).
 #
-# The lock is a directory holding the owner PID. It is broken only when the owner
-# is provably gone: a live process is never preempted, and a lock left by a
-# process that died between mkdir and the PID write is detected by its age.
-lock_holder_alive() {
-    holder=$(cat "$LOCK/pid" 2>/dev/null)
-    case "$holder" in
-        ''|*[!0-9]*) return 1 ;;
-    esac
-    kill -0 "$holder" 2>/dev/null
+# The lock is a *file* that names its owner: the PID, then the process start time
+# from /proc/<pid>/stat. A PID alone is not an identity — PIDs are recycled — so
+# both must match before the owner is believed.
+#
+# The file is written at a private path and then hard-linked into place. link(2)
+# is atomic and fails when the name already exists, so a lock is never visible
+# without its owner: there is no window in which an empty lock could be mistaken
+# for an abandoned one, and no age-based guess is needed to break it. A lock whose
+# owner cannot be determined is never deleted: the caller is told it is busy.
+#
+# Directory locks written by 1.0.10 (<dir>/pid) are still read, so an update can
+# never run two engines side by side.
+
+proc_starttime() {
+    case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
+    # Field 22 of /proc/<pid>/stat. The command name may contain spaces and
+    # parentheses, so everything up to the last ")" is dropped first.
+    st=$(sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20)
+    case "$st" in ''|*[!0-9]*) return 1 ;; esac
+    echo "$st"
+}
+
+SELF_START=$(proc_starttime $$ 2>/dev/null || true)
+
+# "pid starttime" (or "pid" alone when the writer recorded no start time).
+lock_ident() { # lock_ident <path>
+    if [ -d "$1" ]; then
+        p=$(sed -n '1p' "$1/pid" 2>/dev/null)
+        s=$(sed -n '2p' "$1/pid" 2>/dev/null)
+    else
+        p=$(sed -n '1p' "$1" 2>/dev/null)
+        s=$(sed -n '2p' "$1" 2>/dev/null)
+    fi
+    case "$p" in ''|*[!0-9]*) return 1 ;; esac
+    case "$s" in ''|*[!0-9]*) s="" ;; esac
+    printf '%s %s\n' "$p" "$s"
 }
 
 lock_age() {
     mtime=$(stat -c %Y "$LOCK" 2>/dev/null) || { echo 0; return; }
     case "$mtime" in ''|*[!0-9]*) echo 0; return ;; esac
     echo $(( $(now) - mtime ))
+}
+
+# free | live | dead | orphan | ambiguous
+#
+# "dead" means the recorded owner is provably gone (no such process, or its PID
+# now belongs to a different instance). Anything the code cannot decide — an
+# unreadable lock, a PID it cannot verify — is "ambiguous" and is never removed.
+lock_state() {
+    [ -e "$LOCK" ] || { echo free; return; }
+    if [ -d "$LOCK" ] && [ ! -f "$LOCK/pid" ]; then
+        echo orphan
+        return
+    fi
+    ident=$(lock_ident "$LOCK" 2>/dev/null) || { echo ambiguous; return; }
+    set -- $ident
+    p=${1:-}
+    s=${2:-}
+    [ -n "$p" ] || { echo ambiguous; return; }
+    if ! kill -0 "$p" 2>/dev/null; then
+        echo dead
+        return
+    fi
+    cur=$(proc_starttime "$p" 2>/dev/null) || { echo ambiguous; return; }
+    if [ -n "$s" ] && [ "$cur" != "$s" ]; then
+        echo dead
+        return
+    fi
+    echo live
+}
+
+lock_holder_alive() {
+    [ "$(lock_state)" = "live" ]
+}
+
+# link(2) copies a file *into* a directory target: a legacy 1.0.10 lock directory
+# must never be used as a link destination, or the claim would silently succeed
+# inside it.
+lock_try() {
+    [ -d "$LOCK" ] && return 1
+    if ! printf '%s\n%s\n' "$$" "${SELF_START:-}" > "$LOCK.tmp.$$" 2>/dev/null; then
+        rm -f "$LOCK.tmp.$$" 2>/dev/null
+        return 1
+    fi
+    if ln "$LOCK.tmp.$$" "$LOCK" 2>/dev/null; then
+        rm -f "$LOCK.tmp.$$" 2>/dev/null
+        return 0
+    fi
+    rm -f "$LOCK.tmp.$$" 2>/dev/null
+    return 1
+}
+
+lock_drop() {
+    if [ -d "$LOCK" ]; then
+        rm -rf "$LOCK" 2>/dev/null
+    else
+        rm -f "$LOCK" 2>/dev/null
+    fi
 }
 
 lock_acquire() {
@@ -91,25 +175,35 @@ lock_acquire() {
         return 0
     fi
     i=0
-    while ! mkdir "$LOCK" 2>/dev/null; do
+    while :; do
+        if lock_try; then
+            LOCK_DEPTH=1
+            return 0
+        fi
         i=$((i + 1))
         if [ $((i % 4)) -eq 0 ]; then
-            if [ -f "$LOCK/pid" ]; then
-                # The owner left a PID: break the lock only when it is dead.
-                lock_holder_alive || { log "breaking lock of dead pid"; rm -rf "$LOCK" 2>/dev/null; continue; }
-            else
-                # No PID: the owner died between mkdir and the write. Only an old
-                # lock is broken, a fresh one may still be about to write its PID.
-                age=$(lock_age)
-                [ "$age" -ge 5 ] && { log "breaking orphan lock (age=${age}s)"; rm -rf "$LOCK" 2>/dev/null; continue; }
-            fi
+            case "$(lock_state)" in
+                dead)
+                    log "breaking the lock of a dead instance"
+                    lock_drop
+                    continue
+                    ;;
+                orphan)
+                    # Only a 1.0.10 directory lock can lack its PID file, and only
+                    # a process killed between mkdir and the write leaves one.
+                    # The age rule is bounded to that legacy shape.
+                    age=$(lock_age)
+                    if [ "$age" -ge 5 ]; then
+                        log "breaking an orphan directory lock (age=${age}s)"
+                        lock_drop
+                        continue
+                    fi
+                    ;;
+            esac
         fi
         [ "$i" -ge "$budget" ] && return 1
         sleep 0.25
     done
-    echo $$ > "$LOCK/pid" 2>/dev/null
-    LOCK_DEPTH=1
-    return 0
 }
 
 # A command may need the lock and call another command that needs it too: the
@@ -122,16 +216,23 @@ lock_release() {
         return 0
     fi
     # Only the owner releases: a process that lost the lock must not delete the
-    # directory another process is working in.
-    lock_owned || return 1
+    # file another process is working in.
+    lock_owned || { LOCK_DEPTH=0; return 1; }
     LOCK_DEPTH=0
-    rm -rf "$LOCK" 2>/dev/null
+    if [ -d "$LOCK" ]; then
+        rm -rf "$LOCK" 2>/dev/null
+    else
+        rm -f "$LOCK" 2>/dev/null
+    fi
 }
 
 lock_owned() {
-    [ -d "$LOCK" ] || return 1
-    holder=$(cat "$LOCK/pid" 2>/dev/null)
-    [ -n "$holder" ] && [ "$holder" = "$$" ]
+    [ -e "$LOCK" ] || return 1
+    ident=$(lock_ident "$LOCK" 2>/dev/null) || return 1
+    set -- $ident
+    [ "${1:-}" = "$$" ] || return 1
+    # A lock written without a start time (legacy) is ours only if its PID is ours.
+    [ -z "${2:-}" ] || [ "${2:-}" = "${SELF_START:-}" ]
 }
 
 iface_valid() {
@@ -164,9 +265,17 @@ config_gen() {
         echo "none"
         return 0
     fi
+    # A CRC32 collides on a deliberate edit, and the generation is what decides
+    # whether a dump may be adopted: SHA-256 when the device provides it.
+    h=$(sha256sum "$CONF" 2>/dev/null | cut -d' ' -f1)
+    [ -n "$h" ] || h=$(toybox sha256sum "$CONF" 2>/dev/null | cut -d' ' -f1)
+    if [ -n "$h" ]; then
+        echo "sha256-$h"
+        return 0
+    fi
     set -- $(cksum "$CONF" 2>/dev/null)
     if [ -n "${1:-}" ] && [ -n "${2:-}" ]; then
-        echo "$1-$2"
+        echo "crc-$1-$2"
     else
         echo "unreadable"
     fi
@@ -1099,10 +1208,17 @@ pid_is_cellguardd() {
 
 daemon_running() {
     [ -f "$PIDFILE" ] || return 1
-    pid=$(cat "$PIDFILE" 2>/dev/null)
+    pid=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
+    want=$(sed -n '2p' "$PIDFILE" 2>/dev/null)
     case "$pid" in ''|*[!0-9]*) return 1 ;; esac
     pid_is_cellguardd "$pid" || return 1
     pid_alive "$pid" || return 1
+    # The file names one process instance, not a PID: a recycled PID that happens
+    # to run a cellguardd is a different daemon than the one this file describes.
+    case "$want" in
+        ''|*[!0-9]*) : ;;
+        *) [ "$(proc_starttime "$pid" 2>/dev/null)" = "$want" ] || return 1 ;;
+    esac
     # A daemon that never wrote a heartbeat is not running: the file is the only
     # proof the loop is alive, and its absence is not a "recent" value.
     [ -f "$HEARTBEAT" ] || return 1
@@ -1525,7 +1641,8 @@ cmd_daemon() {
             # configuration out of step.
             lock_acquire 20 || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
             touch "$STATE/stop" 2>/dev/null
-            pid=$(cat "$PIDFILE" 2>/dev/null)
+            pid=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
+            want=$(sed -n '2p' "$PIDFILE" 2>/dev/null)
             case "$pid" in
                 ''|*[!0-9]*)
                     rm -f "$PIDFILE" 2>/dev/null
@@ -1535,6 +1652,19 @@ cmd_daemon() {
                     ;;
             esac
             if pid_is_cellguardd "$pid"; then
+                case "$want" in
+                    ''|*[!0-9]*) : ;;
+                    *)
+                        if [ "$(proc_starttime "$pid" 2>/dev/null)" != "$want" ]; then
+                            # The PID now belongs to another cellguardd instance:
+                            # signalling it would kill a daemon we were not asked
+                            # to stop.
+                            lock_release
+                            echo "RESULT=error"; echo "ERROR=pid_reused"
+                            return 1
+                        fi
+                        ;;
+                esac
                 kill "$pid" 2>/dev/null
                 if ! wait_pid_gone "$pid" 40; then
                     # The stop file asks for a clean exit; a process that ignores
@@ -1547,10 +1677,13 @@ cmd_daemon() {
                     fi
                 fi
             fi
-            # Only the PID file that named the stopped process is removed: one
+            # Only the PID file that named the stopped instance is removed: one
             # written by a newer instance in the meantime is not ours to delete.
-            current=$(cat "$PIDFILE" 2>/dev/null)
-            [ "$current" = "$pid" ] && rm -f "$PIDFILE" 2>/dev/null
+            current=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
+            current_start=$(sed -n '2p' "$PIDFILE" 2>/dev/null)
+            if [ "$current" = "$pid" ] && [ "$current_start" = "$want" ]; then
+                rm -f "$PIDFILE" 2>/dev/null
+            fi
             lock_release
             echo "RESULT=ok"; echo "daemon=0"
             ;;

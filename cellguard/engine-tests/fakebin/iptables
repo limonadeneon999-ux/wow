@@ -170,8 +170,9 @@ def probe_lock():
     if not path:
         return
     lock = os.environ.get("CELLGUARD_STATE", "") + "/.lock"
+    # The engine lock is a file naming its owner (a directory in 1.0.10).
     with open(path, "a") as fh:
-        fh.write("lock=%d\n" % (1 if os.path.isdir(lock) else 0))
+        fh.write("lock=%d\n" % (1 if os.path.exists(lock) else 0))
 
 
 def main():
