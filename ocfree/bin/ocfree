@@ -204,6 +204,7 @@ cmd_run() {
   if [ -n "$want" ]; then
     candidates=("$want")
   else
+    rows=$(health_filter "$rows")
     local prev; prev=$(current_model)
     while IFS= read -r m; do [ -n "$m" ] && candidates+=("$m"); done < <(candidates_from "$rows" "" "$prev")
   fi
@@ -239,6 +240,86 @@ cmd_run() {
   warn "all $used free models are exhausted for now."
   warn "Free quotas reset daily; OpenCode's own meter resets at 00:00 UTC."
   return 3
+}
+
+HEALTH_FILE_DEFAULT() { printf '%s/health.tsv' "$STATE_DIR"; }
+
+health_ttl() { printf '%s' "${OCFREE_HEALTH_TTL:-1800}"; }
+
+# Keeps the models not marked dead within the TTL, unless that would leave none.
+health_filter() {
+  local rows=$1 f ttl now
+  f=$(HEALTH_FILE_DEFAULT); ttl=$(health_ttl); now=$(date +%s)
+  [ -s "$f" ] || { printf '%s\n' "$rows"; return 0; }
+  local out
+  out=$(printf '%s\n' "$rows" | while IFS=$TAB read -r id rest; do
+    line=$(awk -F'\t' -v m="$id" '$1 == m { print $2"\t"$3; exit }' "$f")
+    if [ -n "$line" ]; then
+      ts=${line%%"$TAB"*}; st=${line#*"$TAB"}
+      if [ "$st" = "dead" ] && [ $((now - ts)) -lt "$ttl" ]; then continue; fi
+    fi
+    printf '%s\t%s\n' "$id" "$rest"
+  done)
+  if [ -n "$out" ]; then printf '%s\n' "$out"; else printf '%s\n' "$rows"; fi
+}
+
+probe_model() {
+  local m=$1 tmo=$2 out rc detail
+  out=$(timeout "$tmo" opencode run -m "$m" "Reply with exactly: OK" 2>&1); rc=$?
+  if [ "$rc" -eq 0 ] && grep -q "OK" <<<"$out"; then
+    printf '%s\tok\t-\n' "$m"
+  else
+    detail=$(printf '%s\n' "$out" | grep -oiE "$RETRY_RE" | head -1)
+    [ -z "$detail" ] && detail=$(printf '%s\n' "$out" | grep -v '^$' | tail -1 | cut -c1-40)
+    printf '%s\tfail\t%s\n' "$m" "${detail:-rc=$rc}"
+  fi
+}
+
+cmd_check() {
+  local jobs=3 tmo=30
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -j|--jobs) jobs=${2:-3}; shift 2 ;;
+      -t|--timeout) tmo=${2:-30}; shift 2 ;;
+      -h|--help) usage; exit 0 ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  have opencode || die "opencode is not installed. Run ./install.sh first."
+  local rows; rows=$(all_models) || exit 2
+  [ -n "$rows" ] || die "no free model found in the catalog"
+
+  local -a models=()
+  while IFS= read -r line; do [ -n "$line" ] && models+=("${line%%"$TAB"*}"); done <<<"$rows"
+  CHECK_TMP=$(mktemp -d "${TMPDIR:-/tmp}/ocfree-check.XXXXXX") || die "cannot create temp dir"
+  trap 'rm -rf "${CHECK_TMP:-}"' EXIT
+  mkdir -p "$STATE_DIR"
+
+  printf 'probing %s models, %s at a time, %ss timeout\n\n' "${#models[@]}" "$jobs" "$tmo"
+  local i=0 m
+  for m in "${models[@]}"; do
+    while [ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$jobs" ]; do sleep 0.2; done
+    i=$((i + 1))
+    probe_model "$m" "$tmo" > "$CHECK_TMP/$i" &
+  done
+  wait
+
+  local now ok=0 dead=0
+  now=$(date +%s)
+  : > "$STATE_DIR/health.tsv"
+  printf '%-46s %s\n' "MODEL" "RESULT"
+  for f in "$CHECK_TMP"/*; do
+    [ -f "$f" ] || continue
+    IFS=$TAB read -r id st detail < "$f"
+    printf '%-46s %s %s\n' "$id" "$st" "$detail"
+    if [ "$st" = "ok" ]; then
+      ok=$((ok + 1)); printf '%s\t%s\tok\n' "$id" "$now" >> "$STATE_DIR/health.tsv"
+    else
+      dead=$((dead + 1)); printf '%s\t%s\tdead\n' "$id" "$now" >> "$STATE_DIR/health.tsv"
+    fi
+  done
+  printf '\n%s answering, %s not answering, out of %s\n' "$ok" "$dead" "${#models[@]}"
+  [ "$ok" -gt 0 ]
 }
 
 cmd_status() {
@@ -295,12 +376,14 @@ ocfree - run OpenCode on free models, with automatic failover.
   ocfree run                    open the TUI, rotating on quota errors
   ocfree run -m opencode/xxx    force one model
   ocfree run -n 3 -- <prompt>   try at most 3 models
+  ocfree check [-j N] [-t S]    probe every free model, remember which answer
   ocfree status                 current model, free model count, Go allowance
   ocfree doctor                 environment checks
   ocfree version                print version
 
 Environment:
   OCFREE_REFRESH=1              ignore the cached catalog
+  OCFREE_HEALTH_TTL=1800        seconds a model stays marked dead (0 disables)
   OPENROUTER_API_KEY            also include OpenRouter ":free" models
 EOF
 }
@@ -310,6 +393,7 @@ main() {
   case "$cmd" in
     models)  cmd_models "$@" ;;
     run)     cmd_run "$@" ;;
+    check)   cmd_check "$@" ;;
     status)  cmd_status "$@" ;;
     doctor)  cmd_doctor "$@" ;;
     version|--version|-v) printf '%s\n' "$VERSION" ;;

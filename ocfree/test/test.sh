@@ -52,7 +52,7 @@ for bad in ${FAKE_FAIL_MODELS:-}; do
     exit "${FAKE_CODE:-1}"
   fi
 done
-printf 'answer from %s\n' "$model"
+printf 'OK from %s\n' "$model"
 exit 0
 SH
 chmod +x "$TMP/bin/opencode"
@@ -130,6 +130,26 @@ fresh_home
 FAKE_FAIL_MODELS="opencode/free-big-1m opencode/free-tools-200k opencode/free-no-tools" \
   "$OCFREE" run -n 1 -- "x" >/dev/null 2>&1
 check "-n 1 tries a single model" bash -c '[ "$(wc -l < "$CALLS")" -eq 1 ]'
+
+echo "== check"
+fresh_home
+FAKE_FAIL_MODELS="opencode/free-big-1m opencode/free-no-tools" "$OCFREE" check -j 2 -t 5 >"$TMP/check.out" 2>&1; rc=$?
+check "check exits 0 when one model answers" test "$rc" -eq 0
+check "check reports the live count" grep -q "1 answering, 2 not answering" "$TMP/check.out"
+check "health cache written" test -s "$XDG_STATE_HOME/ocfree/health.tsv"
+check "dead model recorded as dead" grep -q "opencode/free-big-1m.*dead" "$XDG_STATE_HOME/ocfree/health.tsv"
+
+echo "== run skips known-dead models"
+: > "$CALLS"
+"$OCFREE" run -q -- "hello" >/dev/null 2>&1
+check "first attempt is a live model" bash -c '[ "$(head -1 "$CALLS")" = "opencode/free-tools-200k" ]'
+check "never touches the dead model" bash -c '! grep -q "free-big-1m" "$CALLS"'
+
+echo "== health ttl 0 disables the filter"
+: > "$CALLS"
+rm -f "$XDG_STATE_HOME/ocfree/last"
+OCFREE_HEALTH_TTL=0 "$OCFREE" run -q -n 1 -- "hello" >/dev/null 2>&1
+check "ttl 0 ignores the cache" grep -q "opencode/free-big-1m" "$CALLS"
 
 echo "== termux"
 fresh_home

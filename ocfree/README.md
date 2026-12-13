@@ -64,6 +64,7 @@ the script is plain bash and has no compiled parts.
 | `ocfree run` | open the TUI, rotating models on quota errors |
 | `ocfree run -m opencode/x` | force one model |
 | `ocfree run -n 3 -- <prompt>` | try at most 3 models |
+| `ocfree check [-j N] [-t S]` | probe every free model, remember which answer |
 | `ocfree status` | current model, free model count, Go allowance if the key has one |
 | `ocfree doctor` | environment checks |
 | `ocfree version` | print the version |
@@ -97,6 +98,27 @@ candidates, not a promise: `ocfree models` shows what is declared free right
 now, `ocfree run` is what finds out what actually answers. Measured on
 2026-12-13, a 6-model sample went from 1/1 answering to 0/6 within minutes of
 repeated use, which is the whole reason the rotation exists.
+
+## Availability is not a guarantee
+
+A full sweep on 2026-12-13 at 21:5x UTC, all 59 free models, 25 s timeout each:
+
+```
+8 answering, 51 not answering, out of 59
+```
+
+Answering: `subq-savant-1.4-free`, `nemotron-3.5-super-vl-free`,
+`muse-ember-1.1-free`, `hy4-flash-free`, `flint-v1.1-free`,
+`nemotron-3.5-lightning-free`, `big-pickle`, `deepseek-v4.1-flash-free`.
+
+The other 51 returned `Unexpected server error` from the OpenCode gateway, not a
+client-side failure. `ocfree check` writes the result to
+`~/.local/state/ocfree/health.tsv`, and `run` skips models marked dead for
+`OCFREE_HEALTH_TTL` seconds (default 1800) instead of burning a request on them.
+Set `OCFREE_HEALTH_TTL=0` to ignore the cache.
+
+No client can turn 8 live models into 59, and none can make a per-IP daily quota
+unlimited: that counter lives on their side.
 
 ## Tests
 
