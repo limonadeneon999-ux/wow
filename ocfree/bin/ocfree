@@ -1,0 +1,294 @@
+#!/usr/bin/env bash
+# ocfree - run OpenCode on free models, with automatic failover when one runs out.
+set -uo pipefail
+
+VERSION="0.1.0"
+MODELS_URL="https://models.dev/api.json"
+OPENROUTER_URL="https://openrouter.ai/api/v1/models"
+USAGE_URL="https://opencode.ai/inference/go/v1/usage"
+CACHE_TTL=86400
+
+LIMIT_RE='rate.?limit|429|quota|usage limit|free messages|allowance|too many requests|limit reached|exceeded your|no free'
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ocfree"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/ocfree"
+TAB=$'\t'
+
+die()  { printf 'ocfree: %s\n' "$*" >&2; exit 2; }
+info() { printf '%s\n' "$*"; }
+warn() { printf 'ocfree: %s\n' "$*" >&2; }
+ok()   { printf '\033[32m%s\033[0m\n' "$*"; }
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+is_termux() {
+  [ -n "${TERMUX_VERSION:-}" ] || [ "${PREFIX:-}" = "/data/data/com.termux/files/usr" ] \
+    || [ -d /data/data/com.termux/files/usr ]
+}
+
+json_ok() {
+  if have jq; then jq -e . >/dev/null 2>&1; else python3 -c 'import json,sys;json.load(sys.stdin)' >/dev/null 2>&1; fi
+}
+
+fetch() {
+  local url=$1 out=$2
+  if have curl; then curl -fsSL --max-time 30 "$url" -o "$out"
+  elif have wget; then wget -q -T 30 -O "$out" "$url"
+  else die "curl or wget is required"; fi
+}
+
+cached_fetch() {
+  local url=$1 cache=$2 max_age=${3:-$CACHE_TTL}
+  mkdir -p "$CACHE_DIR" || die "cannot create $CACHE_DIR"
+  if [ -s "$cache" ] && [ -z "${OCFREE_REFRESH:-}" ]; then
+    local age=$(( $(date +%s) - $(date -r "$cache" +%s 2>/dev/null || echo 0) ))
+    [ "$age" -lt "$max_age" ] && return 0
+  fi
+  fetch "$url" "$cache.tmp" || { [ -s "$cache" ] && return 0; return 1; }
+  json_ok <"$cache.tmp" || { rm -f "$cache.tmp"; return 1; }
+  mv "$cache.tmp" "$cache"
+}
+
+models_json() {
+  if [ -n "${OCFREE_MODELS_JSON:-}" ]; then
+    [ -s "$OCFREE_MODELS_JSON" ] || die "OCFREE_MODELS_JSON is not readable"
+    printf '%s\n' "$OCFREE_MODELS_JSON"
+    return 0
+  fi
+  local cache="$CACHE_DIR/models.dev.json"
+  cached_fetch "$MODELS_URL" "$cache" || die "cannot fetch the model catalog"
+  printf '%s\n' "$cache"
+}
+
+# Lines: provider/model <TAB> context <TAB> tools <TAB> name
+free_models() {
+  local f; f=$(models_json) || exit 2
+  if have jq; then
+    jq -r '
+      def free: (.value.cost.input // 1) == 0 and (.value.cost.output // 1) == 0;
+      [ .opencode.models | to_entries[] | select(free)
+        | { id: .key,
+            ctx: (.value.limit.context // 0),
+            tools: (.value.tool_call // false),
+            name: (.value.name // .key) } ]
+      | sort_by(-(.tools | if . then 1 else 0 end), -.ctx)
+      | .[] | "opencode/\(.id)\t\(.ctx)\t\(.tools)\t\(.name)"' "$f"
+  else
+    python3 - "$f" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))["opencode"]["models"]
+rows = []
+for mid, m in d.items():
+    c = m.get("cost") or {}
+    if c.get("input", 1) == 0 and c.get("output", 1) == 0:
+        rows.append((mid, (m.get("limit") or {}).get("context", 0),
+                     m.get("tool_call", False), m.get("name", mid)))
+rows.sort(key=lambda r: (not r[2], -r[1]))
+for mid, ctx, tools, name in rows:
+    print("opencode/%s\t%s\t%s\t%s" % (mid, ctx, str(tools).lower(), name))
+PY
+  fi
+}
+
+openrouter_free_models() {
+  [ -n "${OPENROUTER_API_KEY:-}" ] || return 0
+  local cache="$CACHE_DIR/openrouter.json"
+  cached_fetch "$OPENROUTER_URL" "$cache" 3600 || return 0
+  if have jq; then
+    jq -r '[ .data[] | select((.pricing.prompt // "1") == "0" and (.pricing.completion // "1") == "0")
+             | { id: .id, ctx: (.context_length // 0), name: (.name // .id) } ]
+           | sort_by(-.ctx) | .[]
+           | "openrouter/\(.id)\t\(.ctx)\ttrue\t\(.name)"' "$cache"
+  fi
+}
+
+all_models() {
+  local tmp="$CACHE_DIR/all.$$"
+  mkdir -p "$CACHE_DIR"
+  { free_models; openrouter_free_models; } | awk -F'\t' '!seen[$1]++' > "$tmp"
+  cat "$tmp"; rm -f "$tmp"
+}
+
+human_ctx() {
+  local n=${1:-0}
+  if   [ "$n" -ge 1000000 ]; then echo "$((n / 1000000))M"
+  elif [ "$n" -ge 1000 ];    then echo "$((n / 1000))k"
+  else echo "$n"; fi
+}
+
+cmd_models() {
+  local rows; rows=$(all_models) || exit 2
+  [ -n "$rows" ] || die "no free model found in the catalog"
+  printf '%-46s %8s %-6s %s\n' "MODEL" "CONTEXT" "TOOLS" "NAME"
+  while IFS=$TAB read -r id ctx tools name; do
+    printf '%-46s %8s %-6s %s\n' "$id" "$(human_ctx "$ctx")" "$tools" "$name"
+  done <<<"$rows"
+  local n; n=$(printf '%s\n' "$rows" | wc -l | tr -d ' ')
+  printf '\n%s free models. Use: ocfree run -- <prompt>\n' "$n"
+}
+
+current_model() {
+  local f="$STATE_DIR/last"
+  [ -s "$f" ] && cat "$f"
+}
+
+set_current() {
+  mkdir -p "$STATE_DIR" && printf '%s\n' "$1" > "$STATE_DIR/last"
+}
+
+limit_hit() {
+  grep -qiE "$LIMIT_RE" "$1" 2>/dev/null
+}
+
+# Prints candidates in order: the last good model first, then the rest.
+candidates_from() {
+  local rows=$1 skip=${2:-} prev=${3:-}
+  local -a list=() ordered=()
+  while IFS= read -r line; do [ -n "$line" ] && list+=("${line%%"$TAB"*}"); done <<<"$rows"
+  local i
+  if [ -n "$prev" ]; then
+    for i in "${!list[@]}"; do [ "${list[$i]}" = "$prev" ] && ordered+=("$prev"); done
+  fi
+  for i in "${!list[@]}"; do
+    [ "${list[$i]}" = "$prev" ] || ordered+=("${list[$i]}")
+  done
+  for m in "${ordered[@]}"; do [ "$m" = "$skip" ] || printf '%s\n' "$m"; done
+}
+
+cmd_run() {
+  local want="" prompt="" max=0 quiet=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -m|--model) want=${2:-}; shift 2 ;;
+      -n|--max)   max=${2:-0}; shift 2 ;;
+      -q|--quiet) quiet=1; shift ;;
+      --) shift; break ;;
+      -h|--help) usage; exit 0 ;;
+      -*) die "unknown option: $1" ;;
+      *) break ;;
+    esac
+  done
+  prompt="$*"
+
+  have opencode || die "opencode is not installed. Run ./install.sh first."
+  local rows; rows=$(all_models) || exit 2
+  [ -n "$rows" ] || die "no free model found in the catalog"
+
+  local -a candidates=()
+  if [ -n "$want" ]; then
+    candidates=("$want")
+  else
+    local prev; prev=$(current_model)
+    while IFS= read -r m; do [ -n "$m" ] && candidates+=("$m"); done < <(candidates_from "$rows" "" "$prev")
+  fi
+  [ "$max" -gt 0 ] && candidates=("${candidates[@]:0:$max}")
+
+  local rc used=0 m
+  RUN_OUT=$(mktemp "${TMPDIR:-/tmp}/ocfree.XXXXXX") || die "cannot create temp file"
+  trap 'rm -f "${RUN_OUT:-}"' EXIT
+
+  for m in "${candidates[@]}"; do
+    used=$((used + 1))
+    [ "$quiet" -eq 0 ] && printf '\033[36m→ %s\033[0m\n' "$m" >&2
+    if [ -n "$prompt" ]; then
+      opencode run -m "$m" "$prompt" 2>&1 | tee "$RUN_OUT"
+    else
+      opencode -m "$m" 2>&1 | tee "$RUN_OUT"
+    fi
+    rc=${PIPESTATUS[0]}
+    if [ "$rc" -eq 0 ]; then
+      set_current "$m"
+      [ "$quiet" -eq 0 ] && ok "done with $m"
+      return 0
+    fi
+    if limit_hit "$RUN_OUT"; then
+      warn "$m is out of free quota, trying the next one"
+      continue
+    fi
+    warn "$m failed (exit $rc) for a non-quota reason, not rotating"
+    return "$rc"
+  done
+
+  warn "all $used free models are exhausted for now."
+  warn "Free quotas reset daily; OpenCode's own meter resets at 00:00 UTC."
+  return 3
+}
+
+cmd_status() {
+  local cur; cur=$(current_model)
+  printf 'ocfree %s\n' "$VERSION"
+  printf 'current model : %s\n' "${cur:-<none>}"
+  is_termux && printf 'platform      : Termux (%s)\n' "${PREFIX:-/data/data/com.termux/files/usr}"
+  printf 'catalog cache : %s\n' "$CACHE_DIR/models.dev.json"
+  local n; n=$(all_models 2>/dev/null | wc -l | tr -d ' ')
+  printf 'free models   : %s\n' "$n"
+
+  [ -n "${OPENCODE_API_KEY:-}" ] || { printf '\nOPENCODE_API_KEY is not set (fine: free models need no key).\n'; return 0; }
+  have curl || return 0
+  local body code
+  body=$(mktemp "${TMPDIR:-/tmp}/ocfree.XXXXXX") || return 0
+  code=$(curl -sS -m 20 -o "$body" -w '%{http_code}' "$USAGE_URL" \
+    -H "Authorization: Bearer $OPENCODE_API_KEY" 2>/dev/null)
+  if [ "$code" = "200" ]; then
+    printf '\nOpenCode Go allowance:\n'
+    if have jq; then
+      jq -r '.usage | to_entries[] | "  \(.key): \(.value.percent)% (\(.value.status)), resets \(.value.resetsAt)"' "$body"
+    else cat "$body"; fi
+  else
+    printf '\nNo Go allowance on this key (HTTP %s) - free models only.\n' "${code:-000}"
+  fi
+  rm -f "$body"
+}
+
+# shellcheck disable=SC2016
+cmd_doctor() {
+  local bad=0
+  chk() { if eval "$2" >/dev/null 2>&1; then printf '  ok   %s\n' "$1"; else printf '  FAIL %s\n' "$1"; bad=$((bad+1)); fi; }
+  printf 'ocfree doctor\n'
+  chk "bash >= 4"               '[ "${BASH_VERSINFO[0]}" -ge 4 ]'
+  chk "curl or wget"            'have curl || have wget'
+  chk "jq or python3"           'have jq || have python3'
+  chk "opencode on PATH"        'have opencode'
+  chk "writable state dir"      'mkdir -p "$STATE_DIR" && [ -w "$STATE_DIR" ]'
+  chk "model catalog reachable" 'models_json'
+  chk "at least one free model" '[ -n "$(free_models)" ]'
+  if is_termux; then
+    printf '  note Termux detected (%s)\n' "${PREFIX:-?}"
+    have opencode || printf '       on Termux: pkg install nodejs-lts && npm i -g opencode-ai\n'
+  fi
+  return "$bad"
+}
+
+usage() {
+  cat <<'EOF'
+ocfree - run OpenCode on free models, with automatic failover.
+
+  ocfree models                 list the free models available right now
+  ocfree run -- <prompt>        run a prompt, rotating free models on quota errors
+  ocfree run                    open the TUI, rotating on quota errors
+  ocfree run -m opencode/xxx    force one model
+  ocfree run -n 3 -- <prompt>   try at most 3 models
+  ocfree status                 current model, free model count, Go allowance
+  ocfree doctor                 environment checks
+  ocfree version                print version
+
+Environment:
+  OCFREE_REFRESH=1              ignore the cached catalog
+  OPENROUTER_API_KEY            also include OpenRouter ":free" models
+EOF
+}
+
+main() {
+  local cmd=${1:-}; [ $# -gt 0 ] && shift
+  case "$cmd" in
+    models)  cmd_models "$@" ;;
+    run)     cmd_run "$@" ;;
+    status)  cmd_status "$@" ;;
+    doctor)  cmd_doctor "$@" ;;
+    version|--version|-v) printf '%s\n' "$VERSION" ;;
+    ""|-h|--help|help) usage ;;
+    *) die "unknown command: $cmd (try: ocfree --help)" ;;
+  esac
+}
+
+main "$@"
