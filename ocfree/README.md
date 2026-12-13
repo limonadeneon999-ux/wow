@@ -81,14 +81,22 @@ Environment:
 2. It sorts them: models that support tool calling first, then by context size.
 3. It runs `opencode run -m <model> <prompt>` and tees the output.
 4. If the command fails and the output looks like a quota error (`429`, rate
-   limit, free messages, allowance, quota...), it moves to the next model.
+   limit, free messages, allowance, quota...) or a transient upstream failure
+   (`Model is unavailable`, `Unexpected server error`, `50x`), it moves to the
+   next model. OpenCode often prints only `Unexpected error` and puts the real
+   cause in `~/.local/share/opencode/log/`, so the log is checked too.
 5. Any other failure is reported as-is, with its exit code: a crash is not a
    quota problem and must not silently burn through your model list.
 6. The last model that worked is remembered in
    `~/.local/state/ocfree/last` and tried first next time.
 
 Free models change weekly: some are stealth models that disappear, some get
-their own daily request cap. `ocfree models` always reflects the live catalog.
+their own daily request cap, some are region-locked (Muse Ember 1.1 Free), and
+some simply return `Model is unavailable` for a while. The catalog is a list of
+candidates, not a promise: `ocfree models` shows what is declared free right
+now, `ocfree run` is what finds out what actually answers. Measured on
+2026-12-13, a 6-model sample went from 1/1 answering to 0/6 within minutes of
+repeated use, which is the whole reason the rotation exists.
 
 ## Tests
 

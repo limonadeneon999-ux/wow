@@ -42,6 +42,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 printf '%s\n' "$model" >> "$CALLS"
+if [ -n "${FAKE_LOG_MSG:-}" ]; then
+  d="${XDG_DATA_HOME:-$HOME/.local/share}/opencode/log"
+  mkdir -p "$d" && printf '%s\n' "$FAKE_LOG_MSG" >> "$d/opencode.log"
+fi
 for bad in ${FAKE_FAIL_MODELS:-}; do
   if [ "$bad" = "$model" ]; then
     printf '%s\n' "${FAKE_MSG:-"429 rate limit: you have used today's free messages"}"
@@ -95,6 +99,21 @@ FAKE_FAIL_MODELS="opencode/free-big-1m opencode/free-tools-200k opencode/free-no
 check "exit 3 when everything is limited" test "$rc" -eq 3
 check "mentions reset" grep -qi "reset" "$TMP/out"
 check "tried every free model" bash -c '[ "$(wc -l < "$CALLS")" -eq 3 ]'
+
+echo "== upstream unavailable"
+fresh_home
+out=$(FAKE_FAIL_MODELS="opencode/free-big-1m" FAKE_MSG="Error: Model is unavailable." \
+  "$OCFREE" run -n 2 -- "hello" 2>&1); rc=$?
+check "rotates on an unavailable model" test "$rc" -eq 0
+check "second model answered" grep -q "opencode/free-tools-200k" "$CALLS"
+
+echo "== error only in the log"
+fresh_home
+out=$(FAKE_FAIL_MODELS="opencode/free-big-1m" FAKE_MSG="Error: Unexpected error" \
+  FAKE_LOG_MSG='error.error="AI_APICallError: Upstream request failed: Model is unavailable."' \
+  "$OCFREE" run -n 2 -- "hello" 2>&1); rc=$?
+check "reads the real cause from opencode.log" test "$rc" -eq 0
+check "rotated after a generic stdout error" grep -q "opencode/free-tools-200k" "$CALLS"
 
 echo "== non-quota error"
 fresh_home

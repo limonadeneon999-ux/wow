@@ -8,7 +8,8 @@ OPENROUTER_URL="https://openrouter.ai/api/v1/models"
 USAGE_URL="https://opencode.ai/inference/go/v1/usage"
 CACHE_TTL=86400
 
-LIMIT_RE='rate.?limit|429|quota|usage limit|free messages|allowance|too many requests|limit reached|exceeded your|no free'
+# Quota errors and transient upstream failures both mean "try the next model".
+RETRY_RE='rate.?limit|\b429\b|quota|usage limit|free messages|allowance|too many requests|limit reached|exceeded your|no free|unavailable|overloaded|server error|internal error|try again|\b50[234]\b'
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ocfree"
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/ocfree"
@@ -136,8 +137,33 @@ set_current() {
   mkdir -p "$STATE_DIR" && printf '%s\n' "$1" > "$STATE_DIR/last"
 }
 
-limit_hit() {
-  grep -qiE "$LIMIT_RE" "$1" 2>/dev/null
+retry_hit() {
+  grep -qiE "$RETRY_RE" "$1" 2>/dev/null
+}
+
+# OpenCode sometimes prints only "Unexpected error" while the real cause is in
+# its log. A mark is "dir|file|bytes" taken before a run; the file may not exist
+# yet, so the offset restarts at 0 when a new log file shows up.
+log_dir() { printf '%s/opencode/log' "${XDG_DATA_HOME:-$HOME/.local/share}"; }
+
+log_mark() {
+  local d f size=0
+  d=$(log_dir)
+  mkdir -p "$d" 2>/dev/null || true
+  # shellcheck disable=SC2012  # opencode's own log filenames
+  f=$(ls -t "$d"/*.log 2>/dev/null | head -1)
+  [ -n "$f" ] && size=$(wc -c <"$f" | tr -d ' ')
+  printf '%s|%s|%s\n' "$d" "$f" "$size"
+}
+
+log_since() {
+  local d f off cur
+  IFS='|' read -r d f off <<<"$1"
+  # shellcheck disable=SC2012  # opencode's own log filenames
+  cur=$(ls -t "$d"/*.log 2>/dev/null | head -1)
+  [ -n "$cur" ] || return 1
+  [ "$cur" = "$f" ] || off=0
+  tail -c +$((off + 1)) "$cur" 2>/dev/null
 }
 
 # Prints candidates in order: the last good model first, then the rest.
@@ -183,12 +209,13 @@ cmd_run() {
   fi
   [ "$max" -gt 0 ] && candidates=("${candidates[@]:0:$max}")
 
-  local rc used=0 m
+  local rc used=0 m mark=""
   RUN_OUT=$(mktemp "${TMPDIR:-/tmp}/ocfree.XXXXXX") || die "cannot create temp file"
   trap 'rm -f "${RUN_OUT:-}"' EXIT
 
   for m in "${candidates[@]}"; do
     used=$((used + 1))
+    mark=$(log_mark) || mark=""
     [ "$quiet" -eq 0 ] && printf '\033[36m→ %s\033[0m\n' "$m" >&2
     if [ -n "$prompt" ]; then
       opencode run -m "$m" "$prompt" 2>&1 | tee "$RUN_OUT"
@@ -201,11 +228,11 @@ cmd_run() {
       [ "$quiet" -eq 0 ] && ok "done with $m"
       return 0
     fi
-    if limit_hit "$RUN_OUT"; then
-      warn "$m is out of free quota, trying the next one"
+    if retry_hit "$RUN_OUT" || { [ -n "$mark" ] && log_since "$mark" | grep -qiE "$RETRY_RE"; }; then
+      warn "$m is not usable right now (quota or upstream error), trying the next one"
       continue
     fi
-    warn "$m failed (exit $rc) for a non-quota reason, not rotating"
+    warn "$m failed (exit $rc) for a non-retryable reason, not rotating"
     return "$rc"
   done
 
