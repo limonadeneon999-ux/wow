@@ -268,10 +268,12 @@ class ReliabilityTest {
             val marker = File.createTempFile("cellguard-bg", ".txt")
             val pid = try {
                 // `cellguardctl daemon start` starts a process on purpose: a
-                // successful command must not have its work undone.
+                // successful command must not have its work undone. The process is
+                // not a descendant that disappeared, so the verdict says what it is.
                 val result = shell().exec("sleep 37.33 & echo \$! > ${marker.path}")
                 assertTrue(result.ok)
-                assertTrue(result.descendantsGone)
+                assertEquals(RootShell.Descendants.INTENTIONAL_BACKGROUND, result.descendants)
+                assertTrue(result.cleanupProven)
                 marker.readText().trim().toLong()
             } finally {
                 marker.delete()

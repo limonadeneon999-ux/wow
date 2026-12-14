@@ -4,7 +4,6 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -35,10 +34,17 @@ class RootShell(
      * unknown tree, which is a failure of the command, not a detail.
      */
     enum class Descendants {
-        /** Proven: no process carrying this command's marker is left. */
+        /** Proven: the command's tree was frozen, swept, and nothing is left. */
         STOPPED,
 
-        /** The probe ran and found at least one marked process still alive. */
+        /**
+         * The command ended by itself and left the process it deliberately
+         * started (the engine daemon). Nothing is unproven — but a daemon is not
+         * a descendant that disappeared, and saying so would be false.
+         */
+        INTENTIONAL_BACKGROUND,
+
+        /** The probe ran and found at least one process of the tree still alive. */
         STILL_ALIVE,
 
         /** The cleanup could not run or did not finish in its budget. */
@@ -58,18 +64,29 @@ class RootShell(
     ) {
         val ok: Boolean get() = exitCode == 0 && !timedOut && !truncated
 
-        /** True only when the whole tree of the command is proven gone. */
+        /** True only when the tree is proven gone — a daemon left on purpose is not gone. */
         val descendantsGone: Boolean get() = descendants == Descendants.STOPPED
+
+        /**
+         * True when no survivor is *unaccounted for*: either the tree was proven
+         * gone, or the command ended by itself and kept the process it started on
+         * purpose. This is the predicate a consumer may treat as "nothing is left
+         * running behind my back"; it is deliberately not named "gone".
+         */
+        val cleanupProven: Boolean
+            get() = descendants == Descendants.STOPPED ||
+                descendants == Descendants.INTENTIONAL_BACKGROUND
     }
 
     suspend fun exec(command: String): ShellResult = withContext(Dispatchers.IO) {
-        // Every command carries a marker in its environment. Children inherit it,
-        // so a cancelled command can be followed into its whole tree: killing the
-        // parent shell alone leaves a grandchild applying rules on its own.
-        val token = "cg" + counter.incrementAndGet() + "-" + (command.hashCode().toLong() and 0xffff)
+        // Every command carries a marker in its environment, so a cancelled
+        // command can be followed into the processes that were exec'd from it.
+        // The token is unpredictable: another process on the device must not be
+        // able to guess the marker and be taken for this command's child.
+        val token = newToken()
         val marked = "$TOKEN_VAR=$token; export $TOKEN_VAR; $command"
         val process = try {
-            ProcessBuilder(listOf(binary) + arguments + marked).redirectErrorStream(true).start()
+            ProcessBuilder(commandLine(marked)).redirectErrorStream(true).start()
         } catch (error: IOException) {
             return@withContext ShellResult(-1, "spawn_failed: ${error.message}")
         }
@@ -160,11 +177,12 @@ class RootShell(
         deadline: Long,
     ): Descendants {
         // A command that ended by itself may have left a deliberate background
-        // process (the daemon it started): that one is not an orphan. A command
-        // that was cancelled or timed out does not get that benefit.
+        // process (the daemon it started). That process is not an orphan and must
+        // not be killed — but calling it "stopped" would claim that a live daemon
+        // is gone, so the verdict names what it is.
         if (cleanExit) {
             joinBounded(reader, minOf(READ_GRACE_MS, remaining(deadline)))
-            return Descendants.STOPPED
+            return Descendants.INTENTIONAL_BACKGROUND
         }
         // The tree is resolved before the parent is killed: once the parent is
         // gone its children are reparented, and the links that identify them are
@@ -186,45 +204,143 @@ class RootShell(
      * Kills the tree the command started and every process carrying its marker,
      * then reports what the process table says.
      *
-     * The marker alone is not enough: `/proc/<pid>/environ` is the environment the
-     * process got at exec time, so a process that was only forked (a subshell, a
-     * `cmd &`) never shows the marker its parent exported. The tree is therefore
-     * resolved from the parent/child links before anything is killed, and both
-     * sets are swept.
+     * Two mechanisms, because neither is sufficient:
+     *  - `/proc/<pid>/environ` is the environment the process received at *exec*
+     *    time, so a process that was only forked (a subshell, `cmd &`) may never
+     *    show the marker its parent exported;
+     *  - the parent/child links in `/proc/<pid>/stat` cover forked descendants,
+     *    but only while the parent exists: once it dies they are reparented.
      *
-     * The probe's own output is read on a daemon thread with a bounded join: a
-     * survivor that holds the pipe must not be able to stall the cleanup beyond
-     * its budget.
+     * The order is therefore imposed: freeze the root (it can no longer fork),
+     * resolve the tree, kill the tree and the marked processes, recount.
+     *
+     * The script is passed as *one* command string, with the PID, the start time
+     * and the token interpolated as validated literals. Magisk's `su -c` joins
+     * every remaining argument into one command line, so a script followed by
+     * positional arguments would run with `$1` empty — the sweep would then do
+     * nothing and answer "0 alive", which is a false proof. Nothing is passed as
+     * a positional argument here.
      */
     private fun killMarkedProcesses(token: String, rootPid: Long, deadline: Long): Descendants {
         val budget = remaining(deadline)
         if (budget <= 0) return Descendants.NOT_STOPPED
-        val script = buildString {
-            // A process table that cannot be read is not an empty one.
-            append("if [ ! -r /proc/self/cmdline ]; then echo 'ALIVE=?'; exit 0; fi\n")
-            append("root=\$1\n")
-            // Freeze the command first: it must not be able to fork while the
-            // tree is being resolved.
-            append("kill -STOP \"\$root\" 2>/dev/null\n")
-            append("alive() {\n")
+        if (rootPid <= 0) return Descendants.NOT_STOPPED
+        require(TOKEN_PATTERN.matches(token)) { "invalid token" }
+        val rootStart = startTimeOf(rootPid)
+        val script = cleanupScript(token, rootPid, rootStart)
+        val probe = try {
+            ProcessBuilder(commandLine(script)).redirectErrorStream(true).start()
+        } catch (error: IOException) {
+            return Descendants.NOT_STOPPED
+        }
+        probe.outputStream.close()
+        val answer = StringBuilder()
+        val reader = Thread {
+            runCatching {
+                probe.inputStream.bufferedReader().forEachLine { line ->
+                    synchronized(answer) { answer.append(line).append('\n') }
+                }
+            }
+        }
+        reader.isDaemon = true
+        reader.start()
+        val finished = waitForBounded(probe, budget)
+        if (!finished) runCatching { probe.destroyForcibly() }
+        joinBounded(reader, minOf(READ_GRACE_MS, remaining(deadline)))
+        val text = synchronized(answer) { answer.toString() }
+        return verdictOf(text, finished)
+    }
+
+    /**
+     * The probe's verdict. Every answer that is not a complete, coherent
+     * "frozen, identified, nothing alive, table fully readable" is a failure to
+     * prove — never a success by default.
+     */
+    internal fun verdictOf(text: String, finished: Boolean): Descendants {
+        if (!finished) return Descendants.NOT_STOPPED
+        fun field(key: String): String? =
+            text.lineSequence().firstOrNull { it.startsWith("$key=") }?.substringAfter('=')
+        val identity = field("IDENTITY") ?: return Descendants.UNKNOWN
+        val frozen = field("FROZEN") ?: return Descendants.UNKNOWN
+        val unknown = field("UNKNOWN") ?: return Descendants.UNKNOWN
+        val alive = field("ALIVE") ?: return Descendants.UNKNOWN
+        // A process table that could not be read in full, a PID that is no longer
+        // the one this command started, or a root that could not be frozen: in
+        // each case the tree is not accounted for, whatever the counter says.
+        if (identity != "1" || frozen != "1" || unknown != "0") return Descendants.UNKNOWN
+        if (alive == "0") return Descendants.STOPPED
+        return if (alive.toIntOrNull() != null) Descendants.STILL_ALIVE else Descendants.UNKNOWN
+    }
+
+    /** Start time of a PID (field 22 of /proc/<pid>/stat), or "" when unknown. */
+    private fun startTimeOf(pid: Long): String = runCatching {
+        val stat = java.io.File("/proc/$pid/stat").readText()
+        val rest = stat.substringAfterLast(") ").trim()
+        rest.split(' ').getOrNull(19)?.takeIf { it.all(Char::isDigit) } ?: ""
+    }.getOrDefault("")
+
+    private fun cleanupScript(token: String, rootPid: Long, rootStart: String): String {
+        val start = if (rootStart.all(Char::isDigit)) rootStart else ""
+        return buildString {
+            // Literals, never positional parameters: Magisk's su -c glues
+            // everything after the command onto the command itself.
+            append("root=").append(rootPid).append('\n')
+            append("start=").append(start).append('\n')
+            append("token=").append(token).append('\n')
+            append("ident=1\nfrozen=0\nunk=0\n")
+            append("if [ ! -r /proc/self/stat ]; then echo 'IDENTITY=?'; echo 'FROZEN=0'; echo 'UNKNOWN=1'; echo 'ALIVE=?'; exit 0; fi\n")
+            append("stat_of() {\n")
+            append("    line=\"\"\n")
             append("    IFS= read -r line < \"/proc/\$1/stat\" 2>/dev/null || return 1\n")
-            append("    rest=\${line##*') '}\n")
-            append("    [ \"\${rest%% *}\" = \"Z\" ] && return 1\n")
+            append("    [ -n \"\$line\" ] || return 1\n")
+            append("    rest=\${line##*) }\n")
+            append("    [ \"\$rest\" = \"\$line\" ] && return 1\n")
+            append("    set -- \$rest\n")
+            append("    [ \$# -ge 20 ] || return 1\n")
+            // ${20}: "$20" would be read as "$2" followed by "0" by dash.
+            append("    printf '%s %s\\n' \"\$1\" \"\${20}\"\n")
+            append("}\n")
+            append("alive() {\n")
+            append("    st=\$(stat_of \"\$1\") || return 1\n")
+            append("    case \"\${st%% *}\" in Z|X|x) return 1 ;; esac\n")
             append("    return 0\n")
             append("}\n")
-            // Parent/child links, read without forking once per process.
-            append("tree=\$root\n")
+            append("marker_hit() {\n")
+            append("    [ -e \"/proc/\$1/environ\" ] || return 1\n")
+            append("    grep -qa -- \"CELLGUARD_EXEC=\$token\" \"/proc/\$1/environ\" 2>/dev/null\n")
+            append("    rc=\$?\n")
+            append("    [ \"\$rc\" -le 1 ] && return \"\$rc\"\n")
+            // Unreadable is only "cannot tell" for a process of our own user: a
+            // descendant inherits our UID, so another user's process cannot be one.
+            append("    [ -O \"/proc/\$1/environ\" ] && return 2\n")
+            append("    return 1\n")
+            append("}\n")
+            append("cur=\$(stat_of \"\$root\") || cur=\"\"\n")
+            append("if [ -z \"\$cur\" ]; then\n")
+            append("    ident=0\n")
+            append("else\n")
+            append("    set -- \$cur\n")
+            append("    [ -n \"\$start\" ] && [ \"\${2:-}\" != \"\$start\" ] && ident=0\n")
+            append("fi\n")
+            append("if [ \"\$ident\" = 1 ]; then\n")
+            append("    kill -STOP \"\$root\" 2>/dev/null && frozen=1\n")
+            append("    cur=\$(stat_of \"\$root\") || cur=\"\"\n")
+            append("    case \"\${cur%% *}\" in T|t) frozen=1 ;; *) frozen=0 ;; esac\n")
+            append("fi\n")
+            append("tree=\"\"\n")
+            append("case \"\$ident\" in 1) tree=\$root ;; esac\n")
             append("pairs=\"\"\n")
             append("for d in /proc/[0-9]*; do\n")
             append("    p=\${d#/proc/}\n")
-            append("    IFS= read -r line < \"\$d/stat\" 2>/dev/null || continue\n")
-            append("    rest=\${line##*') '}\n")
-            append("    [ \"\$rest\" = \"\$line\" ] && continue\n")
+            append("    line=\"\"\n")
+            append("    IFS= read -r line < \"\$d/stat\" 2>/dev/null || { [ -O \"\$d\" ] && unk=1; continue; }\n")
+            append("    rest=\${line##*) }\n")
+            append("    [ \"\$rest\" = \"\$line\" ] && { unk=1; continue; }\n")
             append("    pp=\${rest#* }\n")
             append("    pp=\${pp%% *}\n")
             append("    case \"\$pp\" in ''|*[!0-9]*) continue ;; esac\n")
-            // A real newline inside the quotes: `\n` would stay literal in sh.
-            append("    pairs=\"\$pairs\$p \$pp\n\"\n")
+            append("    pairs=\"\$pairs\$p \$pp\n")
+            append("\"\n")
             append("done\n")
             append("changed=1\n")
             append("while [ \"\$changed\" = 1 ]; do\n")
@@ -245,7 +361,9 @@ class RootShell(
             append("        hit=0\n")
             append("        case \" \$tree \" in *\" \$p \"*) hit=1 ;; esac\n")
             append("        if [ \"\$hit\" = 0 ]; then\n")
-            append("            grep -qa -- \"$TOKEN_VAR=$token\" \"\$d/environ\" 2>/dev/null && hit=1\n")
+            append("            marker_hit \"\$p\"; rc=\$?\n")
+            append("            [ \"\$rc\" = 2 ] && unk=1\n")
+            append("            [ \"\$rc\" = 0 ] && hit=1\n")
             append("        fi\n")
             append("        [ \"\$hit\" = 1 ] && alive \"\$p\" && n=\$((n+1))\n")
             append("    done\n")
@@ -254,7 +372,9 @@ class RootShell(
             append("for p in \$tree; do kill -9 \"\$p\" 2>/dev/null; done\n")
             append("for d in /proc/[0-9]*; do\n")
             append("    p=\${d#/proc/}\n")
-            append("    grep -qa -- \"$TOKEN_VAR=$token\" \"\$d/environ\" 2>/dev/null && kill -9 \"\$p\" 2>/dev/null\n")
+            append("    marker_hit \"\$p\"; rc=\$?\n")
+            append("    [ \"\$rc\" = 2 ] && unk=1\n")
+            append("    [ \"\$rc\" = 0 ] && kill -9 \"\$p\" 2>/dev/null\n")
             append("done\n")
             append("n=1; i=0\n")
             append("while [ \"\$i\" -lt 5 ]; do\n")
@@ -263,37 +383,32 @@ class RootShell(
             append("    sleep 0.1\n")
             append("    i=\$((i+1))\n")
             append("done\n")
+            append("echo \"IDENTITY=\$ident\"\n")
+            append("echo \"FROZEN=\$frozen\"\n")
+            append("echo \"UNKNOWN=\$unk\"\n")
             append("echo \"ALIVE=\$n\"\n")
         }
-        val probe = try {
-            ProcessBuilder(
-                listOf(binary) + arguments + listOf(script, "cellguard-cleanup", rootPid.toString()),
-            ).redirectErrorStream(true).start()
-        } catch (error: IOException) {
-            return Descendants.NOT_STOPPED
+    }
+
+    /**
+     * The argv handed to the su binary.
+     *
+     * Magisk's `su` concatenates every argument after `-c` into one command
+     * string, so the command is passed as exactly one argument: anything appended
+     * after it would be glued onto the end of the script instead of becoming a
+     * positional parameter.
+     */
+    internal fun commandLine(command: String): List<String> {
+        require(arguments.isNotEmpty() && arguments.last() == "-c") {
+            "the last su argument must be -c"
         }
-        probe.outputStream.close()
-        val answer = StringBuilder()
-        val reader = Thread {
-            runCatching {
-                probe.inputStream.bufferedReader().forEachLine { line ->
-                    synchronized(answer) { answer.append(line).append('\n') }
-                }
-            }
-        }
-        reader.isDaemon = true
-        reader.start()
-        val finished = waitForBounded(probe, budget)
-        if (!finished) runCatching { probe.destroyForcibly() }
-        joinBounded(reader, minOf(READ_GRACE_MS, remaining(deadline)))
-        val text = synchronized(answer) { answer.toString() }
-        return when {
-            !finished -> Descendants.NOT_STOPPED
-            text.contains("ALIVE=?") -> Descendants.UNKNOWN
-            !text.contains("ALIVE=") -> Descendants.UNKNOWN
-            text.contains("ALIVE=0") -> Descendants.STOPPED
-            else -> Descendants.STILL_ALIVE
-        }
+        return listOf(binary) + arguments + listOf(command)
+    }
+
+    private fun newToken(): String {
+        val bytes = ByteArray(16)
+        secureRandom.nextBytes(bytes)
+        return "cg" + bytes.joinToString("") { "%02x".format(it) }
     }
 
     private fun remaining(deadline: Long): Long =
@@ -313,7 +428,8 @@ class RootShell(
     companion object {
         /** Marker variable carried by every command and inherited by its children. */
         private const val TOKEN_VAR = "CELLGUARD_EXEC"
-        private val counter = AtomicLong()
+        private val TOKEN_PATTERN = Regex("^cg[0-9a-f]{32}$")
+        private val secureRandom = java.security.SecureRandom()
 
         /** 1 MiB of text: the largest legitimate reply (a diagnostic dump) is ~50 KiB. */
         const val MAX_OUTPUT_CHARS = 1 shl 20
