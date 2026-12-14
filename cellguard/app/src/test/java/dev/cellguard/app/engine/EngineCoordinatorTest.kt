@@ -225,6 +225,45 @@ class EngineCoordinatorTest {
         assertEquals(ProtectionIssue.ADOPTION_INCOMPLETE, coordinator.protectionIssue.value)
     }
 
+    // Every UID used below belongs to an installed application: a refusal can
+    // only come from the identity of the set, never from an unmapped UID.
+    private val knownApps = listOf(
+        app("com.example.app", 10123),
+        app("com.example.other", 10145),
+        app("com.example.third", 10199),
+    )
+
+    @Test
+    fun `a same-sized uid set with a different identity is never adopted`() = runTest {
+        // Two UIDs on each side, all known, same generation, same enabled, same
+        // mode: a comparison on the size alone would adopt the wrong configuration.
+        val engine = FakeEngine(adoptable("gen-1", setOf(10123, 10145)))
+        engine.dumpText = dumpText("gen-1", listOf(10123, 10199))
+        val store = emptyStore()
+        val coordinator = coordinator(engine, store)
+
+        coordinator.reconcile(knownApps)
+
+        assertEquals(emptySet<String>(), store.value.blockedPackages)
+        assertEquals(ProtectionState.ERROR, coordinator.protection.value)
+        assertEquals(ProtectionIssue.ADOPTION_INCOMPLETE, coordinator.protectionIssue.value)
+    }
+
+    @Test
+    fun `an identical uid set is adopted`() = runTest {
+        val engine = FakeEngine(adoptable("gen-1", setOf(10123, 10145)))
+        engine.dumpText = dumpText("gen-1", listOf(10123, 10145))
+        val store = emptyStore()
+        val coordinator = coordinator(engine, store)
+
+        coordinator.reconcile(knownApps)
+
+        assertEquals(
+            setOf("com.example.app", "com.example.other"),
+            store.value.blockedPackages,
+        )
+    }
+
     @Test
     fun `a same-sized but different uid list is never adopted`() = runTest {
         // Both sides say "one UID": only the identity of the UID proves they are
@@ -589,5 +628,61 @@ class EngineCoordinatorTest {
         slow.join()
 
         assertEquals(ProtectionState.CHECKING, coordinator.protection.value)
+    }
+
+    // --- D57: an invalidation that fails leaves no current proof ----------------
+
+    @Test
+    fun `a lost proof is ERROR and an in-flight verification cannot restore ACTIVE`() = runTest {
+        val engine = FakeEngine(coherent())
+        val coordinator = coordinator(engine)
+        coordinator.refresh(apps)
+        assertEquals(ProtectionState.ACTIVE, coordinator.protection.value)
+
+        val gate = CompletableDeferred<Unit>()
+        engine.gate = gate
+        val slow = launch { coordinator.refresh(apps) }
+        advanceUntilIdle() // suspended inside the root call
+
+        // The network changed, but the event could not invalidate the proof.
+        coordinator.onNetworkProofLost()
+        assertEquals(ProtectionState.ERROR, coordinator.protection.value)
+        assertEquals(ProtectionIssue.NETWORK_INVALIDATION_FAILED, coordinator.protectionIssue.value)
+
+        // The blocked verification returns a complete, coherent status.
+        gate.complete(Unit)
+        slow.join()
+
+        // It was built while the proof was lost: it must not replace the error,
+        // and above all it must not publish ACTIVE again.
+        assertEquals(ProtectionState.ERROR, coordinator.protection.value)
+        assertEquals(ProtectionIssue.NETWORK_INVALIDATION_FAILED, coordinator.protectionIssue.value)
+    }
+
+    @Test
+    fun `a failed verification is ERROR, not a lingering CHECKING`() = runTest {
+        val engine = FakeEngine(coherent())
+        val coordinator = coordinator(engine)
+        coordinator.refresh(apps)
+
+        coordinator.onVerificationFailed()
+
+        assertEquals(ProtectionState.ERROR, coordinator.protection.value)
+        assertEquals(ProtectionIssue.ENGINE_UNREACHABLE, coordinator.protectionIssue.value)
+    }
+
+    @Test
+    fun `the next verification decides again after a lost proof`() = runTest {
+        val engine = FakeEngine(coherent())
+        val coordinator = coordinator(engine)
+        coordinator.refresh(apps)
+        coordinator.onNetworkProofLost()
+        assertEquals(ProtectionState.ERROR, coordinator.protection.value)
+
+        // A new event starts a new verification: the lost proof is not inherited.
+        coordinator.onNetworkChanged(NetInfo(transport = Transport.CELLULAR, interfaceName = "rmnet_data0"))
+        coordinator.refresh(apps)
+
+        assertEquals(ProtectionState.ACTIVE, coordinator.protection.value)
     }
 }

@@ -50,6 +50,10 @@ class EngineCoordinator(
      */
     private val networkGeneration = AtomicLong(0)
 
+    /** A proof could not be invalidated, or its verification failed: nothing is current. */
+    @Volatile
+    private var proofLost = false
+
     private val _status = MutableStateFlow(EngineStatus())
     val status: StateFlow<EngineStatus> = _status.asStateFlow()
 
@@ -116,6 +120,9 @@ class EngineCoordinator(
      * being presented as ACTIVE or OFF: it proves a network that may be gone.
      */
     private fun publish(evaluation: ProtectionEvaluation, generation: Long) {
+        // A proof that could not be invalidated is not current, and no result
+        // built while it was lost may replace the explicit error.
+        if (proofLost) return
         val current = generation == networkGeneration.get()
         val stale = !current &&
             (evaluation.state == ProtectionState.ACTIVE || evaluation.state == ProtectionState.OFF)
@@ -129,6 +136,9 @@ class EngineCoordinator(
      * previous ACTIVE result is a proof of the past, not of the present.
      */
     private fun beginCheck() {
+        // A new verification is a fresh attempt: whatever was lost is decided
+        // again by its own result.
+        proofLost = false
         _protection.value = ProtectionState.CHECKING
         _protectionIssue.value = null
         // A new verification decides again whether the interfaces are confirmed.
@@ -199,6 +209,32 @@ class EngineCoordinator(
             _protection.value = ProtectionState.CHECKING
             _protectionIssue.value = null
         }
+    }
+
+    /**
+     * A network event could not invalidate the previous proof.
+     *
+     * The proof still describes the network the app was on before the event, and
+     * nothing proves the engine followed the change. It is not current any more,
+     * so no ACTIVE or OFF state may survive; the generation bump also makes any
+     * verification already in flight unable to publish its result.
+     */
+    fun onNetworkProofLost() {
+        proofLost = true
+        networkGeneration.incrementAndGet()
+        _protection.value = ProtectionState.ERROR
+        _protectionIssue.value = ProtectionIssue.NETWORK_INVALIDATION_FAILED
+    }
+
+    /**
+     * A verification threw instead of returning a status. The state is unknown
+     * until the next event; it must not stay on the CHECKING it started with.
+     */
+    fun onVerificationFailed() {
+        proofLost = true
+        networkGeneration.incrementAndGet()
+        _protection.value = ProtectionState.ERROR
+        _protectionIssue.value = ProtectionIssue.ENGINE_UNREACHABLE
     }
 
     private sealed interface InterfaceSync {

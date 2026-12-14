@@ -182,6 +182,36 @@ Les événements rapprochés sont sérialisés par le `Mutex` du coordonnateur e
 `collectLatest` côté collecteur : la dernière vérification lancée est la dernière
 à publier.
 
+#### Une invalidation qui échoue détruit la preuve (1.0.12)
+
+`NetworkEventPipeline` (1.0.10) sépare deux responsabilités : chaque événement
+est **invalidé** par un collecteur dédié (aucun événement n'est perdu), puis la
+dernière valeur seulement est **vérifiée**, par un `StateFlow` confiné. Il ne
+disait rien de l'échec de l'invalidation. Un `onNetworkChanged()` qui lève
+laissait la preuve précédente à l'écran : elle décrivait le réseau d'avant, et la
+vérification suivante pouvait la republier.
+
+Le pipeline publie désormais deux issues explicites :
+
+- `onInvalidationFailed(info, error)` : l'événement n'est **pas** transmis au
+  vérificateur (une vérification publierait un état que la preuve invalidée
+  n'autorisait pas) ; le collecteur continue, l'événement suivant repart.
+- `onVerificationFailed(info, error)` : une vérification qui lève ne laisse pas
+  l'état sur `CHECKING` ; il devient `ERROR`.
+
+`EngineCoordinator` traduit la première en `proofLost = true`,
+`networkGeneration++`, `ERROR` / `NETWORK_INVALIDATION_FAILED` :
+
+- `publish()` refuse toute publication tant que `proofLost` est vrai : une
+  vérification déjà en vol, autorisée par la génération capturée **avant**
+  l'échec, ne peut plus republier `ACTIVE`.
+- `beginCheck()` remet `proofLost` à faux : une nouvelle vérification est une
+  tentative neuve, qui décide par son propre résultat.
+
+Une `CancellationException` n'est propagée que si le collecteur est réellement
+annulé (`currentCoroutineContext().isActive` est faux) ; une annulation levée
+*par* l'invalidation (délai imbriqué) est un échec ordinaire, pas un arrêt.
+
 Chaque état `PENDING`/`ERROR` porte une `ProtectionIssue` (`MODE_MISMATCH`,
 `RULES_MISMATCH`, `RULE_ORDER_MISMATCH`, `JUMP_DUPLICATED`,
 `DISABLE_NOT_VERIFIED`, …) que l'interface traduit en une phrase. Le bandeau du
@@ -415,6 +445,42 @@ sortant : tout est local.
   la configuration du moteur).
 
 ---
+
+### 3.6 Une commande annulée possède tout ce qu'elle a lancé (1.0.12)
+
+`RootShell` exécute chaque commande root dans son propre processus et la marque
+(`CELLGUARD_EXEC=<jeton>`, exporté). Une annulation ou un délai doit laisser la
+table vide, pas seulement le processus principal.
+
+Deux mécanismes, parce qu'aucun ne suffit seul :
+
+1. **Le marqueur.** `/proc/<pid>/environ` contient l'environnement **reçu à
+   `exec`**. Un processus qui n'a fait que `fork` (un sous-shell, un `cmd &`)
+   hérite de la mémoire du parent mais pas de cette région : il ne porte jamais
+   le marqueur. Le marqueur ne couvre donc que les descendants qui ont été
+   `exec`és.
+2. **L'arbre.** Les liens parent/enfant de `/proc/<pid>/stat` couvrent les
+   descendants `fork`és — mais seulement tant que le parent existe : après sa
+   mort ils sont réattachés au PID 1 et le lien est perdu.
+
+L'ordre est donc imposé :
+
+```
+kill -STOP <pid>        # la commande ne peut plus créer de processus
+  → résolution de l'arbre par PPID (lecture seule de /proc, sans fork)
+  → kill -9 de l'arbre, puis des porteurs du marqueur
+  → recomptage (ALIVE=<n>) : un survivant vivant (hors zombie) est compté
+```
+
+Le décompte est refait jusqu'à cinq fois à 100 ms d'intervalle avant de conclure,
+pour ne pas confondre « tué » et « en train de mourir ». Le verdict est
+`STOPPED` (`ALIVE=0`), `STILL_ALIVE` (`ALIVE=<n>`), `NOT_STOPPED` (la sonde
+n'a pas rendu son verdict dans le budget) ou `UNKNOWN` (`ALIVE=?`, table
+illisible). Seul `STOPPED` vaut `descendantsGone` ; tout le reste interdit de
+lire la sortie de la commande comme son dernier mot.
+
+Une commande qui se termine **d'elle-même** est exemptée : le processus
+d'arrière-plan qu'elle a lancé volontairement (le démon) n'est pas un orphelin.
 
 ## 4. Pourquoi pas nftables ou eBPF ?
 

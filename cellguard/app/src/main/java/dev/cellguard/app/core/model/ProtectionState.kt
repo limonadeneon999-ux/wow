@@ -122,6 +122,9 @@ enum class ProtectionIssue {
     /** Android no longer reports network changes: no state is current. */
     NETWORK_MONITOR_FAILED,
 
+    /** A network event could not invalidate the previous proof: it is not current. */
+    NETWORK_INVALIDATION_FAILED,
+
     /** The engine's counters disagree with the listing it sent: partial proof. */
     COUNTER_MISMATCH,
 

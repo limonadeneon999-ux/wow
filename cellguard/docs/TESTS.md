@@ -21,7 +21,7 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **242 tests, 242 réussis, 0 échec** (BUILD SUCCESSFUL, 1.0.11).
+Résultat : **255 tests, 255 réussis, 0 échec** (BUILD SUCCESSFUL, 1.0.12).
 
 | Classe | Couverture |
 |---|---|
@@ -36,9 +36,9 @@ Résultat : **242 tests, 242 réussis, 0 échec** (BUILD SUCCESSFUL, 1.0.11).
 | `RuleVerifierTest` (24) | comparaison exacte : règle manquante, en trop, dupliquée, mauvais UID, mauvaise interface, mauvaise cible, mauvais `reject-with`, mauvaise chaîne, ordre différent, REJECT↔DROP croisés, jump absent/dupliqué/mal formé, règle résiduelle dans la chaîne inactive, famille illisible, forme de règle inconnue, code ICMPv6, `checkEmpty` (noyau propre, résiduel, **backend absent ⇒ refus**, listing illisible) |
 | `EngineDumpParserTest` (6) | extraction des UID bloqués du `dump` (section config uniquement) ; section absente, dump tronqué, entrée malformée, doublon, UID non applicatif ou ligne inconnue ⇒ **inconnu** (`null`), jamais une liste vide ; configuration réellement vide ⇒ liste vide |
 | `ProtocolStrictnessTest` (13) | réponse complète ⇒ `ACTIVE` ; clé dupliquée, clé obligatoire absente, réponse tronquée ⇒ `PROTOCOL_INCOMPLETE` ; protocole supérieur ⇒ `PROTOCOL_UNSUPPORTED` (jamais interprété), protocole inférieur ou absent ⇒ `MODULE_OUTDATED` ; `config_error` ⇒ `CONFIG_INVALID` ; `snapshot=racy` ⇒ `SNAPSHOT_UNSTABLE` ; famille illisible jamais comptée vide ; source des interfaces exposée |
-| `EngineRepositoryInstallTest` (6) | verdict de l'installeur : succès complet accepté ; sortie tronquée, expiration, code non nul ou réponse ambiguë ⇒ échec |
+| `EngineRepositoryInstallTest` (7) | verdict de l'installeur : succès complet accepté ; sortie tronquée, expiration, code non nul ou réponse ambiguë ⇒ échec ; commande annulée dont un descendant survit ⇒ `descendants_still_alive`, jamais un succès |
 | `NetworkMonitorTest` (6) | refus d'enregistrement du `NetworkCallback` **signalé** (jamais avalé), nouvelle tentative puis reprise avec relevé frais, désenregistrement à l'annulation, événements transmis, relevé illisible ⇒ `readFailed`, liste d'interfaces illisible ⇒ `null` |
-| `EngineCoordinatorTest` (22) | coordonnateur avec moteur simulé : liste d'interfaces **toujours** relue du moteur (cache jamais une preuve), correction d'un `interfaces.conf` modifié, poussée après réinstallation du module, synchronisation non confirmée ⇒ `ERROR`, statut incomplet ⇒ `ERROR`, relevé `racy` jamais stable, `mutate` refusé si les interfaces ne sont pas confirmées, candidat rejeté ⇒ configuration conservée, `restartDaemon` exige un statut complet, abonnement réseau perdu ⇒ `ERROR` puis `CHECKING` |
+| `EngineCoordinatorTest` (31) | coordonnateur avec moteur simulé : liste d'interfaces **toujours** relue du moteur (cache jamais une preuve), correction d'un `interfaces.conf` modifié, poussée après réinstallation du module, synchronisation non confirmée ⇒ `ERROR`, statut incomplet ⇒ `ERROR`, relevé `racy` jamais stable, `mutate` refusé si les interfaces ne sont pas confirmées, candidat rejeté ⇒ configuration conservée, `restartDaemon` exige un statut complet, abonnement réseau perdu ⇒ `ERROR` puis `CHECKING` |
 
 Ce que ces tests garantissent : la génération du fichier de configuration est
 déterministe et sûre, le parsing du protocole moteur est tolérant et correct,
@@ -60,7 +60,7 @@ Harnais : `engine-tests/run.sh` + `engine-tests/seed.py`, avec de faux binaires
 cd cellguard/engine-tests && ./run.sh
 ```
 
-Résultat : **467 assertions, 467 réussies, 0 échec** (81 sections, 1.0.11).
+Résultat : **531 assertions, 531 réussies, 0 échec** (93 sections, 1.0.12).
 
 Le faux `iptables` accepte une injection de panne (`FAKE_FAIL="N:CELLGUARD4_B,I:OUTPUT,…"`)
 qui permet de tester réellement les chemins d'échec : création de chaîne,
@@ -129,12 +129,12 @@ la 1.0.7 (aucun de ces contrôles n'a changé).
 | `:app:compileDebugKotlin` | succès (**1.0.8**) |
 | `:app:lintRelease` | succès, **0 erreur / 3 avertissements** (**1.0.8**) |
 | `:app:assembleDebug` | succès, APK `versionCode 9` / `versionName 1.0.8-debug` (**1.0.8**) |
-| `:app:assembleRelease` (R8 + shrink) | succès — APK **signé** avec la clé de release (**1.0.11**) |
-| `:app:packageMagiskModule` | succès, ZIP avec `version=1.0.11` (**1.0.11**) |
-| `:app:collectDist` | exécuté par `tools/build-all.sh` : `dist/` publié après vérification d'identité (**1.0.11**) |
-| Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` — **1.0.11 publiée** |
+| `:app:assembleRelease` (R8 + shrink) | succès — APK **signé** avec la clé de release (**1.0.12**) |
+| `:app:packageMagiskModule` | succès, ZIP avec `version=1.0.12` (**1.0.12**) |
+| `:app:collectDist` | exécuté par `tools/build-all.sh` : `dist/` publié après vérification d'identité (**1.0.12**) |
+| Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` — **1.0.12 publiée** |
 | `minSdkVersion` / `targetSdkVersion` | 30 / 37 |
-| `versionCode` / `versionName` | 12 / 1.0.11 |
+| `versionCode` / `versionName` | 13 / 1.0.12 |
 | Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
 | Contenu de l'APK | `assets/cellguard-module.zip` présent et **identique octet pour octet** au ZIP livré |
 | Contenu du ZIP module | 10 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh`, `bin/cellguard-proof.sh` (T81) |
@@ -235,11 +235,18 @@ adb shell su -c 'iptables -S OUTPUT'
 ## 6. Empreintes des fichiers livrés
 
 ```
-e1d9247b2eb425f3d804179ba8e5ce9a4ba53b2d717a0ee7315c370f5a8c36f3  cellguard-1.0.11.apk
-63270da8c9ca24315b810939d18263f84329746f7f823b8fd375a7dd939d11af  cellguard-module.zip
+bbc3ff97caa9a63a24d49c90906ae2aff4e22c376a8eea7f1ceec8dbb01030d6  cellguard-1.0.12.apk
+d71d51213a9b3af88b3656e4189fa14465290d5869897013b238b13cb94aff41  cellguard-module.zip
 ```
 
-Livraison précédente (1.0.7, toujours publiée) :
+Livraison précédente (1.0.11, toujours publiée) :
+
+```
+e1d9247b2eb425f3d804179ba8e5ce9a4ba53b2d717a0ee7315c370f5a8c36f3  cellguard-1.0.11.apk
+63270da8c9ca24315b810939d18263f84329746f7f823b8fd375a7dd939d11af  1.0.11 module
+```
+
+Livraison 1.0.7 (toujours publiée) :
 
 ```
 d4fb634845043c6cde2c1cdfcf7e26d57b678961ddf1e4106b5e48113c6293e0  cellguard-1.0.7.apk
@@ -621,6 +628,36 @@ le nouveau démon tourne), T77 (UID invalide refusé avant permutation), T78 (ar
 modifiée après annonce de son empreinte), T79 (désinstallation refusée quand le
 démon ne peut pas être arrêté), T80 (sauvegarde d'un `.old` orphelin), T81 (le ZIP
 publié contient le script de preuve dont il dépend).
+
+---
+
+## 6.11 Audit 1.0.12 — défauts D53 à D59 reproduits puis corrigés
+
+Chaque défaut a d'abord été reproduit par une assertion rouge, puis corrigé
+jusqu'à ce que la suite complète soit verte (**531 assertions**, 93 sections,
+**255 tests unitaires**).
+
+| # | Défaut (1.0.11) | Preuve | Correction |
+|---|---|---|---|
+| D53 | `daemon_state` ne connaissait que « vivant » et « mort » : un PID dont `/proc/<pid>/cmdline` ou `/proc/<pid>/stat` était illisible était traité comme mort, et l'installeur écrasait un moteur dont le démon pouvait encore tourner | T86, T87 (fixture `/proc` illisible via `CELLGUARD_PROC`) | trois réponses `alive` / `dead` / `unknown` ; `old_daemon_unknown` et `stop_new_unknown` refusent la permutation et la restauration ; un zombie (`Z`) est mort, un état illisible ne l'est pas |
+| D54 | L'installeur pouvait annoncer `RESULT=ok` avec une famille sans backend, ou avec un binaire présent mais inutilisable | T83, T86 (`iptables=` absent, `selftest` en échec) | étapes `backends` (nomme `v4_backend_missing` / `v6_backend_missing` avant toute écriture, réponse devant être complète : `END=ok`) et `selftest` (`owner_match_v*`, `oif_match_v*` ⇒ `v4_backend_unusable`) |
+| D55 | La cause de l'échec du nouveau moteur était écrasée par la revalidation de l'ancien pendant le retour arrière | T86 (`VERIFY_ERROR=` vide) | `failed_verr` capturé avant la restauration, publié en `VERIFY_ERROR=` |
+| D56 | `cellguard-proof.sh` lisait la première occurrence de chaque clé : une réponse dupliquée ou incomplète pouvait être acceptée, et une famille illisible pouvait être annoncée `clean` | T65, T83 (mutant « premier occurrence » : le test doit échouer sur le mutant) | liste `REQ_KEYS`, `pair_count` = 1, `dup_keys`, `missing_key`, `unknown_lines`, `END=ok`, `snapshot=stable` ; une famille illisible est `absent` |
+| D57 | Un événement réseau dont l'invalidation échouait laissait la preuve précédente affichée comme courante, et la vérification suivante pouvait republier `ACTIVE` | `EngineCoordinatorTest` : `a lost proof is ERROR and an in-flight verification cannot restore ACTIVE`, `a failed verification is ERROR, not a lingering CHECKING`, `the next verification decides again after a lost proof` | `proofLost` (volatile) + incrément de `networkGeneration` + `ERROR` / `NETWORK_INVALIDATION_FAILED` ; `publish()` refuse toute publication tant que la preuve est perdue ; `beginCheck()` repart d'une tentative neuve |
+| D58 | Reprise d'un verrou : `check` puis `rm` n'est pas atomique, l'ancien propriétaire pouvait supprimer le verrou d'un nouveau | T73, T74 (course reprise/relâchement) | `lock_takeover_stale` / `takeover_stale` : `rename(2)` d'abord (un seul gagnant), identification du fichier déplacé, remise en place si le verrou a changé de main ; `lock_release` suit la même règle |
+| D59 | `/proc/<pid>/environ` est l'environnement **reçu à `exec`** : un sous-shell issu d'un `fork` n'y porte pas le marqueur et survivait à l'annulation d'une commande root | `ReliabilityTest` : `a grandchild cannot write after the cancelled command returned` (marqueur écrit 600 ms après l'annulation) | l'arbre est résolu par les liens parent/enfant de `/proc/<pid>/stat`, la commande est **gelée** (`SIGSTOP`) avant le balayage, l'arbre **et** les porteurs du marqueur sont tués, puis recomptés (`ALIVE=0`) ; verdict `STOPPED` / `STILL_ALIVE` / `NOT_STOPPED` / `UNKNOWN` |
+
+Nouveaux tests unitaires : `NetworkEventPipelineTest` (7), `ReliabilityTest`
+(+3 : descendant d'une commande annulée, sonde illisible ⇒ `UNKNOWN`, sortie
+normale d'un démon conservée), `EngineCoordinatorTest` (+9 : preuve perdue,
+génération, identité de l'ensemble d'UID), `EngineRepositoryInstallTest`
+(`descendants_still_alive`).
+
+Nouvelles sections du harnais : T82–T85 (la preuve refuse un relevé instable, une
+clé dupliquée, une clé manquante, une ligne inconnue, un backend absent), T86–T87
+(l'installeur exige les deux familles prouvées et un backend qui passe `selftest`),
+T88 (`daemon_state` inconnu), T89–T91 (reprise de verrou : un ancien propriétaire
+n'efface jamais un verrou qui a changé de main, cycle de vie du démon cohérent).
 
 ---
 

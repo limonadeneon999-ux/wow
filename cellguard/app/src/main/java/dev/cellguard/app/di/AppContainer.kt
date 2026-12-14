@@ -73,6 +73,10 @@ class AppContainer(context: Context) {
                     // protection state from it: the old proof never survives.
                     coordinator.refresh(appRepository.load())
                 },
+                // A proof that could not be invalidated must not be verified: the
+                // state goes to ERROR instead of being re-published as current.
+                onInvalidationFailed = { _, _ -> coordinator.onNetworkProofLost() },
+                onVerificationFailed = { _, _ -> coordinator.onVerificationFailed() },
             ).collect(networkMonitor.observe())
         }
         packageMonitor.start()

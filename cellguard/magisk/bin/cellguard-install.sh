@@ -16,6 +16,9 @@ TMP="$MODPATH.new"
 OLD="$MODPATH.old"
 STATE=${CELLGUARD_STATE:-/data/adb/cellguard}
 RESCUE="$STATE/rescue"
+# Where process identity is read. Overridable only so the tests can present a
+# /proc that is unreadable or names a recycled PID; the shipped value is /proc.
+PROC=${CELLGUARD_PROC:-/proc}
 
 # Top-level names a CELLGUARD module may contain. Anything else in the archive is
 # refused before the swap: an update must not be able to smuggle a new boot hook
@@ -131,108 +134,171 @@ validate_engine() { # validate_engine <module-dir> <strict>
     strict=${2:-1}
     ctl="$dir/bin/cellguardctl"
     FAMILIES=""
+    VERR=""
 
     VSTEP=version
     out=$("$ctl" version 2>/dev/null)
-    [ $? -eq 0 ] || return 1
-    reply_ok "$out" || return 1
+    [ $? -eq 0 ] || { VERR=engine_silent; return 1; }
+    reply_ok "$out" || { VERR=engine_reply_invalid; return 1; }
     case "$(key_of version "$out")" in
-        ''|*[!0-9.]*) return 1 ;;
+        ''|*[!0-9.]*) VERR=engine_version_invalid; return 1 ;;
     esac
 
     VSTEP=daemon_start
     out=$("$ctl" daemon start 2>/dev/null)
-    [ $? -eq 0 ] || return 1
-    reply_ok "$out" || return 1
-    [ "$(key_of daemon "$out")" = "1" ] || return 1
+    [ $? -eq 0 ] || { VERR=daemon_start_failed; return 1; }
+    reply_ok "$out" || { VERR=daemon_start_failed; return 1; }
+    [ "$(key_of daemon "$out")" = "1" ] || { VERR=daemon_start_failed; return 1; }
+
+    # A family with no usable backend cannot be applied at all: the engine refuses
+    # to build half a firewall. Asking first names the family instead of reporting
+    # a generic apply failure.
+    VSTEP=backends
+    pre=$("$ctl" status 2>/dev/null)
+    [ $? -eq 0 ] || { VERR=status_failed; return 1; }
+    # The backends are read from this reply: it must be complete, not merely
+    # well-formed, or a truncated status would look like a device with no backend.
+    reply_ok "$pre" || { VERR=status_invalid; return 1; }
+    [ "$(key_of END "$pre")" = "ok" ] || { VERR=status_invalid; return 1; }
+    for fam in 4 6; do
+        if [ "$fam" = "4" ]; then be=$(key_of iptables "$pre"); else be=$(key_of ip6tables "$pre"); fi
+        if [ "$be" != "1" ]; then
+            if [ "$strict" = "1" ]; then
+                VERR="v${fam}_backend_missing"
+                return 1
+            fi
+        fi
+    done
 
     VSTEP=apply
     out=$("$ctl" apply force 2>/dev/null)
-    [ $? -eq 0 ] || return 1
-    reply_ok "$out" || return 1
+    [ $? -eq 0 ] || { VERR=apply_failed; return 1; }
+    reply_ok "$out" || { VERR=apply_failed; return 1; }
 
     VSTEP=status
     st=$("$ctl" status 2>/dev/null)
-    [ $? -eq 0 ] || return 1
-    reply_ok "$st" || return 1
-    [ "$(key_of END "$st")" = "ok" ] || return 1
-    [ "$(key_of snapshot "$st")" = "stable" ] || return 1
-    [ "$(key_of daemon "$st")" = "1" ] || return 1
-    [ "$(key_of module "$st")" = "1" ] || return 1
-    [ -z "$(key_of config_error "$st")" ] || return 1
+    [ $? -eq 0 ] || { VERR=status_failed; return 1; }
+    reply_ok "$st" || { VERR=status_invalid; return 1; }
+    [ "$(key_of END "$st")" = "ok" ] || { VERR=status_truncated; return 1; }
+    [ "$(key_of snapshot "$st")" = "stable" ] || { VERR=status_racy; return 1; }
+    [ "$(key_of daemon "$st")" = "1" ] || { VERR=daemon_not_reported; return 1; }
+    [ "$(key_of module "$st")" = "1" ] || { VERR=module_not_reported; return 1; }
+    [ -z "$(key_of config_error "$st")" ] || { VERR=config_rejected; return 1; }
 
     VSTEP=config
-    read_config "$STATE/rules.conf" || return 1
-    [ "$(key_of enabled "$st")" = "$CF_ENABLED" ] || return 1
-    [ "$(key_of mode "$st")" = "$CF_MODE" ] || return 1
+    read_config "$STATE/rules.conf" || { VERR=config_invalid; return 1; }
+    [ "$(key_of enabled "$st")" = "$CF_ENABLED" ] || { VERR=config_not_applied; return 1; }
+    [ "$(key_of mode "$st")" = "$CF_MODE" ] || { VERR=config_not_applied; return 1; }
     uids=$(count_of "$CF_UIDS")
     [ "$CF_ENABLED" = "1" ] || uids=0
-    [ "$(key_of blocked_uids "$st")" = "$uids" ] || return 1
+    [ "$(key_of blocked_uids "$st")" = "$uids" ] || { VERR=config_not_applied; return 1; }
     if [ "$strict" = "1" ]; then
-        [ -n "$(key_of config_gen "$st")" ] || return 1
+        [ -n "$(key_of config_gen "$st")" ] || { VERR=config_not_applied; return 1; }
         # The exact UID set, not its size: a same-sized list is another
         # configuration. A disabled engine still holds the list it was given, or
         # "enable" would restore a different one.
         announced=$(key_of blocked_set "$st" | tr ',' ' ' | tr -s ' ' | sed 's/^ //; s/ $//')
-        [ "$announced" = "$CF_UIDS" ] || return 1
+        [ "$announced" = "$CF_UIDS" ] || { VERR=config_not_applied; return 1; }
     fi
 
+    # Each family is proven, never assumed. A family that is missing, unreadable
+    # or whose rules do not match is a refusal: an engine that cannot filter IPv6
+    # is not "installed with a note", it is half a firewall.
     VSTEP=rules
     ifaces=$(key_of cell_ifaces "$st")
     nif=$(count_of "$ifaces")
     want=$((uids * nif))
-    backends=0
     for fam in 4 6; do
         if [ "$fam" = "4" ]; then be=$(key_of iptables "$st"); else be=$(key_of ip6tables "$st"); fi
         if [ "$be" != "1" ]; then
             # No backend: this family cannot be filtered on this device, so it
             # cannot be proven either. It is reported, never counted as clean.
-            [ "$(key_of "rules_v$fam" "$st")" = "?" ] || return 1
-            [ "$(key_of "rules_dump_$fam" "$st")" = "0" ] || return 1
+            [ "$(key_of "rules_v$fam" "$st")" = "?" ] || { VERR="v${fam}_state_unproven"; return 1; }
+            [ "$(key_of "rules_dump_$fam" "$st")" = "0" ] || { VERR="v${fam}_state_unproven"; return 1; }
+            if [ "$strict" = "1" ]; then
+                VERR="v${fam}_backend_missing"
+                return 1
+            fi
             continue
         fi
-        backends=$((backends + 1))
-        [ "$(key_of "rules_dump_$fam" "$st")" = "1" ] || return 1
-        [ "$(key_of "unparsed_v$fam" "$st")" = "0" ] || return 1
-        [ "$(key_of "foreign_jumps_v$fam" "$st")" = "0" ] || return 1
-        [ "$(key_of "rules_v$fam" "$st")" = "$want" ] || return 1
+        [ "$(key_of "rules_dump_$fam" "$st")" = "1" ] || { VERR="v${fam}_unreadable"; return 1; }
+        [ "$(key_of "unparsed_v$fam" "$st")" = "0" ] || { VERR="v${fam}_unreadable"; return 1; }
+        [ "$(key_of "foreign_jumps_v$fam" "$st")" = "0" ] || { VERR="v${fam}_foreign_jump"; return 1; }
+        [ "$(key_of "rules_v$fam" "$st")" = "$want" ] || { VERR="v${fam}_rules_mismatch"; return 1; }
         if [ "$want" -gt 0 ]; then
-            [ "$(key_of "jump_v$fam" "$st")" = "1" ] || return 1
-            [ "$(key_of "chains_v$fam" "$st")" -ge 1 ] 2>/dev/null || return 1
+            [ "$(key_of "jump_v$fam" "$st")" = "1" ] || { VERR="v${fam}_jump_missing"; return 1; }
+            [ "$(key_of "chains_v$fam" "$st")" -ge 1 ] 2>/dev/null || { VERR="v${fam}_chain_missing"; return 1; }
         else
-            [ "$(key_of "jump_v$fam" "$st")" = "0" ] || return 1
-            [ "$(key_of "chains_v$fam" "$st")" = "0" ] || return 1
+            [ "$(key_of "jump_v$fam" "$st")" = "0" ] || { VERR="v${fam}_jump_residual"; return 1; }
+            [ "$(key_of "chains_v$fam" "$st")" = "0" ] || { VERR="v${fam}_chain_residual"; return 1; }
         fi
         FAMILIES="$FAMILIES v$fam"
     done
-    # Both backends missing: the engine cannot protect anything.
-    [ "$backends" -ge 1 ] || return 1
+    [ -n "$FAMILIES" ] || { VERR=no_backend; return 1; }
+
+    # A binary on PATH is not a working backend. The engine proves it can create
+    # a chain, match by UID and by output interface, and remove what it made; a
+    # family that fails that proof cannot be part of a successful install.
+    VSTEP=selftest
+    out=$("$ctl" selftest 2>/dev/null)
+    [ $? -eq 0 ] || { VERR=selftest_failed; return 1; }
+    [ "$(key_of RESULT "$out")" = "ok" ] || { VERR=selftest_failed; return 1; }
+    for fam in $FAMILIES; do
+        f=${fam#v}
+        [ "$(key_of "owner_match_v$f" "$out")" = "1" ] || { VERR="v${f}_backend_unusable"; return 1; }
+        [ "$(key_of "oif_match_v$f" "$out")" = "1" ] || { VERR="v${f}_backend_unusable"; return 1; }
+    done
     VSTEP=none
     return 0
 }
 
 # --- daemon liveness ---------------------------------------------------------
-# Read from /proc, never from the engine that is being replaced: an engine that
-# cannot answer "daemon stop" may simply be broken, or its daemon may still be
-# running. Only the kernel's process table decides.
-daemon_alive() {
-    [ -f "$STATE/daemon.pid" ] || return 1
+# Read from the kernel's process table, never from the engine that is being
+# replaced: an engine that cannot answer "daemon stop" may simply be broken, or
+# its daemon may still be running.
+#
+# Three answers, because three situations exist:
+#   alive    the recorded PID is a live cellguardd with the recorded start time
+#   dead     the recorded PID is gone, is another program, or is another
+#            instance with the same number (PID recycled)
+#   unknown  the PID file or /proc could not be read: the state is not provable
+#
+# "unknown" is never folded into "dead": a process that cannot be inspected is
+# not a process that is gone.
+daemon_state() {
+    if [ ! -e "$STATE/daemon.pid" ]; then
+        echo dead
+        return
+    fi
     p=$(sed -n '1p' "$STATE/daemon.pid" 2>/dev/null)
     want=$(sed -n '2p' "$STATE/daemon.pid" 2>/dev/null)
-    case "$p" in ''|*[!0-9]*) return 1 ;; esac
-    kill -0 "$p" 2>/dev/null || return 1
-    [ -r "/proc/$p/cmdline" ] || return 1
-    c=$(tr '\000' ' ' < "/proc/$p/cmdline" 2>/dev/null)
+    case "$p" in ''|*[!0-9]*) echo unknown; return ;; esac
+    kill -0 "$p" 2>/dev/null || { echo dead; return; }
+    if [ ! -r "$PROC/$p/cmdline" ] || [ ! -r "$PROC/$p/stat" ]; then
+        echo unknown
+        return
+    fi
+    c=$(tr '\000' ' ' < "$PROC/$p/cmdline" 2>/dev/null)
     case "$c" in
+        '') echo unknown; return ;;
         *cellguardd*) : ;;
-        *) return 1 ;;
+        *) echo dead; return ;;
+    esac
+    stline=$(sed 's/^.*) //' "$PROC/$p/stat" 2>/dev/null)
+    [ -n "$stline" ] || { echo unknown; return; }
+    pstate=$(printf '%s\n' "$stline" | cut -d' ' -f1)
+    case "$pstate" in
+        Z|X|x) echo dead; return ;;
     esac
     if [ -n "$want" ]; then
-        st=$(sed 's/^.*) //' "/proc/$p/stat" 2>/dev/null | cut -d' ' -f20)
-        [ "$st" = "$want" ] || return 1
+        st=$(printf '%s\n' "$stline" | cut -d' ' -f20)
+        case "$st" in ''|*[!0-9]*) echo unknown; return ;; esac
+        [ "$st" = "$want" ] || { echo dead; return; }
     fi
-    return 0
+    echo alive
 }
+
+daemon_alive() { [ "$(daemon_state)" = "alive" ]; }
 
 # --- rescue ------------------------------------------------------------------
 # A directory that must not be deleted is moved into the state directory, where
@@ -258,6 +324,9 @@ rescue() { # rescue <dir> <label>
 # the caller is told the rollback did not complete.
 rollback() {
     reason=$1
+    # validate_engine below overwrites VERR when it re-validates the previous
+    # engine: the reason the new one failed must survive that.
+    failed_verr=${VERR:-}
     # Nothing was swapped: the installed module was never touched, there is no
     # backup to restore and nothing to claim.
     if [ "$SWAPPED" != "1" ]; then
@@ -274,20 +343,28 @@ rollback() {
         rc=$?
         if [ "$rc" -ne 0 ] || [ "$(key_of RESULT "$out")" != "ok" ] ||
             [ "$(key_of daemon "$out")" != "0" ]; then
-            daemon_alive && RB_STEP=stop_new_failed
+            case "$(daemon_state)" in
+                alive) RB_STEP=stop_new_failed ;;
+                # Unprovable: starting the previous engine on top of a daemon that
+                # may still be running would leave two engines on one table.
+                unknown) RB_STEP=stop_new_unknown ;;
+            esac
         fi
     fi
     # A daemon that could not be stopped is still running the new engine: starting
     # the old one on top of it would leave two engines fighting over the table.
-    if [ "$RB_STEP" != "stop_new_failed" ]; then
-        RB_STEP=keep_failed_engine
-        if [ -d "$TMP" ]; then
-            rescue "$TMP" new_engine
-        fi
-        if [ -d "$MODPATH" ] && ! mv "$MODPATH" "$TMP" 2>/dev/null; then
-            RB_STEP=keep_failed_engine_failed
-        fi
-    fi
+    case "$RB_STEP" in
+        stop_new_failed|stop_new_unknown) : ;;
+        *)
+            RB_STEP=keep_failed_engine
+            if [ -d "$TMP" ]; then
+                rescue "$TMP" new_engine
+            fi
+            if [ -d "$MODPATH" ] && ! mv "$MODPATH" "$TMP" 2>/dev/null; then
+                RB_STEP=keep_failed_engine_failed
+            fi
+            ;;
+    esac
     if [ "$RB_STEP" = "keep_failed_engine" ]; then
         RB_STEP=restore
         if [ -d "$OLD" ]; then
@@ -313,6 +390,7 @@ rollback() {
     echo "RESULT=error"
     echo "ERROR=$reason"
     echo "FAILED_STEP=$FAILED_STEP_ORIG"
+    echo "VERIFY_ERROR=${failed_verr:-none}"
     if [ "$RB_STEP" = "verify_old" ]; then
         echo "ROLLBACK=ok"
         rm -rf "$OLD" "$TMP" 2>/dev/null
@@ -324,6 +402,7 @@ rollback() {
         echo "DIAG_BACKUP=$OLD"
         echo "DIAG_NEW=$TMP"
         echo "DIAG_LOG=$STATE/daemon.log"
+        echo "DIAG_DAEMON=$(daemon_state)"
     fi
     exit 1
 }
@@ -388,6 +467,7 @@ if [ -d "$OLD" ]; then
             VSTEP=old_engine
             fail old_engine_unproven
         fi
+        echo "RESCUED_interrupted=$MODPATH"
     fi
 fi
 
@@ -442,10 +522,12 @@ if [ -x "$MODPATH/bin/cellguardctl" ]; then
     if [ "$rc" -ne 0 ] || [ "$(key_of RESULT "$out")" != "ok" ] ||
         [ "$(key_of daemon "$out")" != "0" ]; then
         # The old engine could not prove the stop. That is not fatal by itself —
-        # a damaged engine can have no daemon left — but a live daemon is.
-        if daemon_alive; then
-            fail old_daemon_running
-        fi
+        # a damaged engine can have no daemon left — but a live daemon is, and so
+        # is one that cannot be inspected: "unknown" is not "gone".
+        case "$(daemon_state)" in
+            alive) fail old_daemon_running ;;
+            unknown) fail old_daemon_unknown ;;
+        esac
     fi
 fi
 VSTEP=none
@@ -467,6 +549,8 @@ chmod 700 "$STATE"
 if ! validate_engine "$MODPATH" 1; then
     fail new_engine_unproven
 fi
+# Both families were proven and the engine's selftest succeeded: this is the
+# only place where "the firewall is installed" becomes true.
 
 # Validated: the previous module can go.
 rm -rf "$OLD" 2>/dev/null
@@ -481,6 +565,7 @@ echo "VERSION=$(key_of version "$VERSION_OUT")"
 # The engine was validated end to end, so its last apply is a proven fact.
 echo "APPLY=ok"
 echo "APPLY_ERROR="
+echo "VERIFY_ERROR="
 echo "FAMILIES=$FAMILIES"
 # Reported so the app can prove the user configuration survived the update.
 echo "STATE_ENABLED=$(key_of enabled "$STATUS")"

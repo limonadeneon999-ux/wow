@@ -17,8 +17,9 @@ import kotlinx.coroutines.withContext
  *
  * A cancelled coroutine is not a stopped process: whoever cancels this call must
  * be able to rely on the command having been terminated, so every exit path —
- * normal end, timeout, cancellation, exception — destroys the process and waits
- * (bounded) for it to be gone before returning.
+ * normal end, timeout, cancellation, exception — destroys the process and
+ * accounts for the whole tree it started, within a bounded budget, before
+ * returning.
  */
 class RootShell(
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
@@ -26,19 +27,39 @@ class RootShell(
     private val arguments: List<String> = listOf("-c"),
 ) {
 
+    /**
+     * What happened to the processes a command started.
+     *
+     * "not stopped" is never folded into "stopped": a process that could not be
+     * inspected, or a kill that could not be proven, leaves the caller with an
+     * unknown tree, which is a failure of the command, not a detail.
+     */
+    enum class Descendants {
+        /** Proven: no process carrying this command's marker is left. */
+        STOPPED,
+
+        /** The probe ran and found at least one marked process still alive. */
+        STILL_ALIVE,
+
+        /** The cleanup could not run or did not finish in its budget. */
+        NOT_STOPPED,
+
+        /** The probe ran but could not tell: the process table was unreadable. */
+        UNKNOWN,
+    }
+
     data class ShellResult(
         val exitCode: Int,
         val output: String,
         val timedOut: Boolean = false,
         /** The output hit the memory cap: it must never be parsed as a full reply. */
         val truncated: Boolean = false,
-        /**
-         * False when a cancelled or timed-out command may still have a descendant
-         * running: the command was not stopped, only its parent was.
-         */
-        val descendantsGone: Boolean = true,
+        val descendants: Descendants = Descendants.STOPPED,
     ) {
         val ok: Boolean get() = exitCode == 0 && !timedOut && !truncated
+
+        /** True only when the whole tree of the command is proven gone. */
+        val descendantsGone: Boolean get() = descendants == Descendants.STOPPED
     }
 
     suspend fun exec(command: String): ShellResult = withContext(Dispatchers.IO) {
@@ -83,17 +104,27 @@ class RootShell(
                 ShellResult(-1, text(output), timedOut = true, truncated = truncated.get())
             } else {
                 // Give the reader a bounded chance to drain what the command wrote.
-                reader.join(READ_GRACE_MS)
+                joinBounded(reader, READ_GRACE_MS)
                 ShellResult(exit, text(output), truncated = truncated.get())
             }
         } finally {
             withContext(NonCancellable) {
+                // A clean end may have left a deliberate background process (the
+                // daemon it started); a timeout, a cancellation or an exception
+                // owns everything the command started, even when its parent had
+                // already exited when the cancellation was noticed.
                 val clean = result?.timedOut == false
-                val gone = terminate(process, reader, token, clean)
-                result = result?.copy(descendantsGone = gone)
+                val cleanupDeadline = System.nanoTime() + CLEANUP_BUDGET_MS * 1_000_000L
+                val descendants = terminate(process, reader, token, clean, cleanupDeadline)
+                result = result?.copy(descendants = descendants)
             }
         }
-        result ?: ShellResult(-1, text(output), timedOut = true, descendantsGone = false)
+        result ?: ShellResult(
+            -1,
+            text(output),
+            timedOut = true,
+            descendants = Descendants.NOT_STOPPED,
+        )
     }
 
     suspend fun isAvailable(): Boolean {
@@ -114,8 +145,9 @@ class RootShell(
     }
 
     /**
-     * Destroys the process and waits for it to be really gone. Runs in a
-     * non-cancellable context: the cleanup itself must never be interrupted.
+     * Destroys the process and accounts for its whole tree. Runs in a
+     * non-cancellable context: the cleanup itself must never be interrupted, and
+     * every step is bounded by [deadline].
      *
      * The output pipe is never closed from here: closing a process pipe drains it
      * first, which would block for as long as a grandchild keeps it open.
@@ -125,52 +157,158 @@ class RootShell(
         reader: Thread,
         token: String,
         cleanExit: Boolean,
-    ): Boolean {
-        if (runCatching { process.exitValue() }.isSuccess) {
-            reader.join(READ_GRACE_MS)
-            // A command that ended by itself may have left a deliberate background
-            // process (the daemon it started): that one is not an orphan.
-            return true
+        deadline: Long,
+    ): Descendants {
+        // A command that ended by itself may have left a deliberate background
+        // process (the daemon it started): that one is not an orphan. A command
+        // that was cancelled or timed out does not get that benefit.
+        if (cleanExit) {
+            joinBounded(reader, minOf(READ_GRACE_MS, remaining(deadline)))
+            return Descendants.STOPPED
         }
+        // The tree is resolved before the parent is killed: once the parent is
+        // gone its children are reparented, and the links that identify them are
+        // lost. The cleanup runs first, and the destroy below is the fallback for
+        // when it cannot run at all.
+        val verdict = killMarkedProcesses(token, process.pid(), deadline)
         runCatching { process.destroy() }
-        if (awaitExit(process, KILL_GRACE_MS) == null) {
+        if (awaitExit(process, minOf(KILL_GRACE_MS, remaining(deadline))) == null) {
             runCatching { process.destroyForcibly() }
             // Bounded: an unkillable process must not hang the caller forever, but
             // the caller is told the truth by the exit code it never got.
-            awaitExit(process, KILL_GRACE_MS)
+            awaitExit(process, minOf(KILL_GRACE_MS, remaining(deadline)))
         }
-        reader.join(READ_GRACE_MS)
-        // The command did not end by itself: nothing it started may keep running.
-        return killMarkedProcesses(token)
+        joinBounded(reader, minOf(READ_GRACE_MS, remaining(deadline)))
+        return verdict
     }
 
     /**
-     * Kills every process that inherited the marker of a command that was
-     * stopped, then proves none is left. Returns false when a survivor remains or
-     * when the cleanup itself could not run: an unproven cleanup is not a success.
+     * Kills the tree the command started and every process carrying its marker,
+     * then reports what the process table says.
+     *
+     * The marker alone is not enough: `/proc/<pid>/environ` is the environment the
+     * process got at exec time, so a process that was only forked (a subshell, a
+     * `cmd &`) never shows the marker its parent exported. The tree is therefore
+     * resolved from the parent/child links before anything is killed, and both
+     * sets are swept.
+     *
+     * The probe's own output is read on a daemon thread with a bounded join: a
+     * survivor that holds the pipe must not be able to stall the cleanup beyond
+     * its budget.
      */
-    private fun killMarkedProcesses(token: String): Boolean {
+    private fun killMarkedProcesses(token: String, rootPid: Long, deadline: Long): Descendants {
+        val budget = remaining(deadline)
+        if (budget <= 0) return Descendants.NOT_STOPPED
         val script = buildString {
-            append("for d in /proc/[0-9]*; do ")
-            append("p=\${d#/proc/}; [ \"\$p\" = \"\$\" ] && continue; ")
-            append("grep -qa -- \"$TOKEN_VAR=$token\" \"\$d/environ\" 2>/dev/null && kill -9 \"\$p\" 2>/dev/null; ")
-            append("done; ")
-            append("n=0; for d in /proc/[0-9]*; do ")
-            append("p=\${d#/proc/}; [ \"\$p\" = \"\$\" ] && continue; ")
-            append("grep -qa -- \"$TOKEN_VAR=$token\" \"\$d/environ\" 2>/dev/null && n=\$((n+1)); ")
-            append("done; echo \"ALIVE=\$n\"")
+            // A process table that cannot be read is not an empty one.
+            append("if [ ! -r /proc/self/cmdline ]; then echo 'ALIVE=?'; exit 0; fi\n")
+            append("root=\$1\n")
+            // Freeze the command first: it must not be able to fork while the
+            // tree is being resolved.
+            append("kill -STOP \"\$root\" 2>/dev/null\n")
+            append("alive() {\n")
+            append("    IFS= read -r line < \"/proc/\$1/stat\" 2>/dev/null || return 1\n")
+            append("    rest=\${line##*') '}\n")
+            append("    [ \"\${rest%% *}\" = \"Z\" ] && return 1\n")
+            append("    return 0\n")
+            append("}\n")
+            // Parent/child links, read without forking once per process.
+            append("tree=\$root\n")
+            append("pairs=\"\"\n")
+            append("for d in /proc/[0-9]*; do\n")
+            append("    p=\${d#/proc/}\n")
+            append("    IFS= read -r line < \"\$d/stat\" 2>/dev/null || continue\n")
+            append("    rest=\${line##*') '}\n")
+            append("    [ \"\$rest\" = \"\$line\" ] && continue\n")
+            append("    pp=\${rest#* }\n")
+            append("    pp=\${pp%% *}\n")
+            append("    case \"\$pp\" in ''|*[!0-9]*) continue ;; esac\n")
+            // A real newline inside the quotes: `\n` would stay literal in sh.
+            append("    pairs=\"\$pairs\$p \$pp\n\"\n")
+            append("done\n")
+            append("changed=1\n")
+            append("while [ \"\$changed\" = 1 ]; do\n")
+            append("    changed=0\n")
+            append("    while read -r p pp; do\n")
+            append("        [ -z \"\$p\" ] && continue\n")
+            append("        case \" \$tree \" in *\" \$pp \"*) ;; *) continue ;; esac\n")
+            append("        case \" \$tree \" in *\" \$p \"*) continue ;; esac\n")
+            append("        tree=\"\$tree \$p\"; changed=1\n")
+            append("    done <<EOF2\n")
+            append("\$pairs\n")
+            append("EOF2\n")
+            append("done\n")
+            append("count_alive() {\n")
+            append("    n=0\n")
+            append("    for d in /proc/[0-9]*; do\n")
+            append("        p=\${d#/proc/}\n")
+            append("        hit=0\n")
+            append("        case \" \$tree \" in *\" \$p \"*) hit=1 ;; esac\n")
+            append("        if [ \"\$hit\" = 0 ]; then\n")
+            append("            grep -qa -- \"$TOKEN_VAR=$token\" \"\$d/environ\" 2>/dev/null && hit=1\n")
+            append("        fi\n")
+            append("        [ \"\$hit\" = 1 ] && alive \"\$p\" && n=\$((n+1))\n")
+            append("    done\n")
+            append("    echo \"\$n\"\n")
+            append("}\n")
+            append("for p in \$tree; do kill -9 \"\$p\" 2>/dev/null; done\n")
+            append("for d in /proc/[0-9]*; do\n")
+            append("    p=\${d#/proc/}\n")
+            append("    grep -qa -- \"$TOKEN_VAR=$token\" \"\$d/environ\" 2>/dev/null && kill -9 \"\$p\" 2>/dev/null\n")
+            append("done\n")
+            append("n=1; i=0\n")
+            append("while [ \"\$i\" -lt 5 ]; do\n")
+            append("    n=\$(count_alive)\n")
+            append("    [ \"\$n\" = 0 ] && break\n")
+            append("    sleep 0.1\n")
+            append("    i=\$((i+1))\n")
+            append("done\n")
+            append("echo \"ALIVE=\$n\"\n")
         }
         val probe = try {
-            ProcessBuilder(listOf(binary) + arguments + script).redirectErrorStream(true).start()
+            ProcessBuilder(
+                listOf(binary) + arguments + listOf(script, "cellguard-cleanup", rootPid.toString()),
+            ).redirectErrorStream(true).start()
         } catch (error: IOException) {
-            return false
+            return Descendants.NOT_STOPPED
         }
         probe.outputStream.close()
-        val answer = runCatching { probe.inputStream.bufferedReader().readText() }.getOrDefault("")
-        val finished = runCatching { probe.waitFor(2, TimeUnit.SECONDS) }.getOrDefault(false)
+        val answer = StringBuilder()
+        val reader = Thread {
+            runCatching {
+                probe.inputStream.bufferedReader().forEachLine { line ->
+                    synchronized(answer) { answer.append(line).append('\n') }
+                }
+            }
+        }
+        reader.isDaemon = true
+        reader.start()
+        val finished = waitForBounded(probe, budget)
         if (!finished) runCatching { probe.destroyForcibly() }
-        return finished && answer.contains("ALIVE=0")
+        joinBounded(reader, minOf(READ_GRACE_MS, remaining(deadline)))
+        val text = synchronized(answer) { answer.toString() }
+        return when {
+            !finished -> Descendants.NOT_STOPPED
+            text.contains("ALIVE=?") -> Descendants.UNKNOWN
+            !text.contains("ALIVE=") -> Descendants.UNKNOWN
+            text.contains("ALIVE=0") -> Descendants.STOPPED
+            else -> Descendants.STILL_ALIVE
+        }
     }
+
+    private fun remaining(deadline: Long): Long =
+        ((deadline - System.nanoTime()) / 1_000_000L).coerceAtLeast(0)
+
+    private fun joinBounded(thread: Thread, ms: Long) {
+        if (ms > 0) runCatching { thread.join(ms) }
+    }
+
+    private fun waitForBounded(process: Process, ms: Long): Boolean =
+        if (ms <= 0) {
+            runCatching { process.exitValue() }.isSuccess
+        } else {
+            runCatching { process.waitFor(ms, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+        }
 
     companion object {
         /** Marker variable carried by every command and inherited by its children. */
@@ -182,6 +320,9 @@ class RootShell(
         const val DEFAULT_TIMEOUT_MS = 30_000L
         private const val KILL_GRACE_MS = 2_000L
         private const val READ_GRACE_MS = 1_000L
+
+        /** Hard cap on the cleanup phase, whatever the command's own budget was. */
+        const val CLEANUP_BUDGET_MS = 6_000L
         private const val POLL_MS = 20L
     }
 }

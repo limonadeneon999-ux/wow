@@ -303,6 +303,113 @@ class ReliabilityTest {
         }
     }
 
+    // --- D59: a cancelled command owns everything it started -------------------
+
+    @Test
+    fun `a grandchild cannot write after the cancelled command returned`() {
+        runBlocking {
+            val marker = File.createTempFile("cellguard-late", ".txt")
+            val pidFile = File.createTempFile("cellguard-late-pid", ".txt")
+            marker.delete()
+            try {
+                // The grandchild writes 600 ms after it starts, long after the
+                // cancellation has returned. If it is still alive, the marker
+                // appears: a cancelled command must leave nothing behind.
+                val job = launch(start = CoroutineStart.UNDISPATCHED) {
+                    shell().exec("(sleep 0.6; echo late > ${marker.path}) & echo \$! > ${pidFile.path}; sleep 60")
+                }
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (pidFile.readText().isBlank() && System.nanoTime() < deadline) Thread.sleep(20)
+                val grandchild = pidFile.readText().trim().toLong()
+                job.cancel()
+                val finished = withTimeoutOrNull(10_000) { job.join() }
+                assertNotNull("the cancellation must return", finished)
+                assertFalse("the grandchild must be gone", alive(grandchild))
+                Thread.sleep(900)
+                assertFalse("no write may happen after the cancellation", marker.exists())
+            } finally {
+                marker.delete()
+                pidFile.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `a detached grandchild is still found and stopped`() {
+        runBlocking {
+            val pidFile = File.createTempFile("cellguard-setsid", ".txt")
+            try {
+                // setsid puts the grandchild in its own session: killing the
+                // process group is not enough, the marker is what finds it.
+                val job = launch(start = CoroutineStart.UNDISPATCHED) {
+                    shell().exec("setsid sleep 38.4 & echo \$! > ${pidFile.path}; sleep 60")
+                }
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (pidFile.readText().isBlank() && System.nanoTime() < deadline) Thread.sleep(20)
+                val grandchild = pidFile.readText().trim().toLong()
+                assertTrue("the detached grandchild must be running", alive(grandchild))
+                job.cancel()
+                withTimeoutOrNull(10_000) { job.join() }
+                assertFalse("a detached descendant must not survive", alive(grandchild))
+            } finally {
+                pidFile.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `a cleanup that cannot finish is reported, never assumed`() {
+        runBlocking {
+            val hanging = File.createTempFile("cellguard-hang", ".sh")
+            hanging.writeText("#!/bin/sh\nsleep 60\n")
+            hanging.setExecutable(true)
+            try {
+                // The probe used to prove the cleanup hangs: the old reader waited
+                // for its output without a bound, so the call blocked for a minute.
+                val started = System.nanoTime()
+                val result = RootShell(
+                    timeoutMs = 300,
+                    binary = hanging.absolutePath,
+                    arguments = listOf("-c"),
+                ).exec("true")
+                val elapsedMs = (System.nanoTime() - started) / 1_000_000
+                assertEquals(RootShell.Descendants.NOT_STOPPED, result.descendants)
+                assertFalse(result.descendantsGone)
+                assertTrue("the call took ${elapsedMs}ms", elapsedMs < 10_000)
+            } finally {
+                hanging.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `an unreadable process table is unknown, not stopped`() {
+        runBlocking {
+            val liar = File.createTempFile("cellguard-unknown", ".sh")
+            // The command itself hangs (so the cleanup runs); the probe, which
+            // carries the ALIVE= script, answers that /proc is unreadable.
+            liar.writeText(
+                "#!/bin/sh\n" +
+                    "case \"\$2\" in *ALIVE=*) echo 'ALIVE=?'; exit 0 ;; esac\n" +
+                    "sleep 60\n",
+            )
+            liar.setExecutable(true)
+            try {
+                // The probe answers that it could not read /proc: that is not an
+                // empty process table, and it must not be reported as stopped.
+                val result = RootShell(
+                    timeoutMs = 300,
+                    binary = liar.absolutePath,
+                    arguments = listOf("-c"),
+                ).exec("true")
+                assertEquals(RootShell.Descendants.UNKNOWN, result.descendants)
+                assertFalse(result.descendantsGone)
+            } finally {
+                liar.delete()
+            }
+        }
+    }
+
     @Test
     fun `a huge reply is truncated and never reported as ok`() {
         runBlocking {

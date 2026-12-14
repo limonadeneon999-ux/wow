@@ -25,6 +25,9 @@ object EngineErrors {
         "no_root" -> "Accès superutilisateur refusé"
         "spawn_failed" -> "Impossible de lancer su"
         "daemon_stopped" -> "Démon arrêté"
+        "descendants_still_alive" -> "Commande arrêtée, mais des processus qu'elle a lancés survivent"
+        "descendants_not_stopped" -> "Impossible de prouver l'arrêt complet de la commande"
+        "descendants_unknown" -> "État des processus lancés par la commande inconnu"
         "bad_command", "bad_arg" -> "Commande refusée"
         else -> "Erreur : $code"
     }

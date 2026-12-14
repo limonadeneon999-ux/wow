@@ -34,9 +34,10 @@ class EngineRepository(
         internal fun installOutcome(result: RootShell.ShellResult): CommandResult = when {
             result.timedOut -> CommandResult(false, "timeout")
             result.truncated -> CommandResult(false, "truncated")
-            // A command whose descendants are still running has not stopped: its
+            // A command whose descendants are not proven gone has not stopped: its
             // verdict is not the verdict of a finished install.
-            !result.descendantsGone -> CommandResult(false, "not_stopped")
+            !result.descendantsGone ->
+                CommandResult(false, "descendants_" + result.descendants.name.lowercase())
             !result.ok -> CommandResult(
                 false,
                 EngineStatusParser.result(result.output).error ?: "install_failed",
@@ -115,12 +116,13 @@ class EngineRepository(
     private suspend fun execute(command: String): EngineCommand {
         val result = shell.exec(command)
         if (!result.descendantsGone) {
-            // The command was stopped but something it started survived: nothing
-            // it printed can be trusted as its final word.
+            // The command was stopped but its tree is not proven gone: nothing it
+            // printed can be trusted as its final word.
+            val reason = "descendants_" + result.descendants.name.lowercase()
             return EngineCommand(
                 output = result.output,
-                status = EngineStatus(reachable = false, lastError = "not_stopped"),
-                result = CommandResult(false, "not_stopped"),
+                status = EngineStatus(reachable = false, lastError = reason),
+                result = CommandResult(false, reason),
             )
         }
         if (result.timedOut) {

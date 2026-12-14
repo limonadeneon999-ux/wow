@@ -38,6 +38,7 @@ fun ProtectionIssue?.shortLabel(): String = when (this) {
     ProtectionIssue.PROTOCOL_VALUE_INVALID -> "Valeur du moteur invalide"
     ProtectionIssue.INTERFACE_SOURCE_INVALID -> "Liste d'interfaces du moteur invalide"
     ProtectionIssue.NETWORK_MONITOR_FAILED -> "Surveillance du réseau interrompue"
+    ProtectionIssue.NETWORK_INVALIDATION_FAILED -> "Changement de réseau non traité"
     ProtectionIssue.COUNTER_MISMATCH -> "Relevé du noyau incohérent"
     ProtectionIssue.DAEMON_STOPPED -> "Surveillance du moteur arrêtée"
 }
@@ -118,4 +119,7 @@ fun ProtectionIssue?.explain(): String? = when (this) {
             "Redémarrez le moteur depuis Diagnostic."
     ProtectionIssue.NETWORK_MONITOR_FAILED ->
         "Android ne transmet plus les changements de réseau : l'application ne peut plus savoir si le réseau a changé. Aucun état n'est affiché comme actuel jusqu'au rétablissement de la surveillance."
+    ProtectionIssue.NETWORK_INVALIDATION_FAILED ->
+        "Le changement de réseau n'a pas pu invalider la vérification précédente : l'état affiché décrivait " +
+            "un autre réseau et n'est plus considéré comme actuel. La vérification reprendra au prochain changement."
 }

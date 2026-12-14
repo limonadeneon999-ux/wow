@@ -79,6 +79,71 @@ lock_age() {
 
 # Is the lock held by another live cellguardd instance? The recorded start time
 # must match too: the same PID in a later process is not the same daemon.
+lock_held_by_me() { # lock_held_by_me [path]
+    p=${1:-$DAEMONLOCK}
+    ident=$(lock_ident "$p" 2>/dev/null) || return 1
+    set -- $ident
+    [ "${1:-}" = "$$" ] || return 1
+    # A lock written without a start time (legacy) is ours only if its PID is.
+    [ -z "${2:-}" ] || [ "${2:-}" = "${SELF_START:-}" ]
+}
+
+# Remove a lock only when it is *still* the instance that was judged dead.
+#
+# Check-then-delete is not atomic: another instance may break the same stale lock
+# and claim a fresh one in between, and the delete would then destroy the new
+# owner's lock. The file is renamed first (rename(2) has one winner), the moved
+# file is identified, and only that file is deleted. A lock that changed hands is
+# put back untouched.
+takeover_stale() { # takeover_stale "<pid> <starttime>"
+    want=${1:-}
+    [ -e "$DAEMONLOCK" ] || return 0
+    aside="$DAEMONLOCK.stale.$$"
+    rm -rf "$aside" 2>/dev/null
+    mv "$DAEMONLOCK" "$aside" 2>/dev/null || return 1
+    got=$(lock_ident "$aside" 2>/dev/null) || got=""
+    if [ "$got" = "$want" ]; then
+        rm -rf "$aside" 2>/dev/null
+        return 0
+    fi
+    if [ -e "$DAEMONLOCK" ]; then
+        mv "$aside" "$DAEMONLOCK.lost.$$" 2>/dev/null || rm -rf "$aside" 2>/dev/null
+        return 1
+    fi
+    if [ -d "$aside" ]; then
+        mv "$aside" "$DAEMONLOCK" 2>/dev/null || true
+    else
+        ln "$aside" "$DAEMONLOCK" 2>/dev/null || true
+        rm -f "$aside" 2>/dev/null
+    fi
+    return 1
+}
+
+# Release is a rename too: the file that is deleted is proven to be the one this
+# instance owns, so a lock that changed hands meanwhile survives.
+release_lock() {
+    [ -e "$DAEMONLOCK" ] || return 0
+    lock_held_by_me || return 1
+    aside="$DAEMONLOCK.rel.$$"
+    rm -rf "$aside" 2>/dev/null
+    mv "$DAEMONLOCK" "$aside" 2>/dev/null || return 1
+    if lock_held_by_me "$aside"; then
+        rm -rf "$aside" 2>/dev/null
+        return 0
+    fi
+    if [ -e "$DAEMONLOCK" ]; then
+        mv "$aside" "$DAEMONLOCK.lost.$$" 2>/dev/null || rm -rf "$aside" 2>/dev/null
+        return 1
+    fi
+    if [ -d "$aside" ]; then
+        mv "$aside" "$DAEMONLOCK" 2>/dev/null || true
+    else
+        ln "$aside" "$DAEMONLOCK" 2>/dev/null || true
+        rm -f "$aside" 2>/dev/null
+    fi
+    return 1
+}
+
 lock_held_by_other() {
     ident=$(lock_ident "$DAEMONLOCK" 2>/dev/null) || return 1
     set -- $ident
@@ -118,15 +183,21 @@ if ! claim_lock; then
         # A 1.0.10 lock directory whose owner is gone. It is only removed when the
         # owner is provably dead; an unreadable one is left alone.
         if [ -f "$DAEMONLOCK/pid" ] || [ "$(lock_age)" -ge 5 ]; then
-            rm -rf "$DAEMONLOCK" 2>/dev/null
+            ident=$(lock_ident "$DAEMONLOCK" 2>/dev/null) || ident=""
+            takeover_stale "$ident"
         fi
     elif [ -f "$DAEMONLOCK" ]; then
         # A lock file naming a dead or foreign instance is stale. An unreadable
         # one is not: it is left in place and this instance refuses to start.
-        lock_ident "$DAEMONLOCK" >/dev/null 2>&1 && rm -f "$DAEMONLOCK" 2>/dev/null
+        ident=$(lock_ident "$DAEMONLOCK" 2>/dev/null) || ident=""
+        [ -n "$ident" ] && takeover_stale "$ident"
     fi
     claim_lock || exit 0
 fi
+
+# link(2) is the claim, but the name is the truth: if another instance replaced
+# the lock in between, this process is not the daemon.
+lock_held_by_me || exit 0
 
 printf '%s\n%s\n' "$$" "${SELF_START:-}" > "$PIDFILE" 2>/dev/null
 chmod 600 "$PIDFILE" 2>/dev/null
@@ -141,17 +212,7 @@ cleanup() {
     if [ "$p" = "$$" ] && [ "$s" = "${SELF_START:-}" ]; then
         rm -f "$PIDFILE" 2>/dev/null
     fi
-    ident=$(lock_ident "$DAEMONLOCK" 2>/dev/null)
-    if [ -n "$ident" ]; then
-        set -- $ident
-        if [ "${1:-}" = "$$" ] && { [ -z "${2:-}" ] || [ "${2:-}" = "${SELF_START:-}" ]; }; then
-            if [ -d "$DAEMONLOCK" ]; then
-                rm -rf "$DAEMONLOCK" 2>/dev/null
-            else
-                rm -f "$DAEMONLOCK" 2>/dev/null
-            fi
-        fi
-    fi
+    release_lock
     exit 0
 }
 trap cleanup TERM INT HUP

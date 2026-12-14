@@ -10,14 +10,14 @@ réseau normal.
 
 > **Dépôt** : <https://github.com/limonadeneon999-ux/wow>
 > **Branche** : [`feature/cellguard-android-firewall`](https://github.com/limonadeneon999-ux/wow/tree/feature/cellguard-android-firewall)
-> **Release** : [`cellguard-v1.0.11`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.11)
-> **Version du code** : 1.0.11 (`versionCode` 12) — **publiée**, signée avec
+> **Release** : [`cellguard-v1.0.12`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.12)
+> **Version du code** : 1.0.12 (`versionCode` 13) — **publiée**, signée avec
 > l'identité officielle `6e69a381…fd92be` (la même que 1.0.1 → 1.0.7).
 
-Téléchargements (version 1.0.11) :
+Téléchargements (version 1.0.12) :
 
-- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.11/cellguard-1.0.11.apk>
-- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.11/cellguard-module.zip>
+- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.12/cellguard-1.0.12.apk>
+- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.12/cellguard-module.zip>
 
 Les mêmes fichiers sont versionnés dans [`dist/`](dist) avec leurs empreintes
 ([`dist/SHA256SUMS`](dist/SHA256SUMS)).
@@ -26,19 +26,64 @@ Les mêmes fichiers sont versionnés dans [`dist/`](dist) avec leurs empreintes
 > versionnée dans ce dépôt public). La 1.0.1 est signée avec une **nouvelle
 > identité** et **ne peut pas remplacer la 1.0.0 en place** : il faut désinstaller
 > puis réinstaller, sans perdre les règles (le moteur les conserve). Les versions
-> 1.0.1 à 1.0.11 partagent cette identité : elles se mettent à jour normalement.
+> 1.0.1 à 1.0.12 partagent cette identité : elles se mettent à jour normalement.
 > Procédure et vérification : [docs/SECURITY.md](docs/SECURITY.md).
 
-### Artefacts 1.0.11 (dans `dist/`)
+### Artefacts 1.0.12 (dans `dist/`)
 
 | Fichier | Nature | Remarque |
 |---|---|---|
-| `cellguard-1.0.11.apk` | APK **release** (R8), clé de release (`CN=CELLGUARD`, `6e69a381…fd92be`) | Met à jour en place la 1.0.7. |
-| `cellguard-module.zip` | Module Magisk (`version=1.0.11`, `versionCode 12`) | Identique à `assets/cellguard-module.zip` dans l'APK (vérifié par `tools/build-all.sh`). |
+| `cellguard-1.0.12.apk` | APK **release** (R8), clé de release (`CN=CELLGUARD`, `6e69a381…fd92be`) | Met à jour en place la 1.0.11. |
+| `cellguard-module.zip` | Module Magisk (`version=1.0.12`, `versionCode 13`) | Identique à `assets/cellguard-module.zip` dans l'APK (vérifié par `tools/build-all.sh`). |
 | `SHA256SUMS` | Empreintes SHA-256 | `sha256sum -c SHA256SUMS`. |
 
 Les artefacts 1.0.10 de `dist-qa/` restent dans l'historique : signés avec une clé
 QA jetable, jamais publiés, à ne pas installer par-dessus une version officielle.
+
+### Nouveautés 1.0.12 — une preuve perdue reste perdue, une commande annulée n'a plus d'enfants
+
+Sept défauts, chacun reproduit par un test rouge avant correction (D53 à D59,
+détail dans [docs/TESTS.md](docs/TESTS.md) §6.11) :
+
+1. **D53 — « mort » et « invérifiable » confondus.** `daemon_state` répond
+   désormais `alive` / `dead` / `unknown`. Un PID dont `/proc/<pid>/cmdline` ou
+   `/proc/<pid>/stat` est illisible n'est **pas** un processus mort : l'installeur
+   refuse d'écraser un moteur dont le démon ne peut pas être inspecté
+   (`old_daemon_unknown`), et la restauration s'arrête (`stop_new_unknown`)
+   plutôt que de lancer un second démon sur la même table.
+2. **D54 — succès annoncé sans backend utilisable.** Deux étapes de vérification
+   ont été ajoutées à l'installeur : `backends` (une famille sans backend est
+   nommée `v4_backend_missing` / `v6_backend_missing` **avant** toute écriture) et
+   `selftest` (un binaire présent n'est pas un backend qui marche : le moteur
+   prouve qu'il sait créer une chaîne, filtrer par UID et par interface de sortie,
+   puis tout retirer — `v4_backend_unusable` sinon). Un statut tronqué n'est plus
+   lu comme « pas de backend » : la réponse doit être complète (`END=ok`).
+3. **D55 — cause d'échec perdue dans le retour arrière.** La restauration de
+   l'ancien moteur réécrivait `VERR` ; la cause de l'échec du **nouveau** moteur
+   est maintenant conservée et publiée (`VERIFY_ERROR=`, `FAILED_STEP=`).
+4. **D56 — preuve lue avec indulgence.** `bin/cellguard-proof.sh` refuse
+   désormais toute réponse ambiguë : clé obligatoire manquante, clé dupliquée,
+   ligne inconnue, marqueur de fin absent, relevé non stable. Une famille
+   illisible est `absent`, jamais `clean`.
+5. **D57 — preuve survivant à un changement de réseau non traité.** Si
+   l'invalidation d'un événement réseau échoue, la preuve précédente décrit un
+   autre réseau : elle est **détruite** (`proofLost`), la génération est
+   incrémentée, l'état passe en `ERROR` (`NETWORK_INVALIDATION_FAILED`), et
+   l'événement n'est **pas** vérifié — une vérification déjà en vol ne peut plus
+   republier `ACTIVE`.
+6. **D58 — verrou repris puis supprimé par l'ancien propriétaire.** La reprise
+   d'un verrou mort passe par `rename(2)` (un seul gagnant) puis identifie le
+   fichier déplacé : un verrou qui a changé de main entre-temps est remis en
+   place, jamais supprimé.
+7. **D59 — descendants d'une commande annulée.** `/proc/<pid>/environ` ne montre
+   que l'environnement reçu à `exec` : un sous-shell **issu d'un fork** n'y porte
+   jamais le marqueur, et survivait à l'annulation. L'arbre est maintenant résolu
+   par les liens parent/enfant (`/proc/<pid>/stat`), la commande est **gelée**
+   (`SIGSTOP`) avant le balayage, puis l'arbre et les porteurs du marqueur sont
+   tués et recomptés (`ALIVE=0`). Verdict explicite : `STOPPED`, `STILL_ALIVE`,
+   `NOT_STOPPED`, `UNKNOWN` — jamais un succès par défaut.
+
+Tests : **531 assertions** (93 scénarios) vertes, **255 tests unitaires** JVM verts.
 
 ### Nouveautés 1.0.11 — un verrou qui a une identité, une preuve qui a un auteur
 
@@ -163,11 +208,11 @@ Ce dépôt contient une application complète, compilable et installable :
 
 | Élément | État |
 |---|---|
-| Application Android (Kotlin / Jetpack Compose / Material 3) | Compilée ; APK release **1.0.11** signé avec la clé de release (identité officielle `6e69a381…fd92be`) |
+| Application Android (Kotlin / Jetpack Compose / Material 3) | Compilée ; APK release **1.0.12** signé avec la clé de release (identité officielle `6e69a381…fd92be`) |
 | Moteur de filtrage root (iptables / ip6tables) | Écrit, testé par harnais automatisé |
 | Module Magisk (installation, démarrage, désinstallation, action d'urgence) | Complet, ZIP produit |
-| Tests unitaires JVM | 242 tests, tous verts |
-| Tests du moteur (harnais shell avec faux iptables) | 467 assertions, toutes vertes (81 scénarios : pannes IPv4/IPv6/bascule/écriture injectées, liste canonique des règles, jump déplacé, règle conditionnelle, chaîne étrangère, `-S` illisible, `panic` vérifié, dérive à effectif constant, mise à jour transactionnelle, bouton d'urgence, désinstallation, verrous) |
+| Tests unitaires JVM | 255 tests, tous verts |
+| Tests du moteur (harnais shell avec faux iptables) | 531 assertions, toutes vertes (93 scénarios : pannes IPv4/IPv6/bascule/écriture injectées, liste canonique des règles, jump déplacé, règle conditionnelle, chaîne étrangère, `-S` illisible, `panic` vérifié, dérive à effectif constant, mise à jour transactionnelle, bouton d'urgence, désinstallation, verrous) |
 | Tests sur appareil physique (Pixel 8 Pro / Android 17) | **Non réalisés** — aucun appareil accessible dans l'environnement de développement |
 
 Aucune des affirmations ci-dessous ne prétend avoir été validée sur un téléphone
@@ -389,11 +434,11 @@ Git). Sans clé, le script refuse de produire une release non signée. Détails 
 
 | Fichier | Rôle |
 |---|---|
-| `dist/cellguard-1.0.11.apk` | Application signée (interface + installeur de module) — **version courante** |
-| `dist/cellguard-module.zip` | Module Magisk (moteur root), `version=1.0.11` |
+| `dist/cellguard-1.0.12.apk` | Application signée (interface + installeur de module) — **version courante** |
+| `dist/cellguard-module.zip` | Module Magisk (moteur root), `version=1.0.12` |
 | `dist/SHA256SUMS` | Empreintes SHA-256 des deux fichiers |
 | `dist/cellguard-1.0.7.apk` | Version précédente publiée, conservée pour l'historique |
-| [Release GitHub](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.11) | Même APK et ZIP en pièces jointes téléchargeables |
+| [Release GitHub](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.12) | Même APK et ZIP en pièces jointes téléchargeables |
 | `docs/` | Documentation complète |
 | `engine-tests/` | Harnais de test du moteur |
 | `app/src/test/` | Tests unitaires JVM |

@@ -15,6 +15,24 @@ correspondante n'est **pas** filtrée. L'application refuse alors d'afficher
 famille passe librement serait faux. Sur Android 17 stock, les deux backends
 sont présents ; cette limite ne concerne que des systèmes modifiés.
 
+### Descendants d'une commande root annulée (1.0.12)
+Une commande root annulée est tuée avec **tout l'arbre** qu'elle a lancé : les
+liens parent/enfant sont résolus pendant que la commande est gelée (`SIGSTOP`),
+puis l'arbre et les porteurs du marqueur `CELLGUARD_EXEC` sont tués et recomptés.
+Deux cas restent hors de portée, et sont signalés plutôt que masqués :
+
+- **Un processus qui s'est détaché avant l'annulation** (`setsid`, double
+  `fork`, ou réattachement au PID 1 après la mort de son parent) n'est plus
+  relié à la commande. S'il n'a pas été `exec`é avec le marqueur, il n'est pas
+  retrouvable par le noyau à partir de l'application.
+- **Un `/proc` illisible** (SELinux, `hidepid`, noyau modifié) ne permet pas de
+  prouver l'arrêt : le verdict est `UNKNOWN`, jamais « arrêté ». L'appelant
+  traite `UNKNOWN` comme un échec (`descendants_unknown`).
+
+Aucune commande du moteur ne se détache volontairement, sauf `daemon start`
+(qui lance le démon en arrière-plan et se termine normalement : ce cas est
+exempté, la sortie propre n'est pas une annulation).
+
 ### UID effectifs
 `blocked_uids` renvoyé par le moteur compte les UID **effectivement appliqués** :
 une configuration désactivée rapporte `0`, même si le fichier conserve la liste

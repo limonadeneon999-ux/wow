@@ -26,10 +26,10 @@ class EngineRepositoryInstallTest {
         // Something the installer started survived the cancellation: its verdict
         // is not the verdict of a finished install.
         val outcome = EngineRepository.installOutcome(
-            RootShell.ShellResult(0, "RESULT=ok", descendantsGone = false),
+            RootShell.ShellResult(0, "RESULT=ok", descendants = RootShell.Descendants.STILL_ALIVE),
         )
         assertFalse(outcome.ok)
-        assertEquals("not_stopped", outcome.error)
+        assertEquals("descendants_still_alive", outcome.error)
     }
 
     @Test

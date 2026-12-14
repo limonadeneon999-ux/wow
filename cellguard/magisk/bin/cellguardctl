@@ -18,7 +18,7 @@ LOG="$STATE/engine.log"
 LOCK="$STATE/.lock"
 PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
-VERSION="1.0.11"
+VERSION="1.0.12"
 LAST_ERROR=""
 WARNING=""
 PROOF_REASON=""
@@ -158,12 +158,41 @@ lock_try() {
     return 1
 }
 
-lock_drop() {
-    if [ -d "$LOCK" ]; then
-        rm -rf "$LOCK" 2>/dev/null
-    else
-        rm -f "$LOCK" 2>/dev/null
+# Remove a lock only when it is *still* the instance that was judged dead.
+#
+# Checking the owner and then deleting the file is not atomic: between the two,
+# another process may break the same stale lock and claim a fresh one, and the
+# delete would then destroy the new instance's lock. The file is therefore
+# renamed first (rename(2) has exactly one winner), the moved file is identified,
+# and only that file is deleted. A lock that changed hands in the meantime is put
+# back untouched: an old instance can never delete a new instance's lock.
+lock_takeover_stale() { # lock_takeover_stale "<pid> <starttime>"
+    want=${1:-}
+    [ -e "$LOCK" ] || return 0
+    aside="$LOCK.stale.$$"
+    rm -rf "$aside" 2>/dev/null
+    mv "$LOCK" "$aside" 2>/dev/null || return 1
+    got=$(lock_ident "$aside" 2>/dev/null) || got=""
+    if [ "$got" = "$want" ]; then
+        rm -rf "$aside" 2>/dev/null
+        return 0
     fi
+    # The lock changed hands between the check and the rename: give it back.
+    if [ -e "$LOCK" ]; then
+        # The name was claimed again: keep the file as evidence, never delete it
+        # and never overwrite the new owner.
+        mv "$aside" "$LOCK.lost.$$" 2>/dev/null || rm -rf "$aside" 2>/dev/null
+        log "lock takeover lost a race; the moved lock is kept as $LOCK.lost.$$"
+        return 1
+    fi
+    if [ -d "$aside" ]; then
+        mv "$aside" "$LOCK" 2>/dev/null || true
+    else
+        ln "$aside" "$LOCK" 2>/dev/null || true
+        rm -f "$aside" 2>/dev/null
+    fi
+    log "lock takeover refused: the lock belongs to another instance now"
+    return 1
 }
 
 lock_acquire() {
@@ -177,16 +206,23 @@ lock_acquire() {
     i=0
     while :; do
         if lock_try; then
-            LOCK_DEPTH=1
-            return 0
+            # link(2) succeeded, but the name is the truth: if another instance
+            # replaced it in between, this process does not hold the lock and
+            # must not act as if it did.
+            if lock_owned; then
+                LOCK_DEPTH=1
+                return 0
+            fi
         fi
         i=$((i + 1))
         if [ $((i % 4)) -eq 0 ]; then
             case "$(lock_state)" in
                 dead)
-                    log "breaking the lock of a dead instance"
-                    lock_drop
-                    continue
+                    ident=$(lock_ident "$LOCK" 2>/dev/null) || ident=""
+                    if lock_takeover_stale "$ident"; then
+                        log "broke the lock of a dead instance"
+                        continue
+                    fi
                     ;;
                 orphan)
                     # Only a 1.0.10 directory lock can lack its PID file, and only
@@ -194,9 +230,10 @@ lock_acquire() {
                     # The age rule is bounded to that legacy shape.
                     age=$(lock_age)
                     if [ "$age" -ge 5 ]; then
-                        log "breaking an orphan directory lock (age=${age}s)"
-                        lock_drop
-                        continue
+                        if lock_takeover_stale ""; then
+                            log "broke an orphan directory lock (age=${age}s)"
+                            continue
+                        fi
                     fi
                     ;;
             esac
@@ -219,16 +256,32 @@ lock_release() {
     # file another process is working in.
     lock_owned || { LOCK_DEPTH=0; return 1; }
     LOCK_DEPTH=0
-    if [ -d "$LOCK" ]; then
-        rm -rf "$LOCK" 2>/dev/null
-    else
-        rm -f "$LOCK" 2>/dev/null
+    # Release is a rename too: the file that is deleted is proven to be the one
+    # this process owns, so a lock that changed hands meanwhile survives.
+    aside="$LOCK.rel.$$"
+    rm -rf "$aside" 2>/dev/null
+    mv "$LOCK" "$aside" 2>/dev/null || return 1
+    if lock_owned "$aside"; then
+        rm -rf "$aside" 2>/dev/null
+        return 0
     fi
+    if [ -e "$LOCK" ]; then
+        mv "$aside" "$LOCK.lost.$$" 2>/dev/null || rm -rf "$aside" 2>/dev/null
+        return 1
+    fi
+    if [ -d "$aside" ]; then
+        mv "$aside" "$LOCK" 2>/dev/null || true
+    else
+        ln "$aside" "$LOCK" 2>/dev/null || true
+        rm -f "$aside" 2>/dev/null
+    fi
+    return 1
 }
 
-lock_owned() {
-    [ -e "$LOCK" ] || return 1
-    ident=$(lock_ident "$LOCK" 2>/dev/null) || return 1
+lock_owned() { # lock_owned [path]
+    path=${1:-$LOCK}
+    [ -e "$path" ] || return 1
+    ident=$(lock_ident "$path" 2>/dev/null) || return 1
     set -- $ident
     [ "${1:-}" = "$$" ] || return 1
     # A lock written without a start time (legacy) is ours only if its PID is ours.
@@ -1806,7 +1859,7 @@ cmd_dump() {
 }
 
 usage() {
-    echo "usage: cellguardctl {status|apply [force]|sync <file>|interfaces <if1,if2>|panic|enable|disable|daemon start|stop|restart|selftest|dump|version}"
+    echo "usage: cellguardctl {status|apply [force]|sync <file>|interfaces <if1,if2>|panic|enable|disable|daemon start|stop|restart|selftest|dump|lock-state|lock-break <pid> [starttime]|version}"
 }
 
 case "${1:-}" in
@@ -1848,6 +1901,31 @@ case "${1:-}" in
     daemon) cmd_daemon "${2:-}" ;;
     selftest) cmd_selftest ;;
     dump) cmd_dump ;;
+    lock-state)
+        # Diagnostic: who holds the engine lock, and in which state it is.
+        st=$(lock_state)
+        ident=$(lock_ident "$LOCK" 2>/dev/null) || ident=""
+        echo "RESULT=ok"
+        echo "lock_state=$st"
+        echo "lock_ident=$ident"
+        echo "lock_owner=$$"
+        ;;
+    lock-break)
+        # Diagnostic and recovery: drop the lock only if it is still the instance
+        # named on the command line. An instance that judged the lock stale can
+        # therefore never remove a lock that has changed hands since.
+        want="${2:-}"
+        [ -n "${3:-}" ] && want="$2 $3"
+        case "$want" in ''|*[!0-9\ ]*) echo "RESULT=error"; echo "ERROR=bad_arg"; exit 2 ;; esac
+        if lock_takeover_stale "$want"; then
+            echo "RESULT=ok"
+            echo "BREAK=removed"
+        else
+            echo "RESULT=error"
+            echo "ERROR=lock_changed"
+            exit 1
+        fi
+        ;;
     version) echo "version=$VERSION"; echo "RESULT=ok" ;;
     *) usage; echo "RESULT=error"; echo "ERROR=bad_command"; exit 2 ;;
 esac

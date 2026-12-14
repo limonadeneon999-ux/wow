@@ -77,7 +77,17 @@ Trois refus possibles, chacun laissant l'état intact pour le diagnostic :
 | `state_not_removed` | le répertoire d'état existe encore après suppression | vérifier les droits de `/data/adb` |
 
 La preuve est produite par `bin/cellguard-proof.sh`, indépendant de la logique de
-nettoyage : `CLEAN_V4=clean|dirty|unverified`, idem `CLEAN_V6`.
+nettoyage : `CLEAN_V4=clean|dirty|absent|unverified`, idem `CLEAN_V6`.
+
+- `clean` : la famille a été relue, elle ne contient plus rien de CELLGUARD.
+- `dirty` : des règles ou chaînes CELLGUARD subsistent.
+- `absent` : la famille n'a **pas de backend** (binaire absent ou non
+  exécutable). Ce n'est pas un nettoyage : rien n'a pu être vérifié.
+- `unverified` : la réponse du moteur est incomplète, ambiguë ou instable
+  (clé manquante ou dupliquée, ligne inconnue, `END=ok` absent, `snapshot=racy`).
+
+Depuis la 1.0.12, seul `clean` autorise une conclusion : `absent` et `unverified`
+sont traités comme des refus, jamais comme « probablement propre ».
 
 Un `.old` laissé par une installation interrompue n'est jamais détruit : il est
 déplacé dans `/data/adb/cellguard/rescue/backup.<horodatage>.<pid>` (trois copies

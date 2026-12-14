@@ -433,6 +433,46 @@ Certificat 1.0.1 :
 - Valider le rendu visuel réel (captures, tailles d'écran, mode clair).
 - Vérifier l'installation du module depuis l'APK avec Magisk 31.
 
+## 1.0.12 — une preuve perdue reste perdue, une commande annulée n'a plus d'enfants
+
+- **Preuve réseau (D57)** : `NetworkEventPipeline` expose `onInvalidationFailed`
+  et `onVerificationFailed`. Une invalidation ratée ne transmet **pas**
+  l'événement au vérificateur ; `EngineCoordinator.onNetworkProofLost()` pose
+  `proofLost`, incrémente `networkGeneration` et publie
+  `ERROR`/`NETWORK_INVALIDATION_FAILED`. `publish()` refuse toute publication
+  tant que `proofLost` est vrai (une vérification en vol ne peut pas republier
+  `ACTIVE`) ; `beginCheck()` repart d'une tentative neuve. Une
+  `CancellationException` n'est propagée que si le collecteur est réellement
+  annulé (`currentCoroutineContext().isActive`).
+- **Descendants (D59)** : `/proc/<pid>/environ` est l'environnement reçu à
+  `exec` — un sous-shell `fork`é n'y porte **jamais** `CELLGUARD_EXEC`. La
+  propreté repose donc sur deux mécanismes : l'arbre PPID de `/proc/<pid>/stat`
+  (résolu après `kill -STOP` du processus racine, sinon les enfants sont
+  réattachés au PID 1) **et** le marqueur (descendants `exec`és). Ordre imposé :
+  geler → résoudre l'arbre → `kill -9` arbre + marqueur → recompter
+  (`ALIVE=<n>`, cinq tentatives à 100 ms). Verdicts `STOPPED` / `STILL_ALIVE` /
+  `NOT_STOPPED` / `UNKNOWN` → codes `descendants_*` côté application ; seul
+  `STOPPED` autorise à lire la sortie. Une sortie **propre** est exemptée (le
+  démon lancé volontairement n'est pas un orphelin).
+- **Installeur** : `daemon_state` rend `alive|dead|unknown` (un `/proc`
+  illisible n'est pas un processus mort : `old_daemon_unknown`,
+  `stop_new_unknown`) ; étapes `backends` (nomme la famille avant toute
+  écriture ; réponse devant être complète, `END=ok`) et `selftest`
+  (`owner_match_v*`/`oif_match_v*` ⇒ `v4_backend_unusable`) ; `failed_verr`
+  conserve la cause du nouveau moteur à travers le retour arrière
+  (`VERIFY_ERROR=`).
+- **Preuve** : `cellguard-proof.sh` refuse clé manquante, clé dupliquée, ligne
+  inconnue, marqueur absent, relevé instable ; une famille illisible est
+  `absent`, jamais `clean`.
+- **Verrou (D58)** : reprise et relâchement passent par `rename(2)` puis
+  identification du fichier déplacé — un ancien propriétaire ne supprime jamais
+  un verrou qui a changé de main.
+- **État des tests** : `engine-tests/run.sh` → **531 assertions / 93 sections
+  vertes** ; `:app:testDebugUnitTest` → **255 tests verts**.
+- **Piège du harnais** : ne pas éditer `engine-tests/run.sh` pendant qu'il
+  tourne (bash lit le script au fil de l'exécution : erreur de syntaxe
+  fantôme). Les sections T76/T78 ne doivent pas coder la version en dur.
+
 ## 1.0.11 — verrou, preuve, transaction
 
 - **Verrou** : fichier `$STATE/.lock` = `pid` + heure de démarrage (`/proc/<pid>/stat`
