@@ -117,11 +117,15 @@ count_of() { # count_of <space separated list>
 #   4. it applies exactly the configuration it was given: enabled, mode, UID set,
 #      and the rules those UIDs require in every family whose backend exists.
 #
-# validate_engine <module-dir> <strict>
-#   strict=1: the engine must announce its configuration generation and its exact
-#             UID set (1.0.10 and later).
-#   strict=0: an older engine is accepted without them, but every other proof is
-#             still required.
+# validate_engine <module-dir> <proto>
+#   proto=1: the engine must announce its configuration generation and its exact
+#            UID set (1.0.10 and later).
+#   proto=0: an engine that predates those keys is accepted without them.
+#
+# The protocol generation is a matter of reading the reply; it has nothing to do
+# with the network proof. Both families are required in every case: a rollback
+# that restores an engine able to filter only one family has not restored the
+# protection, whatever its configuration format is.
 VSTEP=none
 # 1 once the installed module has been moved aside: only then is there something
 # to roll back to.
@@ -129,9 +133,9 @@ SWAPPED=0
 FAMILIES=""
 FAILED_STEP_ORIG=none
 
-validate_engine() { # validate_engine <module-dir> <strict>
+validate_engine() { # validate_engine <module-dir> <proto>
     dir=$1
-    strict=${2:-1}
+    proto=${2:-1}
     ctl="$dir/bin/cellguardctl"
     FAMILIES=""
     VERR=""
@@ -162,12 +166,7 @@ validate_engine() { # validate_engine <module-dir> <strict>
     [ "$(key_of END "$pre")" = "ok" ] || { VERR=status_invalid; return 1; }
     for fam in 4 6; do
         if [ "$fam" = "4" ]; then be=$(key_of iptables "$pre"); else be=$(key_of ip6tables "$pre"); fi
-        if [ "$be" != "1" ]; then
-            if [ "$strict" = "1" ]; then
-                VERR="v${fam}_backend_missing"
-                return 1
-            fi
-        fi
+        [ "$be" = "1" ] || { VERR="v${fam}_backend_missing"; return 1; }
     done
 
     VSTEP=apply
@@ -192,7 +191,7 @@ validate_engine() { # validate_engine <module-dir> <strict>
     uids=$(count_of "$CF_UIDS")
     [ "$CF_ENABLED" = "1" ] || uids=0
     [ "$(key_of blocked_uids "$st")" = "$uids" ] || { VERR=config_not_applied; return 1; }
-    if [ "$strict" = "1" ]; then
+    if [ "$proto" = "1" ]; then
         [ -n "$(key_of config_gen "$st")" ] || { VERR=config_not_applied; return 1; }
         # The exact UID set, not its size: a same-sized list is another
         # configuration. A disabled engine still holds the list it was given, or
@@ -215,11 +214,8 @@ validate_engine() { # validate_engine <module-dir> <strict>
             # cannot be proven either. It is reported, never counted as clean.
             [ "$(key_of "rules_v$fam" "$st")" = "?" ] || { VERR="v${fam}_state_unproven"; return 1; }
             [ "$(key_of "rules_dump_$fam" "$st")" = "0" ] || { VERR="v${fam}_state_unproven"; return 1; }
-            if [ "$strict" = "1" ]; then
-                VERR="v${fam}_backend_missing"
-                return 1
-            fi
-            continue
+            VERR="v${fam}_backend_missing"
+            return 1
         fi
         [ "$(key_of "rules_dump_$fam" "$st")" = "1" ] || { VERR="v${fam}_unreadable"; return 1; }
         [ "$(key_of "unparsed_v$fam" "$st")" = "0" ] || { VERR="v${fam}_unreadable"; return 1; }
@@ -397,6 +393,10 @@ rollback() {
     else
         echo "ROLLBACK=failed"
         echo "ROLLBACK_STEP=$RB_STEP"
+        # The check and the family that refused the old engine: a rollback that
+        # cannot be claimed must say what is missing, not only that it failed.
+        echo "ROLLBACK_VERIFY_STEP=${VSTEP:-none}"
+        echo "ROLLBACK_VERIFY_ERROR=${VERR:-none}"
         # Keep everything that can explain what happened.
         echo "DIAG_MODULE=$MODPATH"
         echo "DIAG_BACKUP=$OLD"

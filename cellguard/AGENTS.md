@@ -433,6 +433,53 @@ Certificat 1.0.1 :
 - Valider le rendu visuel réel (captures, tailles d'écran, mode clair).
 - Vérifier l'installation du module depuis l'APK avec Magisk 31.
 
+## 1.0.13 — exclusion mutuelle réelle, retour arrière prouvé dans les deux familles
+
+Corrections ciblées d'un audit indépendant (C1, C2, C6, C7). Pas de refonte.
+
+- **C7 — `su -c` joint ses arguments (Magisk 31.0).** `native/src/core/su/su.cpp`
+  concatène tout ce qui suit `-c` en **une** commande : `su -c script cleanup 42`
+  exécute `script cleanup 42` comme une seule ligne, donc `$1` du script est
+  vide. Conséquence : le balayage d'arbre portait sur un arbre inexistant et
+  annonçait « 0 vivant » — un succès mensonger. `RootShell` passe désormais une
+  **chaîne unique**, avec un jeton aléatoire par exécution (`CELLGUARD_EXEC`) et
+  deux mécanismes (arbre PPID gelé + porteurs du marqueur). Test :
+  `MagiskSuInvocationTest` reproduit la jointure d'arguments.
+- **C2 — la preuve honore le code de sortie de `iptables -S`.** Un listing en
+  échec n'est plus « zéro règle » : `cellguard-proof.sh` teste le code de retour,
+  compte les enregistrements **par famille** avec un analyseur de champs
+  (`R|C|J|F|U` + marqueur `E|fam|n`), et refuse tout flux malformé
+  (`record_malformed_v*`). Le marqueur de l'autre famille n'est ni compté ni
+  imputé (piège corrigé en cours d'audit : il faisait échouer chaque famille).
+- **C1 — un retour arrière prouve les deux familles.** `validate_engine` prenait
+  `strict=0` pour un ancien moteur et sautait alors la vérification des familles :
+  un moteur restauré sans IPv6 était déclaré `ROLLBACK=ok`. Le drapeau ne
+  concerne plus que le **format** de la réponse (`proto`), les deux familles sont
+  exigées dans tous les cas, et l'échec publie `ROLLBACK_VERIFY_STEP` +
+  `ROLLBACK_VERIFY_ERROR` (ex. `backends` / `v6_backend_missing`).
+- **C6 — la reprise d'un verrou mort est sous mutex.** `magisk/bin/cellguard-mutex.sh`
+  fournit `cg_mutex_acquire/release` : `flock` sur `$STATE/.mutex`, **éprouvé
+  avant usage** (un second verrou sur le même fichier doit échouer ; un binaire
+  qui accepte tout est refusé). Sans mutex prouvé, aucune reprise n'est tentée
+  (`ERROR=busy`, récupération manuelle) — une récupération bloquée mais honnête
+  plutôt qu'un verrou supprimé sous une instance vivante. Le mutex n'est tenu que
+  pendant la décision (le tenir pendant l'attente empêchait le démon de prendre
+  son propre verrou). Le fichier d'arrêt porte l'identité visée (`pid` +
+  starttime) : `daemon start` ne l'efface plus avant d'être propriétaire, et un
+  démon ignore un arrêt qui ne le nomme pas.
+- **Pièges rencontrés** (à ne pas réintroduire) :
+  - `exec 9>>"$f" 2>/dev/null` redirige **définitivement** stderr du shell ;
+    tester l'écriture avec `: >>"$f" 2>/dev/null` avant l'`exec`.
+  - `SRC` est résolu **une fois** au démarrage du harnais : un test qui veut
+    l'installeur mutant doit poser `SRC=...` dans le sous-shell, pas
+    `CELLGUARD_SRC=...`.
+  - Un test de concurrence ne peut pas prouver « B n'obtient pas le verrou »
+    par le code de sortie (B peut légitimement réussir après A) : il doit
+    vérifier l'invariant (`flock -n` échoue pendant la section critique, aucun
+    `lock takeover refused` dans le journal, aucun `.lock.lost.*`).
+- **État des tests** : `engine-tests/run.sh` → **587 assertions / 106 sections
+  vertes** ; `:app:testDebugUnitTest` → **265 tests verts**.
+
 ## 1.0.12 — une preuve perdue reste perdue, une commande annulée n'a plus d'enfants
 
 - **Preuve réseau (D57)** : `NetworkEventPipeline` expose `onInvalidationFailed`

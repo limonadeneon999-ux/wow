@@ -12,6 +12,8 @@ object EngineErrors {
         "no_iptables" -> "iptables indisponible sur cet appareil"
         "apply_failed" -> "Échec de l'application des règles"
         "busy" -> "Moteur occupé, réessayez"
+        "lock_unverifiable" ->
+            "Verrou du moteur impossible à reprendre (mutex absent) : récupération manuelle requise"
         "residual_rules" -> "Des règles CELLGUARD subsistent après le nettoyage"
         "start_failed" -> "Le démon n'a pas démarré"
         "checksum_mismatch" -> "Archive du module corrompue"

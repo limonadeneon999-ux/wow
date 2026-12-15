@@ -73,7 +73,18 @@ CERT_SHA=$(printf '%s\n' "$VERIFY" | sed -n 's/^CERT_SHA256=//p')
 echo "== Embedded module =="
 STANDALONE=app/build/outputs/module/cellguard-module.zip
 [ -f "$STANDALONE" ] || die "module zip was not produced: $STANDALONE"
-EMBEDDED_SHA=$(unzip -p "$APK" assets/cellguard-module.zip 2>/dev/null | sha256sum | cut -d' ' -f1)
+# python3, not `unzip`: the build host may not ship unzip (and an empty stream
+# would make every APK look like it embeds nothing).
+EMBEDDED_SHA=$(python3 - "$APK" <<'PYEMB'
+import hashlib, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    try:
+        data = z.read("assets/cellguard-module.zip")
+    except KeyError:
+        sys.exit(0)
+print(hashlib.sha256(data).hexdigest())
+PYEMB
+)
 STANDALONE_SHA=$(sha256sum "$STANDALONE" | cut -d' ' -f1)
 [ -n "$EMBEDDED_SHA" ] || die "the APK does not embed assets/cellguard-module.zip"
 [ "$EMBEDDED_SHA" = "$STANDALONE_SHA" ] ||

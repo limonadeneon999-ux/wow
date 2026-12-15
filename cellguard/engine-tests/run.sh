@@ -862,8 +862,20 @@ is_live() { # a zombie holds its PID but runs nothing
 
 daemon_lock_owner() { sed -n '1p' "$CELLGUARD_STATE/.daemon.lock" 2>/dev/null; }
 
-count_daemons() { # daemons started from this harness module directory
-    ps -eo args 2>/dev/null | grep -c "[c]ellguardd"
+count_daemons() { # daemons started by this harness, whatever else runs on the host
+    n=0
+    for d in /proc/[0-9]*; do
+        [ -r "$d/cmdline" ] || continue
+        case "$(tr '\000' ' ' < "$d/cmdline" 2>/dev/null)" in
+            *cellguardd*) : ;;
+            *) continue ;;
+        esac
+        if tr '\000' '\n' < "$d/environ" 2>/dev/null |
+            grep -qx "CELLGUARD_STATE=$CELLGUARD_STATE"; then
+            n=$((n + 1))
+        fi
+    done
+    printf '%s\n' "$n"
 }
 
 section "T45 - a snapshot is stable only when it was read under the lock"
@@ -1528,7 +1540,7 @@ rm -rf "$CELLGUARD_STATE"/rescue
 section "T81 - the published module carries the proof script it depends on"
 reset_env
 make_module_zip
-for entry in bin/cellguard-proof.sh bin/cellguard-install.sh bin/cellguardd bin/cellguardctl uninstall.sh module.prop; do
+for entry in bin/cellguard-proof.sh bin/cellguard-install.sh bin/cellguard-mutex.sh bin/cellguardd bin/cellguardctl uninstall.sh module.prop; do
     check "$entry is in the archive" "1" "$(python3 - "$WORK/mod.zip" "$entry" <<'PYZIP'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
@@ -1712,6 +1724,110 @@ check "the previous engine is back" "$old_sha" "$(sha256sum "$CELLGUARD_MODDIR/b
 check "the rollback is proven" "ok" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
 "$CTL" daemon stop >/dev/null 2>&1
 
+# ---------------------------------------------------------------------------
+# 1.0.13 audit C1: a rollback is only claimed when the restored engine proves the
+# whole protection — both families — whatever its configuration format is.
+# ---------------------------------------------------------------------------
+
+# Build a module whose engine fails at the selftest, so the installer has to roll
+# back to the engine already installed. $1 wraps the *installed* engine.
+install_with_failing_engine() { # install_with_failing_engine <wrapper-script>
+    reset_env
+    "$CTL" apply force >/dev/null
+    rm -rf "$WORK/modsrc"
+    cp -r "$(dirname "$SRC")/." "$WORK/modsrc/"
+    for f in "$WORK/modsrc"/bin/*; do sed -i '1s|.*|#!/usr/bin/env sh|' "$f"; done
+    chmod 755 "$WORK/modsrc"/bin/*
+    cp "$WORK/modsrc/bin/cellguardctl" "$WORK/realctl2"
+    chmod 755 "$WORK/realctl2"
+    printf '#!/usr/bin/env sh\nif [ "${1:-}" = "selftest" ]; then\n    echo "owner_match_v4=0"\n    echo "RESULT=error"\n    exit 1\nfi\nexec %s "$@"\n' \
+        "$WORK/realctl2" > "$WORK/modsrc/bin/cellguardctl"
+    chmod 755 "$WORK/modsrc/bin/cellguardctl"
+    # The engine already installed is the one the wrapper describes.
+    cp "$WORK/realctl2" "$CELLGUARD_MODDIR/bin/cellguardctl.real"
+    { printf '#!/usr/bin/env sh\n'; cat "$1"; printf 'exec %s "$@"\n' "$CELLGUARD_MODDIR/bin/cellguardctl.real"; } \
+        > "$CELLGUARD_MODDIR/bin/cellguardctl"
+    chmod 755 "$CELLGUARD_MODDIR/bin/cellguardctl" "$CELLGUARD_MODDIR/bin/cellguardctl.real"
+    rm -f "$WORK/mod.zip"
+    ( cd "$WORK/modsrc" && python3 -m zipfile -c "$WORK/mod.zip" . >/dev/null )
+    sha=$(sha256sum "$WORK/mod.zip" | cut -d' ' -f1)
+    sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha"
+}
+
+section "T101 - a rollback to an engine without ipv6 is not a rollback"
+reset_env
+# The installed engine answers as a build that lost its ipv6 backend.
+cat > "$WORK/degrade6" <<'EOS'
+if [ "${1:-}" = "status" ]; then
+    "$CELLGUARD_MODDIR/bin/cellguardctl.real" "$@" | sed -e 's/^ip6tables=1$/ip6tables=0/' \
+        -e 's/^rules_dump_6=.*$/rules_dump_6=0/' -e 's/^rules_v6=.*$/rules_v6=?/' \
+        -e 's/^chains_v6=.*$/chains_v6=?/' -e 's/^foreign_jumps_v6=.*$/foreign_jumps_v6=?/' \
+        -e 's/^unparsed_v6=.*$/unparsed_v6=?/' -e 's/^jump_v6=.*$/jump_v6=?/'
+    exit 0
+fi
+EOS
+OUT=$(install_with_failing_engine "$WORK/degrade6")
+check "the new engine is refused" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the rollback is not claimed" "failed" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
+check "the step that failed is named" "verify_old_failed" "$(echo "$OUT" | grep '^ROLLBACK_STEP=' | cut -d= -f2)"
+check "the reason names ipv6" "v6_backend_missing" "$(echo "$OUT" | grep '^ROLLBACK_VERIFY_ERROR=' | cut -d= -f2)"
+"$CTL" daemon stop >/dev/null 2>&1
+
+section "T102 - the same rollback is claimed by the 1.0.12 rule"
+reset_env
+# Mutation: the pre-1.0.13 rule accepted a rollback whose engine had no ipv6.
+rm -rf "$WORK/mutsrc"
+cp -r "$(dirname "$SRC")" "$WORK/mutsrc"
+for f in "$WORK/mutsrc"/bin/*; do sed -i '1s|.*|#!/usr/bin/env sh|' "$f"; done
+chmod 755 "$WORK/mutsrc"/bin/*
+python3 - "$WORK/mutsrc/bin/cellguard-install.sh" <<'EOP'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+one = '        [ "$be" = "1" ] || { VERR="v${fam}_backend_missing"; return 1; }'
+assert one in s
+s = s.replace(one, '        :', 1)
+many = '            VERR="v${fam}_backend_missing"\n            return 1'
+assert many in s
+s = s.replace(many, '            continue', 1)
+p.write_text(s)
+EOP
+# SRC is resolved once at startup: the mutation is selected by setting it here.
+OUT=$(SRC="$WORK/mutsrc/bin"; install_with_failing_engine "$WORK/degrade6")
+check "the mutated installer claims the rollback" "ok" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
+"$CTL" daemon stop >/dev/null 2>&1
+
+section "T103 - a rollback to an engine whose rules differ is not a rollback"
+reset_env
+cat > "$WORK/degrade_rules" <<'EOS'
+if [ "${1:-}" = "status" ]; then
+    "$CELLGUARD_MODDIR/bin/cellguardctl.real" "$@" | sed -e 's/^rules_v4=2$/rules_v4=1/'
+    exit 0
+fi
+EOS
+OUT=$(install_with_failing_engine "$WORK/degrade_rules")
+check "the new engine is refused" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the rollback is not claimed" "failed" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
+check "the step that failed is named" "verify_old_failed" "$(echo "$OUT" | grep '^ROLLBACK_STEP=' | cut -d= -f2)"
+"$CTL" daemon stop >/dev/null 2>&1
+section "T104 - flock is found as a busybox applet when PATH has none"
+mkdir -p "$WORK/bb" "$WORK/emptybin"
+printf '#!/bin/sh\n[ "${1:-}" = flock ] || exit 127\nshift\nexec %s "$@"\n' "$(command -v flock)" > "$WORK/bb/busybox"
+chmod 755 "$WORK/bb/busybox"
+OUT=$(env -u CELLGUARD_FLOCK PATH="$WORK/emptybin" MAGISKBIN="$WORK/bb" \
+    /bin/sh -c '. "$1"; cg_mutex_bin' _ "$SRC/cellguard-mutex.sh" 2>/dev/null)
+check "the applet is named as a command" "flock" "$(printf '%s\n' "$OUT" | awk 'NF{print $2}' | tail -1)"
+check "the command is the busybox path" "$WORK/bb/busybox" "$(printf '%s\n' "$OUT" | awk 'NF{print $1}' | tail -1)"
+OUT=$(env -u CELLGUARD_FLOCK PATH="$WORK/emptybin" MAGISKBIN="$WORK/nothing" \
+    /bin/sh -c '. "$1"; cg_mutex_bin || echo "rc=$?"' _ "$SRC/cellguard-mutex.sh" 2>/dev/null)
+check "no flock anywhere is reported" "rc=1" "$(printf '%s\n' "$OUT" | tail -1)"
+
+# The sections below need the real engine back in place.
+make_module_zip
+sha=$(sha256sum "$WORK/mod.zip" | cut -d' ' -f1)
+sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha" >/dev/null 2>&1
+"$CTL" daemon stop >/dev/null 2>&1
+
 section "T88 - a daemon that cannot be inspected is neither alive nor dead"
 reset_env
 "$CTL" apply force >/dev/null
@@ -1824,6 +1940,216 @@ check "the first daemon is untouched" "$FIRST" "$(sed -n '1p' "$CELLGUARD_STATE/
 check "exactly one daemon" "1" "$(count_daemons)"
 check "the lock is still the first daemon's" "$FIRST" "$(daemon_lock_owner)"
 "$CTL" daemon stop >/dev/null 2>&1
+
+# ---------------------------------------------------------------------------
+# 1.0.13 audit C2: a proof reads the exit code of the listing, counts records by
+# family, and never turns a read error into an absence of rules.
+# ---------------------------------------------------------------------------
+
+# wrap_ipt <name> <rc> <listing-file>: answers "-S" with the file and the status,
+# and everything else with the real fake backend.
+wrap_ipt() {
+    w="$WORK/$1"
+    {
+        printf '#!/usr/bin/env sh\n'
+        printf 'if [ "${1:-}" = "-S" ]; then\n'
+        printf '    cat %s\n' "$3"
+        printf '    exit %s\n' "$2"
+        printf 'fi\n'
+        printf 'exec %s "$@"\n' "$IPT"
+    } > "$w"
+    chmod 755 "$w"
+    echo "$w"
+}
+
+section "T92 - a failing iptables -S is never a clean family"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" panic >/dev/null
+# A listing that looks perfect, printed by a command that failed.
+printf '%s\n' '-P INPUT ACCEPT' '-P OUTPUT ACCEPT' > "$WORK/clean.list"
+W=$(wrap_ipt ipt-fail 1 "$WORK/clean.list")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W")
+check "a non-zero listing is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the failure and its code are named" "listing_failed_v4:1" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+check "the proof fails" "1" "$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" >/dev/null; echo $?)"
+check "the other family is still proven" "clean" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
+# Mutation: a reader that ignores the status sees a perfect table.
+sed 's/^    rc=\$?/    rc=0/' "$CELLGUARD_MODDIR/bin/cellguard-proof.sh" > "$WORK/proof.mut"
+chmod 755 "$WORK/proof.mut"
+MUT=$(sh "$WORK/proof.mut" "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$IPT6" 2>/dev/null |
+    grep '^CLEAN_V4=' | cut -d= -f2)
+check "without the status check it would be clean" "clean" "$MUT"
+
+section "T93 - an empty listing is not a clean table"
+: > "$WORK/empty.list"
+W=$(wrap_ipt ipt-empty 0 "$WORK/empty.list")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W")
+check "an empty listing is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the empty answer is named" "listing_empty_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+sed 's/if \[ -z "\$listing" \]/if false/' "$CELLGUARD_MODDIR/bin/cellguard-proof.sh" > "$WORK/proof.mut"
+chmod 755 "$WORK/proof.mut"
+MUT=$(sh "$WORK/proof.mut" "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$IPT6" 2>/dev/null |
+    grep '^CLEAN_V4=' | cut -d= -f2)
+check "without the emptiness check it would be clean" "clean" "$MUT"
+
+section "T94 - records are counted per family, by field"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" panic >/dev/null
+printf '%s\n' '-P INPUT ACCEPT' '-P OUTPUT ACCEPT' > "$WORK/clean.list"
+W=$(wrap_ipt ipt-ok 0 "$WORK/clean.list")
+# A record of the other family must not be counted for this one, and must not
+# invalidate it either: each family has its own marker and its own count.
+PC=$(proof_ctl "sed -e 's/^E|4|0/E|4|0\nJ|6|1|CELLGUARD6_A/' -e 's/^E|6|0/E|6|1/'")
+OUT=$(run_proof "$PC" "$W")
+check "an ipv6 record does not dirty ipv4" "clean" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the ipv6 record dirties ipv6" "dirty" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
+# A marker that disagrees with the records it carries is a truncated listing.
+PC=$(proof_ctl "sed 's/^E|4|0/E|4|1/'")
+OUT=$(run_proof "$PC" "$W")
+check "a wrong marker count is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the truncated family is named" "listing_truncated_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+# A record of a family that does not exist is malformed, not "some other family".
+PC=$(proof_ctl "sed 's/^E|4|0/E|4|0\nJ|9|1|CELLGUARD9_A/'")
+OUT=$(run_proof "$PC" "$W")
+check "a record of no known family is refused" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the malformed record is named" "record_malformed_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+
+section "T95 - only CELLGUARD residue dirties a family"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" panic >/dev/null
+printf '%s\n' '-P INPUT ACCEPT' '-A INPUT -j fw_INPUT' '-A OUTPUT -j fw_OUTPUT' \
+    '-N fw_INPUT' '-N fw_OUTPUT' > "$WORK/foreign.list"
+W=$(wrap_ipt ipt-foreign 0 "$WORK/foreign.list")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W")
+check "another component's rules are not residue" "clean" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+printf '%s\n' '-P INPUT ACCEPT' '-N CELLGUARD4_A' > "$WORK/residue.list"
+W=$(wrap_ipt ipt-residue 0 "$WORK/residue.list")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W")
+check "a CELLGUARD chain is residue" "dirty" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the residue is named" "residue_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+# An unreadable table (permission denied) is not an empty one.
+printf '#!/usr/bin/env sh\nexit 4\n' > "$WORK/ipt-denied"
+chmod 755 "$WORK/ipt-denied"
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$WORK/ipt-denied")
+check "an unreadable table is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "its status is kept" "listing_failed_v4:4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+
+# ---------------------------------------------------------------------------
+# 1.0.13 audit C6: the lock is only ever broken under a real mutex, and a stop
+# request belongs to the instance it names.
+# ---------------------------------------------------------------------------
+
+section "T96 - no proven mutex, no takeover"
+reset_env
+"$CTL" apply force >/dev/null
+# A dead instance holds the lock: the recovery path is exactly the one that used
+# to run without any mutual exclusion.
+sleep 0.2 & DEAD=$!
+wait $DEAD 2>/dev/null
+hold_lock "$DEAD"
+OUT=$(CELLGUARD_FLOCK=/nonexistent/flock "$CTL" apply force 2>&1)
+check "without a mutex the command refuses" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the refusal names the missing mutex" "lock_unverifiable" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "the stale lock is left alone" "$DEAD" "$(sed -n '1p' "$CELLGUARD_STATE/.lock" 2>/dev/null)"
+# A binary that accepts every lock is not a mutex: the self-test must reject it.
+printf '#!/usr/bin/env sh\nexit 0\n' > "$WORK/flock-liar"
+chmod 755 "$WORK/flock-liar"
+OUT=$(CELLGUARD_FLOCK="$WORK/flock-liar" "$CTL" apply force 2>&1)
+check "a mutex that is not exclusive is refused" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the stale lock is still there" "$DEAD" "$(sed -n '1p' "$CELLGUARD_STATE/.lock" 2>/dev/null)"
+drop_lock
+"$CTL" apply force >/dev/null
+check "a proven mutex lets the engine work" "0" "$?"
+
+section "T97 - A reads a stale lock, B takes it, A must not move B's lock"
+reset_env
+"$CTL" apply force >/dev/null
+sleep 0.2 & DEAD=$!
+wait $DEAD 2>/dev/null
+hold_lock "$DEAD"
+rm -f "$CELLGUARD_STATE/engine.log"
+# A enters the takeover path and stops between the identity it read and the
+# rename, holding the mutex. B arrives exactly there: the interleaving that used
+# to let A move aside the lock B had just claimed.
+( CELLGUARD_TEST_PAUSE_MS=1500 "$CTL" apply force > "$WORK/a.out" 2>&1; echo $? > "$WORK/a.rc" ) &
+A=$!
+sleep 1.2
+# While A is inside the critical section, the mutex is held by A: nobody else
+# can enter it. This is the property the fix adds.
+flock -x -n "$CELLGUARD_STATE/.mutex" true 2>/dev/null
+check "the mutex is held during the takeover" "1" "$?"
+"$CTL" apply force > "$WORK/b.out" 2>&1
+wait $A
+check "A completed" "0" "$(cat "$WORK/a.rc" 2>/dev/null)"
+check "A never moved a lock it did not own" "0" "$(grep -c 'lock takeover refused' "$CELLGUARD_STATE/engine.log" 2>/dev/null)"
+check "no lock was moved aside" "0" "$(ls -1 "$CELLGUARD_STATE" 2>/dev/null | grep -c '\.lock\.lost\.\|\.lock\.stale\.')"
+check "exactly one owner at the end" "free" "$("$CTL" lock-state | sed -n 's/^lock_state=//p')"
+# Mutation: without the mutex, B takes the stale lock during A's pause and A then
+# moves aside the lock B owns — the defect this test exists for.
+sed 's/^            if ! cg_mutex_acquire "\$STATE" 20; then$/            if false; then/' \
+    "$CELLGUARD_MODDIR/bin/cellguardctl" > "$WORK/ctl.mut"
+chmod 755 "$WORK/ctl.mut"
+reset_env
+"$CTL" apply force >/dev/null
+hold_lock "$DEAD"
+rm -f "$CELLGUARD_STATE/engine.log"
+( CELLGUARD_TEST_PAUSE_MS=1500 sh "$WORK/ctl.mut" apply force > "$WORK/am.out" 2>&1; echo $? > "$WORK/am.rc" ) &
+A=$!
+sleep 1.2
+sh "$WORK/ctl.mut" apply force > "$WORK/bm.out" 2>&1
+wait $A
+check "without the mutex A moves a lock it does not own" "1" "$(grep -c 'lock takeover refused' "$CELLGUARD_STATE/engine.log" 2>/dev/null)"
+
+section "T98 - a start never erases a stop request aimed at the running daemon"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" daemon start >/dev/null
+P=$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+S=$(sed -n '2p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+check "the daemon runs" "1" "$(count_daemons)"
+printf '%s\n%s\n' "$P" "$S" > "$CELLGUARD_STATE/stop"
+# A second daemon starts while the first is still running: it must exit without
+# clearing the request that belongs to the running instance.
+CELLGUARD_INTERVAL=1 "$CELLGUARD_MODDIR/bin/cellguardd" >/dev/null 2>&1
+check "the second daemon exits" "0" "$?"
+check "the request is still addressed to the first" "$P" "$(sed -n '1p' "$CELLGUARD_STATE/stop" 2>/dev/null)"
+# ...and the running daemon honours it.
+i=0
+while [ "$i" -lt 40 ] && [ "$(count_daemons)" != "0" ]; do sleep 0.25; i=$((i + 1)); done
+check "the running daemon stops" "0" "$(count_daemons)"
+check "the daemon files are gone" "0" "$(ls -1 "$CELLGUARD_STATE" 2>/dev/null | grep -c 'daemon.pid')"
+
+section "T99 - a request naming another instance does not stop this one"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" daemon start >/dev/null
+P=$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+printf '%s\n%s\n' "$$" "1" > "$CELLGUARD_STATE/stop"
+sleep 2.5
+check "the daemon ignores a request for another instance" "$P" "$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)"
+check "it is still the only daemon" "1" "$(count_daemons)"
+"$CTL" daemon stop >/dev/null 2>&1
+check "an explicit stop still works" "0" "$(count_daemons)"
+
+section "T100 - two starts and two stops at the same time"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" daemon start > "$WORK/s1.out" 2>&1 &
+"$CTL" daemon start > "$WORK/s2.out" 2>&1 &
+wait
+check "one daemon is running" "1" "$(count_daemons)"
+# Both may answer ok — the command is idempotent — but they must name the same
+# single instance, which the next check proves.
+check "both starts answered ok" "2" "$(grep -l 'RESULT=ok' "$WORK/s1.out" "$WORK/s2.out" 2>/dev/null | wc -l | tr -d ' ')"
+check "the lock names that daemon" "$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)" "$(daemon_lock_owner)"
+"$CTL" daemon stop > "$WORK/t1.out" 2>&1 &
+"$CTL" daemon stop > "$WORK/t2.out" 2>&1 &
+wait
+check "no daemon is left" "0" "$(count_daemons)"
+check "both stops answered ok" "2" "$(grep -l 'RESULT=ok' "$WORK/t1.out" "$WORK/t2.out" 2>/dev/null | wc -l | tr -d ' ')"
 
 # ---------------------------------------------------------------------------
 printf '\n==========================================\n'

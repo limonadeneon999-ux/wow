@@ -16,9 +16,11 @@ SIGFILE="$STATE/applied.sig"
 SYSFS=${CELLGUARD_SYSFS:-/sys/class/net}
 LOG="$STATE/engine.log"
 LOCK="$STATE/.lock"
+# shellcheck source=cellguard-mutex.sh
+. "$MODDIR/bin/cellguard-mutex.sh" 2>/dev/null || . "$(dirname "$0")/cellguard-mutex.sh"
 PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
-VERSION="1.0.12"
+VERSION="1.0.13"
 LAST_ERROR=""
 WARNING=""
 PROOF_REASON=""
@@ -195,8 +197,19 @@ lock_takeover_stale() { # lock_takeover_stale "<pid> <starttime>"
     return 1
 }
 
+lock_error() {
+    # "busy" invites a retry; a takeover refused for lack of a proven mutex does
+    # not: retrying loops forever, the state needs a human decision.
+    if [ "${LOCK_REASON:-}" = "no_mutex" ]; then
+        echo "ERROR=lock_unverifiable"
+    else
+        echo "ERROR=busy"
+    fi
+}
+
 lock_acquire() {
     budget=${1:-80}
+    LOCK_REASON=""
     # Reentrant inside one process: a command that already holds the lock can
     # call another one that needs it without deadlocking on itself.
     if lock_owned; then
@@ -216,13 +229,21 @@ lock_acquire() {
         fi
         i=$((i + 1))
         if [ $((i % 4)) -eq 0 ]; then
+            # Reading the lock, deciding it is dead and moving it aside are three
+            # steps: they run under the mutex, or not at all. The mutex is taken
+            # for the decision only — holding it while waiting would stop the
+            # daemon from claiming its own lock and deadlock the start.
+            if ! cg_mutex_acquire "$STATE" 20; then
+                log "lock: no mutex (${CG_MUTEX_ERROR:-unknown}); refusing to take over"
+                LOCK_REASON=no_mutex
+                return 1
+            fi
+            took=1
             case "$(lock_state)" in
                 dead)
                     ident=$(lock_ident "$LOCK" 2>/dev/null) || ident=""
-                    if lock_takeover_stale "$ident"; then
-                        log "broke the lock of a dead instance"
-                        continue
-                    fi
+                    test_pause
+                    lock_takeover_stale "$ident" && took=0
                     ;;
                 orphan)
                     # Only a 1.0.10 directory lock can lack its PID file, and only
@@ -230,17 +251,32 @@ lock_acquire() {
                     # The age rule is bounded to that legacy shape.
                     age=$(lock_age)
                     if [ "$age" -ge 5 ]; then
-                        if lock_takeover_stale ""; then
-                            log "broke an orphan directory lock (age=${age}s)"
-                            continue
-                        fi
+                        test_pause
+                        lock_takeover_stale "" && took=0
                     fi
                     ;;
             esac
+            cg_mutex_release
+            if [ "$took" = 0 ]; then
+                log "broke the lock of a dead instance"
+                continue
+            fi
         fi
-        [ "$i" -ge "$budget" ] && return 1
+        if [ "$i" -ge "$budget" ]; then
+            return 1
+        fi
         sleep 0.25
     done
+}
+
+# A deliberate delay, used only by the concurrency tests to place a second
+# instance exactly where the race used to be. It has no effect unless the
+# variable is set, and it is never read from the configuration.
+test_pause() {
+    case "${CELLGUARD_TEST_PAUSE_MS:-}" in ''|*[!0-9]*) return 0 ;; esac
+    ms=$CELLGUARD_TEST_PAUSE_MS
+    [ "$ms" -gt 0 ] 2>/dev/null || return 0
+    sleep "$((ms / 1000)).$(printf '%03d' $((ms % 1000)))"
 }
 
 # A command may need the lock and call another command that needs it too: the
@@ -256,17 +292,23 @@ lock_release() {
     # file another process is working in.
     lock_owned || { LOCK_DEPTH=0; return 1; }
     LOCK_DEPTH=0
+    cg_mutex_acquire "$STATE" 20 || return 1
     # Release is a rename too: the file that is deleted is proven to be the one
     # this process owns, so a lock that changed hands meanwhile survives.
     aside="$LOCK.rel.$$"
     rm -rf "$aside" 2>/dev/null
-    mv "$LOCK" "$aside" 2>/dev/null || return 1
+    if ! mv "$LOCK" "$aside" 2>/dev/null; then
+        cg_mutex_release
+        return 1
+    fi
     if lock_owned "$aside"; then
         rm -rf "$aside" 2>/dev/null
+        cg_mutex_release
         return 0
     fi
     if [ -e "$LOCK" ]; then
         mv "$aside" "$LOCK.lost.$$" 2>/dev/null || rm -rf "$aside" 2>/dev/null
+        cg_mutex_release
         return 1
     fi
     if [ -d "$aside" ]; then
@@ -275,6 +317,7 @@ lock_release() {
         ln "$aside" "$LOCK" 2>/dev/null || true
         rm -f "$aside" 2>/dev/null
     fi
+    cg_mutex_release
     return 1
 }
 
@@ -1426,7 +1469,7 @@ cmd_status() {
 # ------------------------------------------------------------------- main
 
 cmd_apply() {
-    lock_acquire || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
+    lock_acquire || { echo "RESULT=error"; lock_error; return 1; }
     if apply_all "${1:-}"; then
         # The reply describes the kernel this operation just wrote: it is read
         # before the lock is released, never after.
@@ -1487,7 +1530,7 @@ cmd_sync() {
     #   4. on any failure, drop the candidate and re-apply the validated config
     src=${1:-}
     validate_config_file "$src" || { echo "RESULT=error"; echo "ERROR=$VALIDATE_ERROR"; return 1; }
-    lock_acquire || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
+    lock_acquire || { echo "RESULT=error"; lock_error; return 1; }
     mkdir -p "$STATE"
     if [ "$src" != "$PENDING" ]; then
         cp "$src" "$PENDING" 2>/dev/null || {
@@ -1542,7 +1585,7 @@ cmd_interfaces() {
     done
     IFS=$oldifs
     chmod 600 "$cand" 2>/dev/null
-    lock_acquire || { rm -f "$cand"; echo "RESULT=error"; echo "ERROR=busy"; return 1; }
+    lock_acquire || { rm -f "$cand"; echo "RESULT=error"; lock_error; return 1; }
     if ! mv "$cand" "$IFCONF" 2>/dev/null; then
         rm -f "$cand" 2>/dev/null
         lock_release
@@ -1568,7 +1611,7 @@ cmd_panic() {
     # removing none. The global result stays an error until BOTH families are
     # proven clean, so the caller never reads "ok" from a partial cleanup.
     init_bins
-    lock_acquire || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
+    lock_acquire || { echo "RESULT=error"; lock_error; return 1; }
     ok4=0
     ok6=0
     if [ -n "$IPT4" ]; then
@@ -1660,7 +1703,7 @@ cmd_daemon() {
         start)
             # The check-then-spawn sequence is serialised: two callers cannot both
             # decide the daemon is absent and start one each.
-            lock_acquire || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
+            lock_acquire || { echo "RESULT=error"; lock_error; return 1; }
             if daemon_running; then
                 lock_release
                 echo "RESULT=ok"; echo "daemon=1"
@@ -1692,10 +1735,16 @@ cmd_daemon() {
             # Serialised with every other engine command: killing the loop while
             # another process is applying rules would leave the kernel and the
             # configuration out of step.
-            lock_acquire 20 || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
-            touch "$STATE/stop" 2>/dev/null
+            lock_acquire 20 || { echo "RESULT=error"; lock_error; return 1; }
             pid=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
             want=$(sed -n '2p' "$PIDFILE" 2>/dev/null)
+            # The request names the instance it is for. A daemon that starts
+            # later clears it only once it owns the lock, so a start can never
+            # erase a stop aimed at the instance that is still running.
+            case "$pid" in
+                ''|*[!0-9]*) : ;;
+                *) printf '%s\n%s\n' "$pid" "$want" > "$STATE/stop" 2>/dev/null ;;
+            esac
             case "$pid" in
                 ''|*[!0-9]*)
                     rm -f "$PIDFILE" 2>/dev/null
@@ -1743,7 +1792,7 @@ cmd_daemon() {
         restart)
             # One lock hold for the whole cycle: a concurrent start must not slip
             # between the stop and the start.
-            lock_acquire 20 || { echo "RESULT=error"; echo "ERROR=busy"; return 1; }
+            lock_acquire 20 || { echo "RESULT=error"; lock_error; return 1; }
             if ! cmd_daemon stop >/dev/null 2>&1; then
                 lock_release
                 echo "RESULT=error"; echo "ERROR=stop_failed"

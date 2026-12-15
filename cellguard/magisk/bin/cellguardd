@@ -22,7 +22,12 @@ HB_TICKS=$((60 / INTERVAL))
 [ "$HB_TICKS" -lt 1 ] && HB_TICKS=1
 
 mkdir -p "$STATE" 2>/dev/null
-rm -f "$STOPFILE"
+# The stop file is *not* cleared here: an instance that does not own the lock yet
+# must not erase a request aimed at the instance that does. It is cleared below,
+# once this process is the only daemon.
+
+# shellcheck source=cellguard-mutex.sh
+. "$MODDIR/bin/cellguard-mutex.sh" 2>/dev/null || . "$(dirname "$0")/cellguard-mutex.sh"
 
 # Single instance, whoever starts us.
 #
@@ -174,6 +179,13 @@ claim_lock() {
     return 1
 }
 
+# Breaking a dead lock and claiming are several steps: they run under the same
+# mutex cellguardctl uses, or not at all.
+if ! cg_mutex_acquire "$STATE" 20; then
+    # No mutex, no safe takeover: a second daemon is worse than none.
+    exit 0
+fi
+
 if ! claim_lock; then
     if lock_held_by_other; then
         # Another cellguardd owns the loop: this instance is redundant.
@@ -192,12 +204,19 @@ if ! claim_lock; then
         ident=$(lock_ident "$DAEMONLOCK" 2>/dev/null) || ident=""
         [ -n "$ident" ] && takeover_stale "$ident"
     fi
-    claim_lock || exit 0
+    claim_lock || { cg_mutex_release; exit 0; }
 fi
 
 # link(2) is the claim, but the name is the truth: if another instance replaced
 # the lock in between, this process is not the daemon.
-lock_held_by_me || exit 0
+if ! lock_held_by_me; then
+    cg_mutex_release
+    exit 0
+fi
+cg_mutex_release
+# This process is now the only daemon: a stop request left by a previous
+# instance is stale and may be cleared.
+rm -f "$STOPFILE" 2>/dev/null
 
 printf '%s\n%s\n' "$$" "${SELF_START:-}" > "$PIDFILE" 2>/dev/null
 chmod 600 "$PIDFILE" 2>/dev/null
@@ -219,12 +238,24 @@ trap cleanup TERM INT HUP
 
 # One fork per signature instead of three cksum processes: mtime+size is enough
 # to detect a rewrite, with a checksum fallback if stat is unavailable.
+# A stop request is addressed to the instance it names. A file written by an
+# older version carries no target and is honoured; a file naming another PID is
+# not this instance's business.
+stop_requested() {
+    [ -f "$STOPFILE" ] || return 1
+    t=$(sed -n '1p' "$STOPFILE" 2>/dev/null)
+    case "$t" in
+        ''|*[!0-9]*) return 0 ;;
+    esac
+    [ "$t" = "$$" ]
+}
+
 # Interruptible pause: a stop request or a signal takes effect within a second
 # instead of waiting for a whole interval, so the lock is released promptly.
 pause() {
     left=$1
     while [ "$left" -gt 0 ]; do
-        [ -f "$STOPFILE" ] && return 1
+        stop_requested && return 1
         sleep 1
         left=$((left - 1))
     done
@@ -244,7 +275,7 @@ tick=0
 hb=0
 
 while :; do
-    [ -f "$STOPFILE" ] && break
+    stop_requested && break
     # The module was removed: stop instead of running without its engine.
     [ -x "$CTL" ] || break
 

@@ -32,6 +32,11 @@ chains_v4 foreign_jumps_v4 unparsed_v4 jump_v4 ip6tables rules_dump_6 rules_v6
 chains_v6 foreign_jumps_v6 unparsed_v6 jump_v6 last_apply pending last_error
 warnings RESULT END"
 
+# Keys a reply may carry without being required: config_error is a diagnostic of
+# the configuration layer, not a statement about the kernel, so it neither
+# invalidates the reply nor is needed to read it.
+OPT_KEYS="config_error"
+
 PROOF_ERROR=""
 
 pair_count() { printf '%s\n' "$1" | grep -c "^$2=" 2>/dev/null; }
@@ -47,7 +52,7 @@ val() {
 # Lines that are neither a known key nor a known record. Records are the
 # per-family listing ("J|4|...", "C|4|...", "R|4|...") and its end marker.
 unknown_lines() {
-    printf '%s\n' "$1" | awk -v keys="$REQ_KEYS" '
+    printf '%s\n' "$1" | awk -v keys="$REQ_KEYS $OPT_KEYS" '
         BEGIN { n = split(keys, a, " "); for (i = 1; i <= n; i++) ok[a[i]] = 1 }
         $0 == "" { next }
         /^[A-Za-z_][A-Za-z0-9_]*=/ { k = $0; sub(/=.*/, "", k); if (!(k in ok)) print "key:" k; next }
@@ -62,7 +67,28 @@ dup_keys() {
     printf '%s\n' "$1" | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | sort | uniq -d
 }
 
-record_count() { printf '%s\n' "$REPLY" | grep -c "^[JCRU]|$1|" 2>/dev/null; }
+# Records are parsed by field, not by pattern: "|" is literal in a basic regex,
+# but a pattern cannot check that a record belongs to one family only, nor that
+# its shape is the one the protocol defines.
+#   records <family>  -> "<count> <bad>"   bad = a record with a wrong family or shape
+records() {
+    printf '%s\n' "$REPLY" | awk -F'|' -v fam="$1" '
+        /^[JCRU]\|/ {
+            if (NF < 3 || $2 != fam) { if ($2 == "4" || $2 == "6") next; bad++; next }
+            n++; next
+        }
+        /^E\|/ {
+            # The marker of the other family belongs to that family, not to this
+            # one: it is neither counted nor held against it.
+            if ($2 != fam) { if ($2 == "4" || $2 == "6") next; bad++; next }
+            if (NF != 3 || $3 !~ /^[0-9]+$/) bad++
+            next
+        }
+        { next }
+        END { printf "%d %d\n", n + 0, bad + 0 }'
+}
+record_count() { set -- $(records "$1"); echo "${1:-0}"; }
+record_bad() { set -- $(records "$1"); echo "${2:-0}"; }
 end_markers() { printf '%s\n' "$REPLY" | sed -n "s/^E|$1|//p"; }
 
 # The reply is complete, stable and unambiguous.
@@ -94,35 +120,57 @@ listing_complete() { # listing_complete <family>
     [ "$e" = "$(record_count "$1")" ]
 }
 
-verdict() { # verdict <family> <ipt> -> prints the verdict
+# Prints the verdict, then why. The caller reads both from the same
+# substitution: a shell function cannot hand back a variable from a subshell.
+v_out() { printf '%s\n%s\n' "$1" "${DETAIL:-unknown}"; }
+
+verdict() { # verdict <family> <ipt> -> "<verdict>\n<reason>"
     fam=$1
     ipt=$2
+    DETAIL=""
     if [ -z "$ipt" ] || [ "$ipt" = "-" ]; then
-        echo absent
+        DETAIL="no_backend_v$fam"
+        v_out absent
         return
     fi
     if [ "$fam" = "4" ]; then
-        be=$(val iptables) || { echo unverified; return; }
+        be=$(val iptables) || { DETAIL="backend_unknown_v$fam"; v_out unverified; return; }
     else
-        be=$(val ip6tables) || { echo unverified; return; }
+        be=$(val ip6tables) || { DETAIL="backend_unknown_v$fam"; v_out unverified; return; }
     fi
-    [ "$be" = "1" ] || { echo absent; return; }
-    listing_complete "$fam" || { echo unverified; return; }
+    [ "$be" = "1" ] || { DETAIL="backend_missing_v$fam"; v_out absent; return; }
+    [ "$(record_bad "$fam")" = "0" ] || { DETAIL="record_malformed_v$fam"; v_out unverified; return; }
+    listing_complete "$fam" || { DETAIL="listing_truncated_v$fam"; v_out unverified; return; }
     # The engine's own counters, then the table itself: two independent reads.
-    [ "$(val "rules_dump_$fam")" = "1" ] || { echo dirty; return; }
+    [ "$(val "rules_dump_$fam")" = "1" ] || { DETAIL="dump_failed_v$fam"; v_out dirty; return; }
     for k in "unparsed_v$fam" "rules_v$fam" "jump_v$fam" "chains_v$fam" "foreign_jumps_v$fam"; do
-        v=$(val "$k") || { echo unverified; return; }
+        v=$(val "$k") || { DETAIL="counter_unreadable_v$fam"; v_out unverified; return; }
         # "?" is the engine saying it could not read: unknown is never clean.
-        [ "$v" = "?" ] && { echo unverified; return; }
-        [ "$v" = "0" ] || { echo dirty; return; }
+        [ "$v" = "?" ] && { DETAIL="counter_unknown_v$fam"; v_out unverified; return; }
+        [ "$v" = "0" ] || { DETAIL="residue_v$fam"; v_out dirty; return; }
     done
-    [ "$(record_count "$fam")" = "0" ] || { echo dirty; return; }
+    [ "$(record_count "$fam")" = "0" ] || { DETAIL="residue_v$fam"; v_out dirty; return; }
+    # The exit code is the first thing read, and it is never inferred from the
+    # text: a command that failed may still have printed a partial table, and a
+    # partial table that happens to look empty is not a clean kernel.
     listing=$("$ipt" -S 2>/dev/null)
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        DETAIL="listing_failed_v$fam:$rc"
+        v_out unverified
+        return
+    fi
+    if [ -z "$listing" ]; then
+        # A real table always lists at least its chains: an empty answer with a
+        # zero status is a stub or a truncated read, not a proof.
+        DETAIL="listing_empty_v$fam"
+        v_out unverified
+        return
+    fi
     case "$listing" in
-        '') echo dirty; return ;;
-        *CELLGUARD*) echo dirty; return ;;
+        *CELLGUARD*) DETAIL="residue_v$fam"; v_out dirty; return ;;
     esac
-    echo clean
+    v_out clean
 }
 
 REPLY=""
@@ -147,10 +195,17 @@ if ! reply_usable; then
     exit 1
 fi
 
-C4=$(verdict 4 "$IPT4")
-C6=$(verdict 6 "$IPT6")
+o4=$(verdict 4 "$IPT4")
+C4=$(printf '%s\n' "$o4" | sed -n 1p)
+D4=$(printf '%s\n' "$o4" | sed -n 2p)
+o6=$(verdict 6 "$IPT6")
+C6=$(printf '%s\n' "$o6" | sed -n 1p)
+D6=$(printf '%s\n' "$o6" | sed -n 2p)
 echo "CLEAN_V4=$C4"
 echo "CLEAN_V6=$C6"
+# Why a family was not proven clean: a verdict without a reason is not a report.
+[ "$C4" = "clean" ] || echo "DETAIL_V4=${D4:-unknown}"
+[ "$C6" = "clean" ] || echo "DETAIL_V6=${D6:-unknown}"
 
 if [ "$C4" = "clean" ] && [ "$C6" = "clean" ]; then
     exit 0

@@ -10,14 +10,14 @@ réseau normal.
 
 > **Dépôt** : <https://github.com/limonadeneon999-ux/wow>
 > **Branche** : [`feature/cellguard-android-firewall`](https://github.com/limonadeneon999-ux/wow/tree/feature/cellguard-android-firewall)
-> **Release** : [`cellguard-v1.0.12`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.12)
-> **Version du code** : 1.0.12 (`versionCode` 13) — **publiée**, signée avec
-> l'identité officielle `6e69a381…fd92be` (la même que 1.0.1 → 1.0.7).
+> **Release** : [`cellguard-v1.0.13`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.13)
+> **Version du code** : 1.0.13 (`versionCode` 14) — **publiée**, signée avec
+> l'identité officielle `6e69a381…fd92be` (la même que 1.0.1 → 1.0.12).
 
-Téléchargements (version 1.0.12) :
+Téléchargements (version 1.0.13) :
 
-- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.12/cellguard-1.0.12.apk>
-- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.12/cellguard-module.zip>
+- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.13/cellguard-1.0.13.apk>
+- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.13/cellguard-module.zip>
 
 Les mêmes fichiers sont versionnés dans [`dist/`](dist) avec leurs empreintes
 ([`dist/SHA256SUMS`](dist/SHA256SUMS)).
@@ -26,19 +26,55 @@ Les mêmes fichiers sont versionnés dans [`dist/`](dist) avec leurs empreintes
 > versionnée dans ce dépôt public). La 1.0.1 est signée avec une **nouvelle
 > identité** et **ne peut pas remplacer la 1.0.0 en place** : il faut désinstaller
 > puis réinstaller, sans perdre les règles (le moteur les conserve). Les versions
-> 1.0.1 à 1.0.12 partagent cette identité : elles se mettent à jour normalement.
+> 1.0.1 à 1.0.13 partagent cette identité : elles se mettent à jour normalement.
 > Procédure et vérification : [docs/SECURITY.md](docs/SECURITY.md).
 
-### Artefacts 1.0.12 (dans `dist/`)
+### Artefacts 1.0.13 (dans `dist/`)
 
 | Fichier | Nature | Remarque |
 |---|---|---|
-| `cellguard-1.0.12.apk` | APK **release** (R8), clé de release (`CN=CELLGUARD`, `6e69a381…fd92be`) | Met à jour en place la 1.0.11. |
-| `cellguard-module.zip` | Module Magisk (`version=1.0.12`, `versionCode 13`) | Identique à `assets/cellguard-module.zip` dans l'APK (vérifié par `tools/build-all.sh`). |
+| `cellguard-1.0.13.apk` | APK **release** (R8), clé de release (`CN=CELLGUARD`, `6e69a381…fd92be`) | Met à jour en place la 1.0.12. |
+| `cellguard-module.zip` | Module Magisk (`version=1.0.13`, `versionCode 14`) | Identique à `assets/cellguard-module.zip` dans l'APK (vérifié par `tools/build-all.sh`). |
 | `SHA256SUMS` | Empreintes SHA-256 | `sha256sum -c SHA256SUMS`. |
 
 Les artefacts 1.0.10 de `dist-qa/` restent dans l'historique : signés avec une clé
 QA jetable, jamais publiés, à ne pas installer par-dessus une version officielle.
+
+### Nouveautés 1.0.13 — une reprise de verrou a une exclusion mutuelle, un retour arrière doit tout prouver
+
+Quatre défauts identifiés par un audit indépendant, chacun **reproduit par un
+test rouge** avant correction (détail dans [docs/TESTS.md](docs/TESTS.md) §6.12) :
+
+1. **C7 — `su -c` rejoint ses arguments en une seule chaîne (Magisk 31.0).**
+   `su -c <script> cellguard-cleanup <pid>` n'exécutait pas le script avec un
+   argument : Magisk concatène tout ce qui suit `-c` en **une** commande, donc
+   `$1` était vide et le balayage portait sur un arbre inexistant — un
+   « 0 vivant » mensonger. Le nettoyage passe maintenant par **une seule chaîne
+   de commande**, un jeton aléatoire par exécution (`CELLGUARD_EXEC`) et deux
+   mécanismes de balayage (arbre gelé + marqueur d'environnement). Un test
+   (`MagiskSuInvocationTest`) simule la jointure d'arguments de Magisk.
+2. **C2 — une preuve qui ignore le code de sortie de `iptables -S`.** Une liste
+   tronquée pouvait être lue comme « aucune règle » et donc comme un noyau propre.
+   `bin/cellguard-proof.sh` vérifie désormais le code de retour de chaque listing,
+   compte les enregistrements **par famille** avec un analyseur de champs
+   explicite (`R`/`C`/`J`/`F`/`U` + marqueur `E|fam|n`), et refuse tout flux
+   malformé (`record_malformed_v4` / `record_malformed_v6`).
+3. **C1 — un retour arrière qui ne prouve qu'une famille.** L'installeur validait
+   l'ancien moteur avec les règles de la 1.0.12 : un moteur restauré sans IPv6
+   pouvait être déclaré `ROLLBACK=ok`. Les deux familles sont maintenant exigées
+   **dans tous les cas** (le drapeau `proto` ne concerne plus que le format de la
+   réponse), et l'échec publie la famille et la cause
+   (`ROLLBACK_VERIFY_ERROR=v6_backend_missing`, `ROLLBACK_VERIFY_STEP=backends`).
+4. **C6 — la reprise d'un verrou mort sans exclusion mutuelle.** Lire l'identité,
+   la juger morte puis la déplacer est une séquence : deux instances pouvaient
+   lire le même verrou mort et la plus lente déplacer celui que la plus rapide
+   venait de poser. Toutes les décisions de reprise passent désormais par un
+   **mutex noyau** (`flock`, éprouvé avant usage : un second verrou doit échouer),
+   et sans mutex prouvé **aucune reprise** n'est tentée (`ERROR=busy`, récupération
+   manuelle). Un fichier d'arrêt nomme l'instance visée : un démarrage ne peut plus
+   effacer l'arrêt du démon en cours.
+
+Tests : **587 assertions** (106 scénarios) vertes, **265 tests unitaires** JVM verts.
 
 ### Nouveautés 1.0.12 — une preuve perdue reste perdue, une commande annulée n'a plus d'enfants
 

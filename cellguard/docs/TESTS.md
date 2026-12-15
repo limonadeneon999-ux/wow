@@ -21,7 +21,7 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **255 tests, 255 réussis, 0 échec** (BUILD SUCCESSFUL, 1.0.12).
+Résultat : **265 tests, 265 réussis, 0 échec** (BUILD SUCCESSFUL, 1.0.13).
 
 | Classe | Couverture |
 |---|---|
@@ -60,7 +60,7 @@ Harnais : `engine-tests/run.sh` + `engine-tests/seed.py`, avec de faux binaires
 cd cellguard/engine-tests && ./run.sh
 ```
 
-Résultat : **531 assertions, 531 réussies, 0 échec** (93 sections, 1.0.12).
+Résultat : **587 assertions, 587 réussies, 0 échec** (106 sections, 1.0.13).
 
 Le faux `iptables` accepte une injection de panne (`FAKE_FAIL="N:CELLGUARD4_B,I:OUTPUT,…"`)
 qui permet de tester réellement les chemins d'échec : création de chaîne,
@@ -129,15 +129,15 @@ la 1.0.7 (aucun de ces contrôles n'a changé).
 | `:app:compileDebugKotlin` | succès (**1.0.8**) |
 | `:app:lintRelease` | succès, **0 erreur / 3 avertissements** (**1.0.8**) |
 | `:app:assembleDebug` | succès, APK `versionCode 9` / `versionName 1.0.8-debug` (**1.0.8**) |
-| `:app:assembleRelease` (R8 + shrink) | succès — APK **signé** avec la clé de release (**1.0.12**) |
-| `:app:packageMagiskModule` | succès, ZIP avec `version=1.0.12` (**1.0.12**) |
-| `:app:collectDist` | exécuté par `tools/build-all.sh` : `dist/` publié après vérification d'identité (**1.0.12**) |
-| Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` — **1.0.12 publiée** |
+| `:app:assembleRelease` (R8 + shrink) | succès — APK **signé** avec la clé de release (**1.0.13**) |
+| `:app:packageMagiskModule` | succès, ZIP avec `version=1.0.13` (**1.0.13**) |
+| `:app:collectDist` | exécuté par `tools/build-all.sh` : `dist/` publié après vérification d'identité (**1.0.13**) |
+| Signature APK (`apksigner verify`) | schéma V2, certificat `CN=CELLGUARD`, empreinte `6e69a381…fd92be` — **1.0.13 publiée** |
 | `minSdkVersion` / `targetSdkVersion` | 30 / 37 |
-| `versionCode` / `versionName` | 13 / 1.0.12 |
+| `versionCode` / `versionName` | 14 / 1.0.13 |
 | Permissions déclarées | `QUERY_ALL_PACKAGES`, `ACCESS_NETWORK_STATE`, `READ_BASIC_PHONE_STATE` (pas d'`INTERNET`) |
 | Contenu de l'APK | `assets/cellguard-module.zip` présent et **identique octet pour octet** au ZIP livré |
-| Contenu du ZIP module | 10 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh`, `bin/cellguard-proof.sh` (T81) |
+| Contenu du ZIP module | 11 fichiers : `module.prop`, `customize.sh`, `post-fs-data.sh`, `service.sh`, `uninstall.sh`, `action.sh`, `bin/cellguardctl`, `bin/cellguardd`, `bin/cellguard-install.sh`, `bin/cellguard-proof.sh`, `bin/cellguard-mutex.sh` (T81) |
 | Déterminisme du ZIP | horodatage fixe, ordre trié : deux builds produisent un ZIP identique octet pour octet |
 | Clone frais du dépôt | `git clone` de la branche → `testDebugUnitTest` + `assembleRelease` + `collectDist` : BUILD SUCCESSFUL |
 | Reproductibilité de l'APK | taille identique, empreinte différente d'un build à l'autre (horodatage de signature) : l'empreinte publiée fait foi |
@@ -660,6 +660,24 @@ T88 (`daemon_state` inconnu), T89–T91 (reprise de verrou : un ancien propriét
 n'efface jamais un verrou qui a changé de main, cycle de vie du démon cohérent).
 
 ---
+
+## 6.12 Audit 1.0.13 — défauts C1, C2, C6, C7 reproduits puis corrigés
+
+Chaque défaut a d'abord été **reproduit** (test rouge, ou mutant réintroduisant la
+logique 1.0.12), puis corrigé, puis le test est repassé au vert.
+
+| Défaut | Reproduit par | Ce que le test vérifie |
+|---|---|---|
+| **C7** — `su -c` rejoint tous ses arguments en une seule chaîne (Magisk 31.0), donc le nettoyage d'arbre recevait `$1` vide et annonçait « 0 vivant » | `MagiskSuInvocationTest` (JVM) simule la jointure d'arguments de `su` ; `ReliabilityTest` couvre les verdicts `PROVEN` / `NOT_STOPPED` / `STILL_ALIVE` | la commande est passée en **une** chaîne, le jeton `CELLGUARD_EXEC` est aléatoire par exécution, un descendant survivant n'est jamais un succès |
+| **C2** — la preuve ignorait le code de sortie de `iptables -S` et ne comptait pas les enregistrements par famille | T94 (analyseur de champs, marqueurs `E\|fam\|n`, flux malformé) | un listing en échec est `unverified` (`listing_failed_v4:1`) ; une famille dont le marqueur ne correspond pas à ses enregistrements est `unverified` ; un enregistrement d'une autre famille ne salit pas celle qu'on prouve |
+| **C1** — un retour arrière validait l'ancien moteur avec la règle 1.0.12 (une seule famille suffisait) | T101 / T102 / T103 | un ancien moteur sans IPv6 ⇒ `ROLLBACK=failed`, `ROLLBACK_STEP=verify_old_failed`, `ROLLBACK_VERIFY_ERROR=v6_backend_missing` ; avec la règle 1.0.12 réintroduite (mutant) le même moteur est accepté (`ROLLBACK=ok`) ; des règles différentes ⇒ `ROLLBACK=failed` |
+| **C6** — la reprise d'un verrou mort n'était pas sous exclusion mutuelle ; un fichier d'arrêt pouvait être effacé par un démarrage concurrent | T96 à T100 | sans mutex prouvé (binaire absent ou `flock` qui accepte tout) **aucune** reprise n'est tentée ; pendant la section critique le mutex est réellement tenu (`flock -n` échoue) et aucun verrou n'est déplacé ; deux démarrages / deux arrêts simultanés laissent exactement un démon ; un arrêt visant une autre instance ne tue pas le démon en cours |
+
+Sections ajoutées : T96 (mutex absent ou menteur), T97 (A/B sur la reprise d'un
+verrou mort + mutant sans mutex), T98 (un démarrage n'efface pas l'arrêt du démon
+en cours), T99 (arrêt adressé à une autre instance), T100 (deux démarrages et deux
+arrêts simultanés), T101–T103 (retour arrière prouvé dans les deux familles),
+T94 (preuve : code de sortie et analyseur par famille).
 
 ## 7. Ce qui n'a pas été testé et pourquoi
 

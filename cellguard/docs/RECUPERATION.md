@@ -56,7 +56,33 @@ rules_v6=0
 RESULT=ok
 ```
 
+Un `.old` laissé par une installation interrompue n'est jamais détruit : il est
+déplacé dans `/data/adb/cellguard/rescue/backup.<horodatage>.<pid>` (trois copies
+les plus récentes conservées).
+
 ---
+
+### 3.4 Verrou du moteur : « busy » n'est pas une panne
+
+Le moteur protège ses décisions de verrou par un mutex noyau (`flock` sur
+`/data/adb/cellguard/.mutex`), **éprouvé avant usage**. Si aucun mutex sûr n'est
+disponible sur l'appareil (binaire absent, ou `flock` qui n'exclut pas
+réellement), le moteur **refuse** de reprendre un verrou laissé par une instance
+morte : la commande répond `RESULT=error` / `ERROR=busy`.
+
+C'est volontaire : reprendre un verrou sans exclusion mutuelle peut déplacer le
+verrou d'une instance vivante et lancer deux démons sur la même table. La
+récupération reste alors manuelle et explicite :
+
+```bash
+su -c '/data/adb/modules/cellguard/bin/cellguardctl lock-state'
+su -c '/data/adb/modules/cellguard/bin/cellguardctl daemon stop'
+```
+
+`lock-state` répond `free`, `live` ou `dead` avec l'identité du propriétaire
+(`pid` + heure de démarrage). Un verrou n'est cassé que par `lock-break <pid>
+<starttime>`, avec l'identité réellement affichée par `lock-state` — jamais par
+un `rm` à l'aveugle.
 
 ## 4. Désinstallation complète
 
@@ -89,9 +115,12 @@ nettoyage : `CLEAN_V4=clean|dirty|absent|unverified`, idem `CLEAN_V6`.
 Depuis la 1.0.12, seul `clean` autorise une conclusion : `absent` et `unverified`
 sont traités comme des refus, jamais comme « probablement propre ».
 
-Un `.old` laissé par une installation interrompue n'est jamais détruit : il est
-déplacé dans `/data/adb/cellguard/rescue/backup.<horodatage>.<pid>` (trois copies
-les plus récentes conservées).
+Depuis la 1.0.13, le comptage est fait **par famille** par un analyseur de champs
+et le code de sortie de `iptables -S` est vérifié : un listing en échec produit
+`unverified` (`listing_failed_v4:1`), et un flux d'enregistrements incohérent
+avec son marqueur de fin produit `record_malformed_v4` / `record_malformed_v6`.
+Une famille ne peut donc plus être déclarée propre parce qu'une commande a
+échoué silencieusement.
 
 ### 4.2 Application
 
