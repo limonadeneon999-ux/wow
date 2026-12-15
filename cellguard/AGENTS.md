@@ -433,6 +433,25 @@ Certificat 1.0.1 :
 - Valider le rendu visuel réel (captures, tailles d'écran, mode clair).
 - Vérifier l'installation du module depuis l'APK avec Magisk 31.
 
+## 1.0.15 — le balayage après commande coûte un grep, pas un fork par PID
+
+Le prix de C7 (un code de sortie 0 n'excuse plus un survivant) est un balayage
+de `/proc` **après chaque commande root**. La 1.0.14 en lançait un `grep` par
+processus : ≈ 400 ms sur 335 processus, davantage sur un téléphone. Même preuve,
+coût divisé par dix.
+
+- `marked_list()` fait **un** `grep -la` sur `/proc/[0-9]*/environ` et rend la
+  liste des porteurs du marqueur ; cette liste sert à compter **et** à tuer.
+- `alive()` lit `/proc/<pid>/stat` par redirection : plus de substitution de
+  commande (deux forks par PID).
+- La boucle de kill s'arrête dès qu'aucun porteur n'est vivant (un zombie est
+  mort) ; un enfant forké entre le grep et le kill est vu à la passe suivante.
+- Mesure : `an ordinary command is still accounted for` ≈ 0,11 s (spawn inclus)
+  contre ≈ 0,5 s avant. Verdicts inchangés : `RootShellCleanupTest` 15/15.
+- **Piège** : un processus gardé volontairement (`keepBackground`) hérite des
+  tubes de la commande ; un test qui le laisse vivre 30 s bloque la lecture
+  jusqu'à sa mort. Le tuer dans le test, ou ne pas garder ses tubes.
+
 ## 1.0.14 — les trois restes de l'audit 1.0.13, reproduits par mutation
 
 L'audit de la 1.0.13 laissait C2, C6 et C7 partiellement ouverts. Chaque défaut

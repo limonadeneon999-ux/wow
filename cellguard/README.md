@@ -10,14 +10,14 @@ réseau normal.
 
 > **Dépôt** : <https://github.com/limonadeneon999-ux/wow>
 > **Branche** : [`feature/cellguard-android-firewall`](https://github.com/limonadeneon999-ux/wow/tree/feature/cellguard-android-firewall)
-> **Release** : [`cellguard-v1.0.14`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.14)
-> **Version du code** : 1.0.14 (`versionCode` 15) — **publiée**, signée avec
-> l'identité officielle `6e69a381…fd92be` (la même que 1.0.1 → 1.0.13).
+> **Release** : [`cellguard-v1.0.15`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.15)
+> **Version du code** : 1.0.15 (`versionCode` 16) — **publiée**, signée avec
+> l'identité officielle `6e69a381…fd92be` (la même que 1.0.1 → 1.0.14).
 
-Téléchargements (version 1.0.14) :
+Téléchargements (version 1.0.15) :
 
-- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.14/cellguard-1.0.14.apk>
-- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.14/cellguard-module.zip>
+- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.15/cellguard-1.0.15.apk>
+- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.15/cellguard-module.zip>
 
 Les mêmes fichiers sont versionnés dans [`dist/`](dist) avec leurs empreintes
 ([`dist/SHA256SUMS`](dist/SHA256SUMS)).
@@ -26,19 +26,39 @@ Les mêmes fichiers sont versionnés dans [`dist/`](dist) avec leurs empreintes
 > versionnée dans ce dépôt public). La 1.0.1 est signée avec une **nouvelle
 > identité** et **ne peut pas remplacer la 1.0.0 en place** : il faut désinstaller
 > puis réinstaller, sans perdre les règles (le moteur les conserve). Les versions
-> 1.0.1 à 1.0.14 partagent cette identité : elles se mettent à jour normalement.
+> 1.0.1 à 1.0.15 partagent cette identité : elles se mettent à jour normalement.
 > Procédure et vérification : [docs/SECURITY.md](docs/SECURITY.md).
 
-### Artefacts 1.0.14 (dans `dist/`)
+### Artefacts 1.0.15 (dans `dist/`)
 
 | Fichier | Nature | Remarque |
 |---|---|---|
-| `cellguard-1.0.14.apk` | APK **release** (R8), clé de release (`CN=CELLGUARD`, `6e69a381…fd92be`) | Met à jour en place la 1.0.13. |
-| `cellguard-module.zip` | Module Magisk (`version=1.0.14`, `versionCode 15`) | Identique à `assets/cellguard-module.zip` dans l'APK (vérifié par `tools/build-all.sh`). |
+| `cellguard-1.0.15.apk` | APK **release** (R8), clé de release (`CN=CELLGUARD`, `6e69a381…fd92be`) | Met à jour en place la 1.0.14. |
+| `cellguard-module.zip` | Module Magisk (`version=1.0.15`, `versionCode 16`) | Identique à `assets/cellguard-module.zip` dans l'APK (vérifié par `tools/build-all.sh`). |
 | `SHA256SUMS` | Empreintes SHA-256 | `sha256sum -c SHA256SUMS`. |
 
 Les artefacts 1.0.10 de `dist-qa/` restent dans l'historique : signés avec une clé
 QA jetable, jamais publiés, à ne pas installer par-dessus une version officielle.
+
+### Nouveautés 1.0.15 — le balayage coûte un `grep`, pas un processus par PID
+
+La 1.0.14 balayait la table des processus **après chaque commande root** (le prix
+de C7 : un code de sortie 0 n'excuse plus un survivant). Ce balayage lançait un
+`grep` par processus — environ 400 ms sur 335 processus, et davantage sur un
+téléphone qui en compte le double. La 1.0.15 ne change pas ce que le balayage
+prouve, seulement son coût :
+
+- **Un seul `grep`** sur `/proc/[0-9]*/environ` remplace une boucle de `grep` ;
+  la liste des porteurs du marqueur est calculée une fois par passe et réutilisée
+  pour compter et tuer.
+- **`alive()` lit `/proc/<pid>/stat` en place** au lieu de passer par une
+  substitution de commande, qui forkait deux fois par PID.
+- **La boucle s'arrête dès qu'aucun porteur n'est vivant** (un zombie est mort) :
+  plus d'attente inutile de cinq passes.
+
+Mesure sur 335 processus : **≈ 400 ms → ≈ 40 ms** par commande. Les verdicts, les
+identités et les mutants de la 1.0.14 sont inchangés (`RootShellCleanupTest`, 15
+tests ; harnais 652 assertions).
 
 ### Nouveautés 1.0.14 — trois défauts résiduels, chacun reproduit par mutation
 

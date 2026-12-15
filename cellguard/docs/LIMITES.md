@@ -237,3 +237,16 @@ Conséquence : Android refuse d'installer la 1.0.1 par-dessus la 1.0.0
 Le module Magisk et `rules.conf` ne sont pas concernés : la protection continue
 pendant l'opération, et la 1.0.1 ré-adopte la configuration existante au premier
 lancement. Procédure : [SECURITY.md](SECURITY.md#4-procédure-de-migration-100--101).
+
+## Coût du balayage après commande (depuis la 1.0.15)
+
+Depuis la 1.0.14, chaque commande root se termine par un balayage de `/proc`
+qui prouve qu'elle n'a rien laissé derrière elle (C7). La 1.0.15 l'a ramené à
+**un seul `grep`** sur tous les `/proc/<pid>/environ` plus une lecture de
+`/proc/<pid>/stat` par processus, sans fork : mesuré **≈ 40 ms** sur 335
+processus (contre ≈ 400 ms avec un `grep` par PID), et un processus de plus
+(la sonde) par commande. Sur un téléphone qui compte ~700 processus, compter
+le double. C'est le prix de la garantie « une commande qui se termine ne peut
+pas laisser un processus vivant sans que ce soit dit » ; il n'y a pas de
+surveillance permanente, seulement ce balayage borné à la fin de chaque
+commande.
