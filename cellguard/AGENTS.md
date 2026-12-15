@@ -433,6 +433,50 @@ Certificat 1.0.1 :
 - Valider le rendu visuel réel (captures, tailles d'écran, mode clair).
 - Vérifier l'installation du module depuis l'APK avec Magisk 31.
 
+## 1.0.14 — les trois restes de l'audit 1.0.13, reproduits par mutation
+
+L'audit de la 1.0.13 laissait C2, C6 et C7 partiellement ouverts. Chaque défaut
+est reproduit par un **mutant** dans `engine-tests/run.sh` (le code d'avant est
+réinjecté, le test doit échouer dessus), puis corrigé. Aucune fonction validée
+n'a été refaite.
+
+- **C2 — une table partielle n'est pas une table propre.** `cellguard-proof.sh`
+  lit le code de sortie de `iptables -S` **avant** son texte, compte les
+  enregistrements **par famille** (champ par champ, marqueur `E|fam|n`) et rend
+  un verdict par famille : `clean`, `dirty` ou `unverified`. Un listing vide,
+  tronqué ou en échec est `unverified` même avec un statut 0. Seuls les résidus
+  CELLGUARD salissent une famille : une règle d'Android, de netd ou d'un VPN
+  n'entre pas dans le compte.
+- **C6 — libération du verrou sous le mutex.** `cellguardd` prend le mutex
+  partagé pour libérer son verrou, et seulement si le fichier porte encore son
+  identité (PID + starttime) : un propriétaire sortant ne peut plus effacer le
+  verrou d'une instance plus récente. `takeover_stale` identifie le fichier
+  **après** l'avoir déplacé (rename d'abord, un seul gagnant).
+- **C7 — l'identité est lue au lancement, pas au nettoyage.** `RootShell` lit
+  `/proc/<pid>/stat` juste après `start()` et transporte cette valeur jusqu'au
+  balayage : relire la date de démarrage au moment du nettoyage comparait
+  l'identité du **nouveau** propriétaire du PID. Une identité illisible n'est
+  jamais comparée (`start=` vide ⇒ le script ne gèle pas la racine, verdict
+  `UNKNOWN`). Le script distingue `IDENTITY=1` (nôtre, gelée), `0` (PID
+  réutilisé : ni gel ni kill), `gone` (finie d'elle-même : le balayage par
+  marqueur fait la preuve) et `?` (jamais lue : aucune preuve).
+- **C7 — un code de sortie 0 n'excuse plus un survivant.** `exec(command,
+  keepBackground = false)` : seul un appelant qui l'annonce **avant**
+  l'exécution peut conserver un processus (`daemon restart`, installeur). Une
+  commande qui échoue (statut ≠ 0, expiration, annulation) possède tout son
+  arbre, même si son shell est sorti en 0 entre-temps.
+- **Pièges rencontrés** (à ne pas réintroduire) :
+  - Un processus arrêté est **zombie** (`/proc/<pid>/stat` = `Z`) jusqu'au
+    reap : `kill -0` réussit encore. Un test qui attend un arrêt doit attendre
+    la **réponse du moteur** (`daemon=0`), pas la disparition du PID.
+  - `touch stop` (fichier vide) n'est plus une demande d'arrêt : une demande
+    nomme une instance. Les anciens tests T10/T34 ont été mis à jour.
+  - Un `sleep` dans un test est une fenêtre d'observation, pas une
+    synchronisation : pour un arrêt, la preuve est l'état publié par le moteur.
+- **État des tests** : `engine-tests/run.sh` → **652 assertions / 108 sections
+  vertes** ;
+  `:app:testDebugUnitTest` → **280 tests verts**.
+
 ## 1.0.13 — exclusion mutuelle réelle, retour arrière prouvé dans les deux familles
 
 Corrections ciblées d'un audit indépendant (C1, C2, C6, C7). Pas de refonte.

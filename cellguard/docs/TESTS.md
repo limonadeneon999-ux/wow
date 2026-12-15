@@ -21,7 +21,7 @@ Commande :
 ./gradlew :app:testDebugUnitTest
 ```
 
-Résultat : **265 tests, 265 réussis, 0 échec** (BUILD SUCCESSFUL, 1.0.13).
+Résultat : **280 tests, 280 réussis, 0 échec** (BUILD SUCCESSFUL, 1.0.14).
 
 | Classe | Couverture |
 |---|---|
@@ -37,6 +37,7 @@ Résultat : **265 tests, 265 réussis, 0 échec** (BUILD SUCCESSFUL, 1.0.13).
 | `EngineDumpParserTest` (6) | extraction des UID bloqués du `dump` (section config uniquement) ; section absente, dump tronqué, entrée malformée, doublon, UID non applicatif ou ligne inconnue ⇒ **inconnu** (`null`), jamais une liste vide ; configuration réellement vide ⇒ liste vide |
 | `ProtocolStrictnessTest` (13) | réponse complète ⇒ `ACTIVE` ; clé dupliquée, clé obligatoire absente, réponse tronquée ⇒ `PROTOCOL_INCOMPLETE` ; protocole supérieur ⇒ `PROTOCOL_UNSUPPORTED` (jamais interprété), protocole inférieur ou absent ⇒ `MODULE_OUTDATED` ; `config_error` ⇒ `CONFIG_INVALID` ; `snapshot=racy` ⇒ `SNAPSHOT_UNSTABLE` ; famille illisible jamais comptée vide ; source des interfaces exposée |
 | `EngineRepositoryInstallTest` (7) | verdict de l'installeur : succès complet accepté ; sortie tronquée, expiration, code non nul ou réponse ambiguë ⇒ échec ; commande annulée dont un descendant survit ⇒ `descendants_still_alive`, jamais un succès |
+| `RootShellCleanupTest` (15) | nettoyage d'arbre : l'identité du processus est celle lue **au lancement** (vide ou non numérique ⇒ jamais comparée, aucun gel) ; `IDENTITY=gone` (finie d'elle-même) et `IDENTITY=0` (numéro réutilisé, ni gelé ni tué) laissent le balayage par marqueur faire la preuve ; `IDENTITY=?`, gel raté, table illisible ou sonde inachevée ⇒ jamais `STOPPED` ; un processus étranger dont le numéro a été réutilisé survit ; un porteur du marqueur est balayé quand la racine a disparu ; un code de sortie 0 **sans** option ne conserve rien, **avec** option conserve et le nomme, un échec ne conserve jamais rien, une annulation non plus |
 | `NetworkMonitorTest` (6) | refus d'enregistrement du `NetworkCallback` **signalé** (jamais avalé), nouvelle tentative puis reprise avec relevé frais, désenregistrement à l'annulation, événements transmis, relevé illisible ⇒ `readFailed`, liste d'interfaces illisible ⇒ `null` |
 | `EngineCoordinatorTest` (31) | coordonnateur avec moteur simulé : liste d'interfaces **toujours** relue du moteur (cache jamais une preuve), correction d'un `interfaces.conf` modifié, poussée après réinstallation du module, synchronisation non confirmée ⇒ `ERROR`, statut incomplet ⇒ `ERROR`, relevé `racy` jamais stable, `mutate` refusé si les interfaces ne sont pas confirmées, candidat rejeté ⇒ configuration conservée, `restartDaemon` exige un statut complet, abonnement réseau perdu ⇒ `ERROR` puis `CHECKING` |
 
@@ -60,7 +61,7 @@ Harnais : `engine-tests/run.sh` + `engine-tests/seed.py`, avec de faux binaires
 cd cellguard/engine-tests && ./run.sh
 ```
 
-Résultat : **587 assertions, 587 réussies, 0 échec** (106 sections, 1.0.13).
+Résultat : **652 assertions, 652 réussies, 0 échec** (108 sections, 1.0.14).
 
 Le faux `iptables` accepte une injection de panne (`FAKE_FAIL="N:CELLGUARD4_B,I:OUTPUT,…"`)
 qui permet de tester réellement les chemins d'échec : création de chaîne,
@@ -678,6 +679,36 @@ verrou mort + mutant sans mutex), T98 (un démarrage n'efface pas l'arrêt du d�
 en cours), T99 (arrêt adressé à une autre instance), T100 (deux démarrages et deux
 arrêts simultanés), T101–T103 (retour arrière prouvé dans les deux familles),
 T94 (preuve : code de sortie et analyseur par famille).
+
+## 6.13 Audit 1.0.14 — les trois restes (C2, C6, C7), reproduits par mutation
+
+L'audit de la 1.0.13 avait laissé trois points ouverts. Pour chacun, le test
+**échoue sur le code d'avant** : le harnais réinjecte le défaut (`engine-tests/mutate.py`,
+ou un mutant écrit à côté) et vérifie que le test le voit. Un test qui ne passe
+que sur le code corrigé ne prouve rien du défaut.
+
+| Défaut | Reproduit par | Ce que le test vérifie |
+|---|---|---|
+| **C2** — une table partielle, avec un code de sortie 0, pouvait être déclarée `clean` | T105 (liste partielle + statut 0), T92 (statut ≠ 0), T93 (réponse vide nommée), T94 (comptage par famille), T95 (seuls les résidus CELLGUARD salissent) | une liste partielle ou vide est `unverified`, jamais `clean` ; une famille dont le marqueur `E\|fam\|n` ne correspond pas à ses enregistrements est `unverified` ; une règle d'Android/netd/VPN ne salit pas la famille |
+| **C6** — la libération du verrou ne passait pas par le mutex partagé ; un propriétaire sortant pouvait effacer le verrou d'une instance plus récente | T97 (A/B sur la reprise d'un verrou mort, **mutant sans mutex**), T100 (deux démarrages et deux arrêts simultanés) | sans mutex prouvé aucune reprise n'est tentée ; pendant la section critique le mutex est réellement tenu ; deux départs simultanés laissent exactement un démon |
+| **C6** — un démarrage pouvait effacer l'arrêt du démon en cours | T98 (l'arrêt nomme l'instance), T108 (une demande périmée n'atteint jamais l'instance suivante) | une demande nommant une autre date de démarrage, un PID seul, une date non numérique ou une ligne en trop ne sont pas des demandes ; l'instance qui possède le verrou efface les demandes périmées |
+| **C7** — l'identité du processus était relue au moment du nettoyage (PID réutilisé ⇒ comparaison avec le nouveau propriétaire) | T106 (quatre demandes qui ne nomment pas l'instance, puis **mutant 1.0.13** de `stop_requested`), `RootShellCleanupTest` (JVM) | une identité lue au lancement est transportée telle quelle ; `start=` vide ou non numérique n'est jamais comparé ; `IDENTITY=0` n'est ni gelé ni tué ; `IDENTITY=gone` laisse le balayage par marqueur faire la preuve ; `IDENTITY=?` ne prouve rien |
+| **C7** — un code de sortie 0 excusait tout processus survivant | T107 (**mutant 1.0.13** de l'ordre d'écriture : la demande est écrite avant la vérification d'identité), `RootShellCleanupTest` | une commande qui échoue ne conserve rien, même avec l'option ; un code 0 sans option balaie le survivant ; l'option garde le processus et le verdict le nomme |
+
+Tests JVM ajoutés : `RootShellCleanupTest` (15) — identité construite avec la
+valeur lue au lancement, identité vide ou non numérique jamais comparée, verdicts
+`gone` / `0` / `?` / gel raté / table illisible / sonde inachevée, processus
+étranger dont le numéro a été réutilisé ni gelé ni tué, porteur du marqueur balayé
+quand la racine a disparu, sortie propre sans option, échec avec option,
+annulation avec option, commande ordinaire toujours comptée.
+
+Sections du harnais ajoutées ou réécrites : T92–T95 (preuve par famille), T97
+(reprise de verrou déterministe, mutant sans mutex), T100 (concurrence),
+T105 (table partielle + statut 0), T106 (une demande nomme l'instance, mutant
+1.0.13), T107 (un refus ne laisse pas de demande, mutant d'ordre), T108 (une
+demande périmée n'atteint pas l'instance suivante). T10 et T34 ont été mis à jour :
+un fichier d'arrêt **vide** n'est plus une demande, l'arrêt passe par
+`cellguardctl daemon stop` et attend la réponse du moteur.
 
 ## 7. Ce qui n'a pas été testé et pourquoi
 

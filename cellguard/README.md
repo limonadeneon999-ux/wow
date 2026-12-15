@@ -10,14 +10,14 @@ réseau normal.
 
 > **Dépôt** : <https://github.com/limonadeneon999-ux/wow>
 > **Branche** : [`feature/cellguard-android-firewall`](https://github.com/limonadeneon999-ux/wow/tree/feature/cellguard-android-firewall)
-> **Release** : [`cellguard-v1.0.13`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.13)
-> **Version du code** : 1.0.13 (`versionCode` 14) — **publiée**, signée avec
-> l'identité officielle `6e69a381…fd92be` (la même que 1.0.1 → 1.0.12).
+> **Release** : [`cellguard-v1.0.14`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.14)
+> **Version du code** : 1.0.14 (`versionCode` 15) — **publiée**, signée avec
+> l'identité officielle `6e69a381…fd92be` (la même que 1.0.1 → 1.0.13).
 
-Téléchargements (version 1.0.13) :
+Téléchargements (version 1.0.14) :
 
-- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.13/cellguard-1.0.13.apk>
-- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.13/cellguard-module.zip>
+- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.14/cellguard-1.0.14.apk>
+- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.14/cellguard-module.zip>
 
 Les mêmes fichiers sont versionnés dans [`dist/`](dist) avec leurs empreintes
 ([`dist/SHA256SUMS`](dist/SHA256SUMS)).
@@ -26,19 +26,50 @@ Les mêmes fichiers sont versionnés dans [`dist/`](dist) avec leurs empreintes
 > versionnée dans ce dépôt public). La 1.0.1 est signée avec une **nouvelle
 > identité** et **ne peut pas remplacer la 1.0.0 en place** : il faut désinstaller
 > puis réinstaller, sans perdre les règles (le moteur les conserve). Les versions
-> 1.0.1 à 1.0.13 partagent cette identité : elles se mettent à jour normalement.
+> 1.0.1 à 1.0.14 partagent cette identité : elles se mettent à jour normalement.
 > Procédure et vérification : [docs/SECURITY.md](docs/SECURITY.md).
 
-### Artefacts 1.0.13 (dans `dist/`)
+### Artefacts 1.0.14 (dans `dist/`)
 
 | Fichier | Nature | Remarque |
 |---|---|---|
-| `cellguard-1.0.13.apk` | APK **release** (R8), clé de release (`CN=CELLGUARD`, `6e69a381…fd92be`) | Met à jour en place la 1.0.12. |
-| `cellguard-module.zip` | Module Magisk (`version=1.0.13`, `versionCode 14`) | Identique à `assets/cellguard-module.zip` dans l'APK (vérifié par `tools/build-all.sh`). |
+| `cellguard-1.0.14.apk` | APK **release** (R8), clé de release (`CN=CELLGUARD`, `6e69a381…fd92be`) | Met à jour en place la 1.0.13. |
+| `cellguard-module.zip` | Module Magisk (`version=1.0.14`, `versionCode 15`) | Identique à `assets/cellguard-module.zip` dans l'APK (vérifié par `tools/build-all.sh`). |
 | `SHA256SUMS` | Empreintes SHA-256 | `sha256sum -c SHA256SUMS`. |
 
 Les artefacts 1.0.10 de `dist-qa/` restent dans l'historique : signés avec une clé
 QA jetable, jamais publiés, à ne pas installer par-dessus une version officielle.
+
+### Nouveautés 1.0.14 — trois défauts résiduels, chacun reproduit par mutation
+
+L'audit de la 1.0.13 a laissé trois points ouverts. Chacun est corrigé ici, et
+chaque test qui le couvre **échoue sur le code d'avant** (mutant réintroduit dans
+le harnais, détail dans [docs/TESTS.md](docs/TESTS.md) §6.13).
+
+1. **C2 — une table partielle pouvait être dite `clean`.** Un `iptables -S` qui
+   sort en 0 mais n'énumère qu'une partie de ses chaînes n'est pas une preuve :
+   `bin/cellguard-proof.sh` lit désormais le code de sortie **avant** le texte,
+   compte les enregistrements **par famille** (champ par champ, marqueur
+   `E|fam|n`) et rend un verdict par famille — `clean`, `dirty` ou `unverified`.
+   Une réponse partielle, vide ou illisible est `unverified`, jamais `clean` ;
+   seuls les résidus CELLGUARD salissent une famille, pas les règles d'Android,
+   de netd ou d'un VPN.
+2. **C6 — la libération du verrou n'était pas sous le mutex partagé.** Un
+   propriétaire sortant pouvait effacer un verrou qu'une instance plus récente
+   venait de reprendre. `bin/cellguardd` libère maintenant son verrou **sous le
+   mutex**, et seulement s'il porte encore son identité (PID + date de démarrage).
+   Un fichier d'arrêt nomme lui aussi l'instance visée.
+3. **C7 — une identité lue trop tard, et un code de sortie qui excusait tout.**
+   La date de démarrage du processus était relue au moment du nettoyage : si le
+   PID avait été réutilisé entre-temps, c'était l'identité du **nouveau**
+   propriétaire qui était comparée. `RootShell` lit l'identité **une fois, au
+   lancement**, et la transporte inchangée ; une identité illisible n'est jamais
+   comparée (aucun gel, verdict `UNKNOWN`) ; et un code de sortie 0 n'excuse plus
+   un processus survivant : le processus d'arrière-plan doit être autorisé
+   **avant** l'exécution (`keepBackground`), ce que seuls le démarrage du démon et
+   l'installeur font. Une commande qui échoue ne conserve jamais rien.
+
+Tests : **652 assertions** (108 scénarios) vertes, **280 tests unitaires** JVM verts.
 
 ### Nouveautés 1.0.13 — une reprise de verrou a une exclusion mutuelle, un retour arrière doit tout prouver
 
