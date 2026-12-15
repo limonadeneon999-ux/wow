@@ -97,7 +97,13 @@ class EngineRepository(
      * UIDs the engine is currently configured to block, or null when the dump
      * cannot be read as a whole. Null is "unknown", never "nothing blocked".
      */
-    override suspend fun restartDaemon(): EngineCommand = execute("$CTL daemon restart")
+    /**
+     * The daemon is the one process CELLGUARD starts on purpose: the caller says
+     * so before the command runs, so a successful restart is not undone by the
+     * cleanup. A restart that fails keeps nothing: its tree is swept.
+     */
+    override suspend fun restartDaemon(): EngineCommand =
+        execute("$CTL daemon restart", keepBackground = true)
 
     override suspend fun installModule(): CommandResult = withContext(Dispatchers.IO) {
         val zip = File(context.cacheDir, "cellguard-module.zip")
@@ -111,11 +117,18 @@ class EngineRepository(
             archive.getInputStream(entry).use { input -> script.outputStream().use { input.copyTo(it) } }
         }
         if (!SAFE_CACHE_FILE.matches(script.absolutePath)) return@withContext CommandResult(false, "bad_path")
-        installOutcome(shell.exec("sh '${script.absolutePath}' '${zip.absolutePath}' '$digest'"))
+        // The installer starts the engine daemon and proves it runs: that daemon
+        // is expected, and only a successful install is allowed to keep it.
+        installOutcome(
+            shell.exec(
+                "sh '${script.absolutePath}' '${zip.absolutePath}' '$digest'",
+                keepBackground = true,
+            ),
+        )
     }
 
-    private suspend fun execute(command: String): EngineCommand {
-        val result = shell.exec(command)
+    private suspend fun execute(command: String, keepBackground: Boolean = false): EngineCommand {
+        val result = shell.exec(command, keepBackground)
         if (!result.cleanupProven) {
             // The command was stopped but its tree is not accounted for: nothing it
             // printed can be trusted as its final word.

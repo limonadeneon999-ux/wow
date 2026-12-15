@@ -102,6 +102,8 @@ cg_mutex_acquire() { # cg_mutex_acquire <dir> [wait-seconds]
         CG_MUTEX_ERROR=mutex_busy
         return 1
     fi
+    # Read by the caller (and by cellguardctl's lock_error), not in this file.
+    # shellcheck disable=SC2034
     CG_MUTEX_ERROR=""
     return 0
 }

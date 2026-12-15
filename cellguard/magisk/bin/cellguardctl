@@ -20,7 +20,7 @@ LOCK="$STATE/.lock"
 . "$MODDIR/bin/cellguard-mutex.sh" 2>/dev/null || . "$(dirname "$0")/cellguard-mutex.sh"
 PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
-VERSION="1.0.13"
+VERSION="1.0.14"
 LAST_ERROR=""
 WARNING=""
 PROOF_REASON=""
@@ -224,6 +224,7 @@ lock_acquire() {
             # must not act as if it did.
             if lock_owned; then
                 LOCK_DEPTH=1
+                test_hook lock-acquired
                 return 0
             fi
         fi
@@ -233,6 +234,7 @@ lock_acquire() {
             # steps: they run under the mutex, or not at all. The mutex is taken
             # for the decision only — holding it while waiting would stop the
             # daemon from claiming its own lock and deadlock the start.
+            test_hook before-mutex
             if ! cg_mutex_acquire "$STATE" 20; then
                 log "lock: no mutex (${CG_MUTEX_ERROR:-unknown}); refusing to take over"
                 LOCK_REASON=no_mutex
@@ -242,7 +244,7 @@ lock_acquire() {
             case "$(lock_state)" in
                 dead)
                     ident=$(lock_ident "$LOCK" 2>/dev/null) || ident=""
-                    test_pause
+                    test_hook takeover-read
                     lock_takeover_stale "$ident" && took=0
                     ;;
                 orphan)
@@ -251,7 +253,7 @@ lock_acquire() {
                     # The age rule is bounded to that legacy shape.
                     age=$(lock_age)
                     if [ "$age" -ge 5 ]; then
-                        test_pause
+                        test_hook takeover-read
                         lock_takeover_stale "" && took=0
                     fi
                     ;;
@@ -269,14 +271,16 @@ lock_acquire() {
     done
 }
 
-# A deliberate delay, used only by the concurrency tests to place a second
-# instance exactly where the race used to be. It has no effect unless the
-# variable is set, and it is never read from the configuration.
-test_pause() {
-    case "${CELLGUARD_TEST_PAUSE_MS:-}" in ''|*[!0-9]*) return 0 ;; esac
-    ms=$CELLGUARD_TEST_PAUSE_MS
-    [ "$ms" -gt 0 ] 2>/dev/null || return 0
-    sleep "$((ms / 1000)).$(printf '%03d' $((ms % 1000)))"
+# A test-only rendezvous, not a delay: when CELLGUARD_TEST_HOOK names an
+# executable it is run with the name of each instrumented point, before that
+# point's work. The concurrency tests park an instance at an exact interleaving
+# and release it from the harness, so the order of two events is proven instead
+# of timed. Nothing on a device sets the variable, and it is never read from the
+# configuration.
+test_hook() { # test_hook <point>
+    [ -n "${CELLGUARD_TEST_HOOK:-}" ] || return 0
+    [ -x "$CELLGUARD_TEST_HOOK" ] || return 0
+    "$CELLGUARD_TEST_HOOK" "$1" 2>/dev/null || true
 }
 
 # A command may need the lock and call another command that needs it too: the
@@ -369,6 +373,7 @@ config_gen() {
         echo "sha256-$h"
         return 0
     fi
+    # shellcheck disable=SC2046  # the split is the point: crc and length.
     set -- $(cksum "$CONF" 2>/dev/null)
     if [ -n "${1:-}" ] && [ -n "${2:-}" ]; then
         echo "crc-$1-$2"
@@ -1738,13 +1743,6 @@ cmd_daemon() {
             lock_acquire 20 || { echo "RESULT=error"; lock_error; return 1; }
             pid=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
             want=$(sed -n '2p' "$PIDFILE" 2>/dev/null)
-            # The request names the instance it is for. A daemon that starts
-            # later clears it only once it owns the lock, so a start can never
-            # erase a stop aimed at the instance that is still running.
-            case "$pid" in
-                ''|*[!0-9]*) : ;;
-                *) printf '%s\n%s\n' "$pid" "$want" > "$STATE/stop" 2>/dev/null ;;
-            esac
             case "$pid" in
                 ''|*[!0-9]*)
                     rm -f "$PIDFILE" 2>/dev/null
@@ -1754,10 +1752,20 @@ cmd_daemon() {
                     ;;
             esac
             if pid_is_cellguardd "$pid"; then
+                # The identity is read *before* anything is written. A request is
+                # only ever addressed to a process whose identity was proven, so a
+                # refusal cannot leave a file behind that would stop whichever
+                # process receives that PID later.
+                live=$(proc_starttime "$pid" 2>/dev/null) || live=""
+                if [ -z "$live" ]; then
+                    lock_release
+                    echo "RESULT=error"; echo "ERROR=pid_unverifiable"
+                    return 1
+                fi
                 case "$want" in
                     ''|*[!0-9]*) : ;;
                     *)
-                        if [ "$(proc_starttime "$pid" 2>/dev/null)" != "$want" ]; then
+                        if [ "$live" != "$want" ]; then
                             # The PID now belongs to another cellguardd instance:
                             # signalling it would kill a daemon we were not asked
                             # to stop.
@@ -1767,6 +1775,26 @@ cmd_daemon() {
                         fi
                         ;;
                 esac
+                # The request names the instance it is for, and is written at a
+                # private path then renamed into place: a daemon never reads a
+                # half-written request, and the file is re-read to prove it names
+                # exactly the process about to be signalled.
+                cand="$STATE/stop.$$"
+                rm -f "$cand" 2>/dev/null
+                written=0
+                if printf '%s\n%s\n' "$pid" "$live" > "$cand" 2>/dev/null &&
+                    mv -f "$cand" "$STATE/stop" 2>/dev/null; then
+                    c1=$(sed -n '1p' "$STATE/stop" 2>/dev/null)
+                    c2=$(sed -n '2p' "$STATE/stop" 2>/dev/null)
+                    [ "$c1" = "$pid" ] && [ "$c2" = "$live" ] && written=1
+                fi
+                rm -f "$cand" 2>/dev/null
+                if [ "$written" != 1 ]; then
+                    rm -f "$STATE/stop" 2>/dev/null
+                    lock_release
+                    echo "RESULT=error"; echo "ERROR=stop_unwritten"
+                    return 1
+                fi
                 kill "$pid" 2>/dev/null
                 if ! wait_pid_gone "$pid" 40; then
                     # The stop file asks for a clean exit; a process that ignores

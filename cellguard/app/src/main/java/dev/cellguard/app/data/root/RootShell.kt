@@ -78,7 +78,15 @@ class RootShell(
                 descendants == Descendants.INTENTIONAL_BACKGROUND
     }
 
-    suspend fun exec(command: String): ShellResult = withContext(Dispatchers.IO) {
+    /**
+     * Runs [command] and accounts for everything it started.
+     *
+     * [keepBackground] is the caller saying, before the command runs, that this
+     * command is *allowed* to leave a process behind on purpose (the engine
+     * daemon). Without it a survivor is never excused: a command that ends with
+     * a zero status still owns its tree, and anything left alive is swept.
+     */
+    suspend fun exec(command: String, keepBackground: Boolean = false): ShellResult = withContext(Dispatchers.IO) {
         // Every command carries a marker in its environment, so a cancelled
         // command can be followed into the processes that were exec'd from it.
         // The token is unpredictable: another process on the device must not be
@@ -91,6 +99,11 @@ class RootShell(
             return@withContext ShellResult(-1, "spawn_failed: ${error.message}")
         }
         runCatching { process.outputStream.close() }
+        // The identity of the process this command started is read *now*, once,
+        // and carried unchanged to the cleanup. Reading it later would read
+        // whatever process holds that PID by then — the reuse the cleanup is
+        // supposed to detect.
+        val rootStart = startTimeOf(process.pid())
         val output = StringBuilder()
         val size = AtomicInteger(0)
         val truncated = AtomicBoolean(false)
@@ -130,9 +143,17 @@ class RootShell(
                 // daemon it started); a timeout, a cancellation or an exception
                 // owns everything the command started, even when its parent had
                 // already exited when the cancellation was noticed.
-                val clean = result?.timedOut == false
+                val clean = result?.timedOut == false && result?.exitCode == 0
                 val cleanupDeadline = System.nanoTime() + CLEANUP_BUDGET_MS * 1_000_000L
-                val descendants = terminate(process, reader, token, clean, cleanupDeadline)
+                val descendants = terminate(
+                    process = process,
+                    reader = reader,
+                    token = token,
+                    rootStart = rootStart,
+                    keepBackground = keepBackground,
+                    cleanExit = clean,
+                    deadline = cleanupDeadline,
+                )
                 result = result?.copy(descendants = descendants)
             }
         }
@@ -173,14 +194,21 @@ class RootShell(
         process: Process,
         reader: Thread,
         token: String,
+        rootStart: String,
+        keepBackground: Boolean,
         cleanExit: Boolean,
         deadline: Long,
     ): Descendants {
-        // A command that ended by itself may have left a deliberate background
-        // process (the daemon it started). That process is not an orphan and must
-        // not be killed — but calling it "stopped" would claim that a live daemon
-        // is gone, so the verdict names what it is.
-        if (cleanExit) {
+        // One path leaves a process behind on purpose: the command ended with a
+        // zero status *and* the caller said beforehand that it may keep what it
+        // started (the engine daemon). That process is not an orphan and must not
+        // be killed — but calling it "stopped" would claim a live daemon is gone,
+        // so the verdict names what it is.
+        //
+        // A clean exit the caller did not vouch for, and every failure — a
+        // non-zero status, a timeout, a cancellation — own their tree: a process
+        // left behind by a command that failed is not a deliberate one.
+        if (cleanExit && keepBackground) {
             joinBounded(reader, minOf(READ_GRACE_MS, remaining(deadline)))
             return Descendants.INTENTIONAL_BACKGROUND
         }
@@ -188,7 +216,7 @@ class RootShell(
         // gone its children are reparented, and the links that identify them are
         // lost. The cleanup runs first, and the destroy below is the fallback for
         // when it cannot run at all.
-        val verdict = killMarkedProcesses(token, process.pid(), deadline)
+        val verdict = killMarkedProcesses(token, process.pid(), rootStart, deadline)
         runCatching { process.destroy() }
         if (awaitExit(process, minOf(KILL_GRACE_MS, remaining(deadline))) == null) {
             runCatching { process.destroyForcibly() }
@@ -221,12 +249,19 @@ class RootShell(
      * nothing and answer "0 alive", which is a false proof. Nothing is passed as
      * a positional argument here.
      */
-    private fun killMarkedProcesses(token: String, rootPid: Long, deadline: Long): Descendants {
+    private fun killMarkedProcesses(
+        token: String,
+        rootPid: Long,
+        rootStart: String,
+        deadline: Long,
+    ): Descendants {
         val budget = remaining(deadline)
         if (budget <= 0) return Descendants.NOT_STOPPED
         if (rootPid <= 0) return Descendants.NOT_STOPPED
         require(TOKEN_PATTERN.matches(token)) { "invalid token" }
-        val rootStart = startTimeOf(rootPid)
+        // The identity read at launch is the only one used. When it could not be
+        // read, the sweep still runs on the marker — that needs no PID — but the
+        // root is never frozen and the verdict cannot be "stopped".
         val script = cleanupScript(token, rootPid, rootStart)
         val probe = try {
             ProcessBuilder(commandLine(script)).redirectErrorStream(true).start()
@@ -253,8 +288,13 @@ class RootShell(
 
     /**
      * The probe's verdict. Every answer that is not a complete, coherent
-     * "frozen, identified, nothing alive, table fully readable" is a failure to
-     * prove — never a success by default.
+     * "identified as far as it can be, nothing alive, table fully readable" is a
+     * failure to prove — never a success by default.
+     *
+     * The root is expected to be gone: a command that ended by itself leaves
+     * nothing to freeze, and the marker sweep is the whole account. A root that
+     * could not be identified at launch ("?") is the opposite case: the PID may
+     * be anyone's, so nothing is claimed whatever the counters say.
      */
     internal fun verdictOf(text: String, finished: Boolean): Descendants {
         if (!finished) return Descendants.NOT_STOPPED
@@ -264,10 +304,19 @@ class RootShell(
         val frozen = field("FROZEN") ?: return Descendants.UNKNOWN
         val unknown = field("UNKNOWN") ?: return Descendants.UNKNOWN
         val alive = field("ALIVE") ?: return Descendants.UNKNOWN
-        // A process table that could not be read in full, a PID that is no longer
-        // the one this command started, or a root that could not be frozen: in
-        // each case the tree is not accounted for, whatever the counter says.
-        if (identity != "1" || frozen != "1" || unknown != "0") return Descendants.UNKNOWN
+        // A process table that could not be read in full is never a proof.
+        if (unknown != "0") return Descendants.UNKNOWN
+        when (identity) {
+            // Proven to be the process this command started: it must also have
+            // been frozen, or the tree could have grown under the sweep.
+            "1" -> if (frozen != "1") return Descendants.UNKNOWN
+            // Gone by itself, or the number now belongs to another process: there
+            // is nothing to freeze and no tree of ours to walk. A probe that says
+            // it froze such a root is incoherent, and an incoherent answer is not
+            // a proof.
+            "gone", "0" -> if (frozen != "0") return Descendants.UNKNOWN
+            else -> return Descendants.UNKNOWN
+        }
         if (alive == "0") return Descendants.STOPPED
         return if (alive.toIntOrNull() != null) Descendants.STILL_ALIVE else Descendants.UNKNOWN
     }
@@ -279,15 +328,18 @@ class RootShell(
         rest.split(' ').getOrNull(19)?.takeIf { it.all(Char::isDigit) } ?: ""
     }.getOrDefault("")
 
-    private fun cleanupScript(token: String, rootPid: Long, rootStart: String): String {
-        val start = if (rootStart.all(Char::isDigit)) rootStart else ""
+    internal fun cleanupScript(token: String, rootPid: Long, rootStart: String): String {
+        // An identity that is not a number is no identity: the script then
+        // compares nothing and refuses to treat the root as this command's.
+        val start = if (rootStart.isNotEmpty() && rootStart.all(Char::isDigit)) rootStart else ""
         return buildString {
             // Literals, never positional parameters: Magisk's su -c glues
             // everything after the command onto the command itself.
             append("root=").append(rootPid).append('\n')
             append("start=").append(start).append('\n')
             append("token=").append(token).append('\n')
-            append("ident=1\nfrozen=0\nunk=0\n")
+            // Pre-seeded so an early exit still answers: "?" is never a claim.
+            append("ident=?\nfrozen=0\nunk=0\n")
             append("if [ ! -r /proc/self/stat ]; then echo 'IDENTITY=?'; echo 'FROZEN=0'; echo 'UNKNOWN=1'; echo 'ALIVE=?'; exit 0; fi\n")
             append("stat_of() {\n")
             append("    line=\"\"\n")
@@ -316,11 +368,17 @@ class RootShell(
             append("    return 1\n")
             append("}\n")
             append("cur=\$(stat_of \"\$root\") || cur=\"\"\n")
-            append("if [ -z \"\$cur\" ]; then\n")
-            append("    ident=0\n")
+            append("if [ -z \"\$start\" ]; then\n")
+            // The identity was never read at launch: nothing here can prove the
+            // PID is ours, so it is never frozen and never killed as the root.
+            append("    ident=?\n")
+            append("elif [ -z \"\$cur\" ]; then\n")
+            // The process ended by itself. That is not an unproven identity: the
+            // marker sweep below accounts for what it left.
+            append("    ident=gone\n")
             append("else\n")
             append("    set -- \$cur\n")
-            append("    [ -n \"\$start\" ] && [ \"\${2:-}\" != \"\$start\" ] && ident=0\n")
+            append("    if [ \"\${2:-}\" = \"\$start\" ]; then ident=1; else ident=0; fi\n")
             append("fi\n")
             append("if [ \"\$ident\" = 1 ]; then\n")
             append("    kill -STOP \"\$root\" 2>/dev/null && frozen=1\n")

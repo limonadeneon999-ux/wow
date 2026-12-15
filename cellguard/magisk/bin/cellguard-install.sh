@@ -97,6 +97,7 @@ read_config() { # read_config <file>
         esac
     done < "$conf"
     [ -n "$CF_ENABLED" ] || { CF_ERR="missing_enabled"; return 1; }
+    # shellcheck disable=SC2034  # CF_ERR is the caller's diagnostic.
     [ -n "$CF_MODE" ] || { CF_ERR="missing_mode"; return 1; }
     # Canonical order, so the comparison with blocked_set is a set comparison.
     CF_UIDS=$(printf '%s\n' $CF_UIDS | sort -n | tr '\n' ' ' | sed 's/ $//')

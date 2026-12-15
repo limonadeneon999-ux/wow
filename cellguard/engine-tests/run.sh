@@ -96,6 +96,70 @@ make_module_zip() { # make_module_zip -> $WORK/mod.zip, scripts made host-runnab
 
 # Simulate another process holding the engine lock. The lock is a file naming
 # its owner (pid + start time), so the fixture names a live instance.
+# A barrier, not a delay: wait until an event file exists. The bound is only a
+# guard so a broken test fails instead of hanging — the event itself is the
+# synchronisation.
+wait_for_file() { # wait_for_file <path> <seconds>
+    i=0
+    lim=$(( $2 * 20 ))
+    while [ ! -e "$1" ]; do
+        i=$((i + 1))
+        [ "$i" -ge "$lim" ] && return 1
+        sleep 0.05
+    done
+    return 0
+}
+
+# Wait until the engine reports no daemon: the event is the engine's own answer,
+# the bound is only a guard. A stopped process is a zombie until it is reaped, so
+# "the PID is gone" is not a usable event here.
+wait_daemon_gone() { # wait_daemon_gone <seconds>
+    i=0
+    lim=$(( $1 * 10 ))
+    while [ "$i" -lt "$lim" ]; do
+        [ "$(status_field daemon)" = "0" ] && return 0
+        i=$((i + 1))
+        sleep 0.1
+    done
+    return 1
+}
+
+# The same barrier, on the engine's own log: the event is the line, the bound is
+# only a guard.
+wait_for_log() { # wait_for_log <pattern> <seconds>
+    i=0
+    lim=$(( $2 * 20 ))
+    while [ "$i" -lt "$lim" ]; do
+        grep -q "$1" "$CELLGUARD_STATE/engine.log" 2>/dev/null && return 0
+        i=$((i + 1))
+        sleep 0.05
+    done
+    return 1
+}
+
+# The rendezvous the concurrency tests install: the engine runs it at each
+# instrumented point, so a test can prove the order of two events instead of
+# timing them. It announces every point in HOOK_POINTS/seen and parks at
+# HOOK_PARK_AT until HOOK_POINTS/go appears.
+make_hook() { # make_hook <dir>
+    mkdir -p "$1"
+    cat > "$1/hook" <<'HOOK'
+#!/usr/bin/env sh
+[ -n "${HOOK_POINTS:-}" ] || exit 0
+printf '%s\n' "${1:-}" >> "$HOOK_POINTS/seen"
+[ "${1:-}" = "${HOOK_PARK_AT:-}" ] || exit 0
+: > "$HOOK_POINTS/parked"
+i=0
+while [ ! -e "$HOOK_POINTS/go" ]; do
+    i=$((i + 1))
+    [ "$i" -gt 1200 ] && exit 0
+    sleep 0.05
+done
+exit 0
+HOOK
+    chmod 755 "$1/hook"
+}
+
 hold_lock() { # hold_lock <pid>
     printf '%s\n%s\n' "$1" "$(sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20)" \
         > "$CELLGUARD_STATE/.lock"
@@ -340,9 +404,9 @@ sleep 5
 check "daemon re-inserted the jump" "1" "$(count_jumps)"
 check "daemon heartbeat present" "yes" "$([ -f "$CELLGUARD_STATE/daemon.heartbeat" ] && echo yes || echo no)"
 check "blocking effective again" "REJECT" "$(sim 10123 rmnet_data0)"
-touch "$CELLGUARD_STATE/stop"
-sleep 2
-kill "$DPID" 2>/dev/null
+# A stop request names an instance; the command writes one and waits for it.
+"$CTL" daemon stop >/dev/null 2>&1 || kill "$DPID" 2>/dev/null
+wait_daemon_gone 15
 check "daemon stopped" "0" "$([ -f "$CELLGUARD_STATE/daemon.pid" ] && echo 1 || echo 0)"
 rm -f "$CELLGUARD_STATE/stop"
 
@@ -685,9 +749,9 @@ DPID=$!
 sleep 5
 check "daemon restored the configured rule" "REJECT" "$(sim 10123 rmnet_data0)"
 check "daemon removed the foreign uid rule" "ACCEPT" "$(sim 10199 rmnet_data0)"
-touch "$CELLGUARD_STATE/stop"
-sleep 2
-kill "$DPID" 2>/dev/null
+# A stop request names an instance; the command writes one and waits for it.
+"$CTL" daemon stop >/dev/null 2>&1 || kill "$DPID" 2>/dev/null
+wait_daemon_gone 15
 check "daemon stopped" "0" "$([ -f "$CELLGUARD_STATE/daemon.pid" ] && echo 1 || echo 0)"
 rm -f "$CELLGUARD_STATE/stop"
 
@@ -1569,6 +1633,35 @@ proof_ctl() { # proof_ctl <filter> -> a ctl whose "status" reply goes through it
     echo "$w"
 }
 
+# A complete filter table, shaped the way Android presents it: the three
+# built-in chains with their policies, netd's chains, and rules that belong to
+# the system and to a VPN. `iptables -S` has no end marker, so a listing is only
+# "complete" in a structural sense — this is the shape every check accepts.
+android_table() { # android_table <dest>
+    printf '%s\n' \
+        '-P INPUT ACCEPT' \
+        '-P FORWARD ACCEPT' \
+        '-P OUTPUT ACCEPT' \
+        '-N fw_INPUT' \
+        '-N fw_FORWARD' \
+        '-N fw_OUTPUT' \
+        '-N bw_INPUT' \
+        '-N bw_OUTPUT' \
+        '-N natctrl_FORCE_DROP' \
+        '-A INPUT -j fw_INPUT' \
+        '-A FORWARD -j fw_FORWARD' \
+        '-A FORWARD -j natctrl_FORCE_DROP' \
+        '-A OUTPUT -j fw_OUTPUT' \
+        '-A OUTPUT -j bw_OUTPUT' \
+        '-A OUTPUT -o tun0 -j ACCEPT' \
+        '-A fw_INPUT -j RETURN' \
+        '-A fw_FORWARD -j RETURN' \
+        '-A fw_OUTPUT -j RETURN' \
+        '-A bw_INPUT -j RETURN' \
+        '-A bw_OUTPUT -m owner --uid-owner 1000 -j REJECT --reject-with icmp-port-unreachable' \
+        '-A natctrl_FORCE_DROP -j DROP' > "$1"
+}
+
 run_proof() { # run_proof <ctl> [ipt4] [ipt6]
     sh "$CELLGUARD_MODDIR/bin/cellguard-proof.sh" "$1" "${2:-$IPT}" "${3:-$IPT6}" 2>/dev/null
 }
@@ -1967,7 +2060,7 @@ reset_env
 "$CTL" apply force >/dev/null
 "$CTL" panic >/dev/null
 # A listing that looks perfect, printed by a command that failed.
-printf '%s\n' '-P INPUT ACCEPT' '-P OUTPUT ACCEPT' > "$WORK/clean.list"
+android_table "$WORK/clean.list"
 W=$(wrap_ipt ipt-fail 1 "$WORK/clean.list")
 OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W")
 check "a non-zero listing is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
@@ -1987,7 +2080,9 @@ W=$(wrap_ipt ipt-empty 0 "$WORK/empty.list")
 OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W")
 check "an empty listing is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
 check "the empty answer is named" "listing_empty_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
-sed 's/if \[ -z "\$listing" \]/if false/' "$CELLGUARD_MODDIR/bin/cellguard-proof.sh" > "$WORK/proof.mut"
+sed -e 's/if \[ -z "\$listing" \]/if false/' \
+    -e 's/^    \[ "\$why" = "ok" \] || { DETAIL=/    true || { DETAIL=/' \
+    "$CELLGUARD_MODDIR/bin/cellguard-proof.sh" > "$WORK/proof.mut"
 chmod 755 "$WORK/proof.mut"
 MUT=$(sh "$WORK/proof.mut" "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$IPT6" 2>/dev/null |
     grep '^CLEAN_V4=' | cut -d= -f2)
@@ -1997,7 +2092,7 @@ section "T94 - records are counted per family, by field"
 reset_env
 "$CTL" apply force >/dev/null
 "$CTL" panic >/dev/null
-printf '%s\n' '-P INPUT ACCEPT' '-P OUTPUT ACCEPT' > "$WORK/clean.list"
+android_table "$WORK/clean.list"
 W=$(wrap_ipt ipt-ok 0 "$WORK/clean.list")
 # A record of the other family must not be counted for this one, and must not
 # invalidate it either: each family has its own marker and its own count.
@@ -2020,8 +2115,7 @@ section "T95 - only CELLGUARD residue dirties a family"
 reset_env
 "$CTL" apply force >/dev/null
 "$CTL" panic >/dev/null
-printf '%s\n' '-P INPUT ACCEPT' '-A INPUT -j fw_INPUT' '-A OUTPUT -j fw_OUTPUT' \
-    '-N fw_INPUT' '-N fw_OUTPUT' > "$WORK/foreign.list"
+android_table "$WORK/foreign.list"
 W=$(wrap_ipt ipt-foreign 0 "$WORK/foreign.list")
 OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W")
 check "another component's rules are not residue" "clean" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
@@ -2036,6 +2130,116 @@ chmod 755 "$WORK/ipt-denied"
 OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$WORK/ipt-denied")
 check "an unreadable table is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
 check "its status is kept" "listing_failed_v4:4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+
+section "T105 - a partial table with a zero status is never a clean family"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" panic >/dev/null
+android_table "$WORK/table.ok"
+# 1/2. Complete IPv4 and IPv6 listings, status 0: the only shape that may be clean.
+W4=$(wrap_ipt ipt-c2-ok4 0 "$WORK/table.ok")
+W6=$(wrap_ipt ipt-c2-ok6 0 "$WORK/table.ok")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W4" "$W6")
+check "a complete IPv4 table is clean" "clean" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "a complete IPv6 table is clean" "clean" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
+check "the proof succeeds" "0" "$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W4" "$W6" >/dev/null; echo $?)"
+# 3. A partial listing that exits 0: the defect C2 names. The table stops after
+#    the IPv4 chains it managed to print; nothing in it says CELLGUARD.
+grep -v -e '^-P FORWARD' -e 'fw_FORWARD' "$WORK/table.ok" > "$WORK/table.partial4"
+W=$(wrap_ipt ipt-c2-part4 0 "$WORK/table.partial4")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "a partial IPv4 table is not clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the missing chain is named" "listing_policy_missing:FORWARD_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+check "the other family is still proven" "clean" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
+# The same reply under the 1.0.13 reader (structure unchecked) is accepted: the
+# assertion above tests the new parser, not the fixture.
+cp "$CELLGUARD_MODDIR/bin/cellguard-proof.sh" "$WORK/proof.mut"
+sed -i 's/^    \[ "\$why" = "ok" \] || { DETAIL=/    true || { DETAIL=/' "$WORK/proof.mut"
+chmod 755 "$WORK/proof.mut"
+MUT=$(sh "$WORK/proof.mut" "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6" 2>/dev/null |
+    grep '^CLEAN_V4=' | cut -d= -f2)
+check "without the parser a partial table would be clean" "clean" "$MUT"
+# 4. The same on IPv6.
+grep -v -e '^-P FORWARD' -e 'fw_FORWARD' "$WORK/table.ok" > "$WORK/table.partial6"
+W6P=$(wrap_ipt ipt-c2-part6 0 "$WORK/table.partial6")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W4" "$W6P")
+check "a partial IPv6 table is not clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
+check "its reason names the family" "listing_policy_missing:FORWARD_v6" "$(echo "$OUT" | grep '^DETAIL_V6=' | cut -d= -f2)"
+# 5. A table that prints nothing but one OUTPUT policy.
+printf '%s\n' '-P OUTPUT ACCEPT' > "$WORK/table.onlyout"
+W=$(wrap_ipt ipt-c2-onlyout 0 "$WORK/table.onlyout")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "a lone OUTPUT policy is not clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the first missing chain is named" "listing_policy_missing:INPUT_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+# 6. Only part of the built-in chains.
+printf '%s\n' '-P INPUT ACCEPT' '-P OUTPUT ACCEPT' > "$WORK/table.twopolicies"
+W=$(wrap_ipt ipt-c2-two 0 "$WORK/table.twopolicies")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "two policies out of three are not clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+# 7. A line the grammar cannot read.
+cp "$WORK/table.ok" "$WORK/table.unknown"
+printf '%s\n' 'ACCEPT all traffic' >> "$WORK/table.unknown"
+W=$(wrap_ipt ipt-c2-unknown 0 "$WORK/table.unknown")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "an unknown line is not clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the unknown line is named" "listing_unknown_line:ACCEPT_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+# A rule aimed at a chain the listing never declares: a listing cut before its -N
+# section, or before its last rules.
+grep -v -e '^-N fw_OUTPUT' "$WORK/table.ok" > "$WORK/table.dangling"
+W=$(wrap_ipt ipt-c2-dangling 0 "$WORK/table.dangling")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "a jump to an undeclared chain is not clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the undeclared chain is named" "listing_undeclared_chain:fw_OUTPUT_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+# A line cut in the middle of its arguments.
+cp "$WORK/table.ok" "$WORK/table.cut"
+printf '%s\n' '-A bw_INPUT -m owner --uid-owner' >> "$WORK/table.cut"
+W=$(wrap_ipt ipt-c2-cut 0 "$WORK/table.cut")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "a truncated rule line is not clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the truncation is named" "listing_rule_truncated_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+# 8. Empty output with status 0 (also covered by T93: kept here for the contract).
+: > "$WORK/table.empty"
+W=$(wrap_ipt ipt-c2-empty 0 "$WORK/table.empty")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "an empty listing is not clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the empty answer is named" "listing_empty_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+# 9. A partial listing whose command also failed: the status wins.
+W=$(wrap_ipt ipt-c2-partfail 3 "$WORK/table.partial4")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "a failed partial listing is not clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "its status is named" "listing_failed_v4:3" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+# 10. No backend for this family.
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "-" "$W6")
+check "a missing backend is absent, not clean" "absent" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the absence is named" "no_backend_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+# 11. A backend that exists but cannot be executed.
+printf '#!/usr/bin/env sh\ncat %s\n' "$WORK/table.ok" > "$WORK/ipt-noexec"
+chmod 644 "$WORK/ipt-noexec"
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$WORK/ipt-noexec" "$W6")
+check "a non-executable backend is not clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the unusable backend is named" "backend_not_executable_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$WORK/no-such-iptables" "$W6")
+check "a missing backend path is not clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+# 12/13. A CELLGUARD chain, and a CELLGUARD jump, are residue.
+cp "$WORK/table.ok" "$WORK/table.chain"
+printf '%s\n' '-N CELLGUARD4_A' >> "$WORK/table.chain"
+W=$(wrap_ipt ipt-c2-chain 0 "$WORK/table.chain")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "a CELLGUARD chain is residue" "dirty" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the residue is named" "residue_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+cp "$WORK/table.ok" "$WORK/table.jump"
+printf '%s\n' '-A OUTPUT -j CELLGUARD4_B' >> "$WORK/table.jump"
+W=$(wrap_ipt ipt-c2-jump 0 "$WORK/table.jump")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "a CELLGUARD jump is residue" "dirty" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+# 14. Another module's chains and a VPN's rules are accepted, whatever they say.
+cp "$WORK/table.ok" "$WORK/table.other"
+printf '%s\n' '-N other_module' '-A other_module -p tcp --dport 443 -j DROP' \
+    '-A OUTPUT -o tun1 -m owner --uid-owner 10123 -j ACCEPT' >> "$WORK/table.other"
+W=$(wrap_ipt ipt-c2-other 0 "$WORK/table.other")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "other components' rules stay clean" "clean" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "and the proof succeeds" "0" "$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6" >/dev/null; echo $?)"
 
 # ---------------------------------------------------------------------------
 # 1.0.13 audit C6: the lock is only ever broken under a real mutex, and a stop
@@ -2071,37 +2275,68 @@ sleep 0.2 & DEAD=$!
 wait $DEAD 2>/dev/null
 hold_lock "$DEAD"
 rm -f "$CELLGUARD_STATE/engine.log"
-# A enters the takeover path and stops between the identity it read and the
-# rename, holding the mutex. B arrives exactly there: the interleaving that used
-# to let A move aside the lock B had just claimed.
-( CELLGUARD_TEST_PAUSE_MS=1500 "$CTL" apply force > "$WORK/a.out" 2>&1; echo $? > "$WORK/a.rc" ) &
+rm -rf "$WORK/t97"
+make_hook "$WORK/t97"
+# A parks inside the critical section, right after it read the identity of the
+# lock it is about to break. No delay is involved: the harness waits for the
+# event and then releases A when it decides to.
+( CELLGUARD_TEST_HOOK="$WORK/t97/hook" HOOK_POINTS="$WORK/t97" HOOK_PARK_AT=takeover-read \
+    "$CTL" apply force > "$WORK/a.out" 2>&1; echo $? > "$WORK/a.rc" ) &
 A=$!
-sleep 1.2
-# While A is inside the critical section, the mutex is held by A: nobody else
-# can enter it. This is the property the fix adds.
+wait_for_file "$WORK/t97/parked" 15
+check "A reached the critical section" "yes" "$([ -e "$WORK/t97/parked" ] && echo yes || echo no)"
+# A holds the mutex: a second instance cannot enter the same section.
 flock -x -n "$CELLGUARD_STATE/.mutex" true 2>/dev/null
-check "the mutex is held during the takeover" "1" "$?"
-"$CTL" apply force > "$WORK/b.out" 2>&1
+check "the mutex is held while A is parked" "1" "$?"
+# B is started and announces that it is at the mutex; it then blocks on it. The
+# order of the two events is proven by the barriers, not by their timing.
+mkdir -p "$WORK/t97b"
+( CELLGUARD_TEST_HOOK="$WORK/t97/hook" HOOK_POINTS="$WORK/t97b" \
+    "$CTL" apply force > "$WORK/b.out" 2>&1; echo $? > "$WORK/b.rc" ) &
+B=$!
+wait_for_file "$WORK/t97b/seen" 15
+check "B is at the mutex while A holds it" "yes" "$([ -e "$WORK/t97b/seen" ] && echo yes || echo no)"
+check "B cannot finish while A holds the mutex" "no" "$([ -e "$WORK/b.rc" ] && echo yes || echo no)"
+: > "$WORK/t97/go"
 wait $A
+wait $B
 check "A completed" "0" "$(cat "$WORK/a.rc" 2>/dev/null)"
+check "B completed" "0" "$(cat "$WORK/b.rc" 2>/dev/null)"
 check "A never moved a lock it did not own" "0" "$(grep -c 'lock takeover refused' "$CELLGUARD_STATE/engine.log" 2>/dev/null)"
 check "no lock was moved aside" "0" "$(ls -1 "$CELLGUARD_STATE" 2>/dev/null | grep -c '\.lock\.lost\.\|\.lock\.stale\.')"
 check "exactly one owner at the end" "free" "$("$CTL" lock-state | sed -n 's/^lock_state=//p')"
-# Mutation: without the mutex, B takes the stale lock during A's pause and A then
-# moves aside the lock B owns — the defect this test exists for.
-sed 's/^            if ! cg_mutex_acquire "\$STATE" 20; then$/            if false; then/' \
+# Mutation: the same interleaving with the mutex disabled — the 1.0.13 defect.
+# A still reads the stale identity and parks; B takes the lock in that window.
+sed 's/if ! cg_mutex_acquire "\$STATE" 20; then/if ! true; then/' \
     "$CELLGUARD_MODDIR/bin/cellguardctl" > "$WORK/ctl.mut"
 chmod 755 "$WORK/ctl.mut"
 reset_env
 "$CTL" apply force >/dev/null
 hold_lock "$DEAD"
 rm -f "$CELLGUARD_STATE/engine.log"
-( CELLGUARD_TEST_PAUSE_MS=1500 sh "$WORK/ctl.mut" apply force > "$WORK/am.out" 2>&1; echo $? > "$WORK/am.rc" ) &
+rm -rf "$WORK/t97m"
+make_hook "$WORK/t97m"
+( CELLGUARD_TEST_HOOK="$WORK/t97m/hook" HOOK_POINTS="$WORK/t97m" HOOK_PARK_AT=takeover-read \
+    sh "$WORK/ctl.mut" apply force > "$WORK/am.out" 2>&1; echo $? > "$WORK/am.rc" ) &
 A=$!
-sleep 1.2
-sh "$WORK/ctl.mut" apply force > "$WORK/bm.out" 2>&1
-wait $A
+wait_for_file "$WORK/t97m/parked" 15
+flock -x -n "$CELLGUARD_STATE/.mutex" true 2>/dev/null
+check "without the mutex nothing is held" "0" "$?"
+# B takes the lock and parks while it holds it, so A resumes into the window the
+# defect needs: a lock owned by someone else.
+mkdir -p "$WORK/t97mb"
+( CELLGUARD_TEST_HOOK="$WORK/t97m/hook" HOOK_POINTS="$WORK/t97mb" HOOK_PARK_AT=lock-acquired \
+    sh "$WORK/ctl.mut" apply force > "$WORK/bm.out" 2>&1; echo $? > "$WORK/bm.rc" ) &
+B=$!
+wait_for_file "$WORK/t97mb/parked" 15
+check "B holds the lock while A is parked" "live" "$(sh "$WORK/ctl.mut" lock-state | sed -n 's/^lock_state=//p')"
+: > "$WORK/t97m/go"
+wait_for_log 'lock takeover refused' 15
 check "without the mutex A moves a lock it does not own" "1" "$(grep -c 'lock takeover refused' "$CELLGUARD_STATE/engine.log" 2>/dev/null)"
+: > "$WORK/t97mb/go"
+wait $A
+wait $B
+check "A still ends cleanly" "0" "$(cat "$WORK/am.rc" 2>/dev/null)"
 
 section "T98 - a start never erases a stop request aimed at the running daemon"
 reset_env
@@ -2150,6 +2385,136 @@ check "the lock names that daemon" "$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 
 wait
 check "no daemon is left" "0" "$(count_daemons)"
 check "both stops answered ok" "2" "$(grep -l 'RESULT=ok' "$WORK/t1.out" "$WORK/t2.out" 2>/dev/null | wc -l | tr -d ' ')"
+
+section "T106 - a stop request must name the instance, not just the PID"
+reset_env
+"$CTL" apply force >/dev/null
+# The loop reacts within a second, so a negative assertion has a short bound.
+export CELLGUARD_INTERVAL=1
+"$CTL" daemon start >/dev/null
+check "the daemon is running" "1" "$(status_field daemon)"
+pid=$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+start=$(sed -n '2p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+check "the PID file carries a full identity" "yes" \
+    "$(case "$pid$start" in ''|*[!0-9]*) echo no ;; *) echo yes ;; esac)"
+# 1. The same PID with another start time: that identity is another process.
+printf '%s\n%s\n' "$pid" "$((start + 1))" > "$CELLGUARD_STATE/stop"
+# A negative assertion has no event to wait for: the bound is an observation
+# window, and the control at the end proves the daemon was reading the file
+# during it.
+sleep 3
+check "a foreign start time does not stop the daemon" "1" "$(status_field daemon)"
+# 2. A file carrying only the PID: the 1.0.13 shape, no longer a request.
+printf '%s\n' "$pid" > "$CELLGUARD_STATE/stop"
+sleep 3
+check "a PID-only request does not stop the daemon" "1" "$(status_field daemon)"
+# 3. A start time that is not a number.
+printf '%s\n%s\n' "$pid" "notanumber" > "$CELLGUARD_STATE/stop"
+sleep 3
+check "an unreadable start time does not stop the daemon" "1" "$(status_field daemon)"
+# 4. A file with a third line is not a request this engine writes.
+printf '%s\n%s\n%s\n' "$pid" "$start" "extra" > "$CELLGUARD_STATE/stop"
+sleep 3
+check "an over-long request does not stop the daemon" "1" "$(status_field daemon)"
+# Control: the exact identity stops it, so the file was read all along.
+printf '%s\n%s\n' "$pid" "$start" > "$CELLGUARD_STATE/stop"
+wait_daemon_gone 15
+check "the exact identity stops the daemon" "0" "$("$CTL" status | sed -n 's/^daemon=//p')"
+"$CTL" daemon stop >/dev/null 2>&1
+# Mutation: the 1.0.13 stop_requested (a PID alone) is stopped by the PID-only
+# file, otherwise the assertions above would not test the identity at all.
+cp "$CELLGUARD_MODDIR/bin/cellguardd" "$WORK/cellguardd.orig"
+python3 "$HERE/mutate.py" daemon-stop "$WORK/cellguardd.orig" "$CELLGUARD_MODDIR/bin/cellguardd"
+chmod 755 "$CELLGUARD_MODDIR/bin/cellguardd"
+reset_env
+"$CTL" daemon start >/dev/null
+pid=$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+printf '%s\n' "$pid" > "$CELLGUARD_STATE/stop"
+wait_daemon_gone 15
+check "a PID-only request stops the 1.0.13 daemon" "0" "$("$CTL" status | sed -n 's/^daemon=//p')"
+cp "$WORK/cellguardd.orig" "$CELLGUARD_MODDIR/bin/cellguardd"
+chmod 755 "$CELLGUARD_MODDIR/bin/cellguardd"
+"$CTL" daemon stop >/dev/null 2>&1
+unset CELLGUARD_INTERVAL
+
+section "T107 - a refused stop leaves no request behind"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" daemon start >/dev/null
+check "the daemon is running" "1" "$(status_field daemon)"
+pid=$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+start=$(sed -n '2p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+# A PID file naming the same number with another start time: the PID was reused,
+# so the stop must be refused *and* leave nothing that could stop the process
+# holding that number now.
+printf '%s\n%s\n' "$pid" "$((start + 1))" > "$CELLGUARD_STATE/daemon.pid"
+rm -f "$CELLGUARD_STATE/stop"
+OUT=$("$CTL" daemon stop 2>&1)
+check "a reused PID is refused" "pid_reused" "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+check "no stop request is left" "no" "$([ -e "$CELLGUARD_STATE/stop" ] && echo yes || echo no)"
+check "the daemon is untouched" "yes" "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
+# Mutation: the 1.0.13 order — the request is written before the identity is
+# checked, so a refusal leaves a file naming a process it must not stop.
+python3 "$HERE/mutate.py" ctl-stop-order "$CELLGUARD_MODDIR/bin/cellguardctl" "$WORK/ctl.order"
+chmod 755 "$WORK/ctl.order"
+OUT=$(sh "$WORK/ctl.order" daemon stop 2>&1)
+check "the mutant refuses too" "pid_reused" "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+check "the mutant leaves a stop request behind" "yes" "$([ -e "$CELLGUARD_STATE/stop" ] && echo yes || echo no)"
+rm -f "$CELLGUARD_STATE/stop"
+# A PID file naming a process that is not a daemon at all: nothing is stopped,
+# and no request is written for that number either.
+printf '%s\n%s\n' "$$" "$(sed 's/^.*) //' "/proc/$$/stat" | cut -d' ' -f20)" > "$CELLGUARD_STATE/daemon.pid"
+rm -f "$CELLGUARD_STATE/stop"
+OUT=$("$CTL" daemon stop 2>&1)
+check "a foreign PID is not a daemon to stop" "0" "$(echo "$OUT" | sed -n 's/^daemon=//p')"
+check "no request is written for it" "no" "$([ -e "$CELLGUARD_STATE/stop" ] && echo yes || echo no)"
+check "the real daemon is still there" "yes" "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
+# Restore the truth and stop it.
+printf '%s\n%s\n' "$pid" "$start" > "$CELLGUARD_STATE/daemon.pid"
+"$CTL" daemon stop >/dev/null 2>&1
+check "no daemon is left" "0" "$(count_daemons)"
+
+section "T108 - a stale request never reaches the next instance"
+reset_env
+"$CTL" apply force >/dev/null
+export CELLGUARD_INTERVAL=1
+# A request naming an instance that no longer exists, left before a start.
+sleep 0.2 & DEAD=$!
+wait $DEAD 2>/dev/null
+printf '%s\n%s\n' "$DEAD" "1" > "$CELLGUARD_STATE/stop"
+"$CTL" daemon start >/dev/null
+check "the new daemon starts with a stale request present" "1" "$(status_field daemon)"
+sleep 3
+check "and the stale request does not stop it" "1" "$(status_field daemon)"
+check "the request is cleared once the instance owns the lock" "no" \
+    "$([ -e "$CELLGUARD_STATE/stop" ] && echo yes || echo no)"
+# A start during a stop, and a stop during a start: whatever the interleaving,
+# the state must stay consistent and never hold two engines.
+"$CTL" daemon stop >/dev/null 2>&1
+( "$CTL" daemon start >/dev/null 2>&1 ) &
+S1=$!
+( "$CTL" daemon stop >/dev/null 2>&1 ) &
+wait $S1
+wait
+running=$(count_daemons)
+check "never more than one daemon after a stop during a start" "yes" \
+    "$([ "$running" -le 1 ] && echo yes || echo no)"
+if [ "$running" = 1 ]; then
+    p=$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+    check "the PID file names the running daemon" "yes" "$(kill -0 "$p" 2>/dev/null && echo yes || echo no)"
+    check "the lock names it too" "$p" "$(daemon_lock_owner)"
+fi
+"$CTL" daemon stop >/dev/null 2>&1
+check "a stop after the race leaves nothing running" "0" "$(count_daemons)"
+# Two restarts at the same time: the mutex makes them one after the other.
+( "$CTL" daemon restart >/dev/null 2>&1 ) &
+( "$CTL" daemon restart >/dev/null 2>&1 ) &
+wait
+check "two restarts leave exactly one daemon" "1" "$(count_daemons)"
+check "its lock is the one it claims" "$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)" "$(daemon_lock_owner)"
+"$CTL" daemon stop >/dev/null 2>&1
+check "and it stops cleanly" "0" "$(count_daemons)"
+unset CELLGUARD_INTERVAL
 
 # ---------------------------------------------------------------------------
 printf '\n==========================================\n'

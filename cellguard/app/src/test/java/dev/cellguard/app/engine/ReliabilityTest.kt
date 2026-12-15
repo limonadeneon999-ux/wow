@@ -270,7 +270,9 @@ class ReliabilityTest {
                 // `cellguardctl daemon start` starts a process on purpose: a
                 // successful command must not have its work undone. The process is
                 // not a descendant that disappeared, so the verdict says what it is.
-                val result = shell().exec("sleep 37.33 & echo \$! > ${marker.path}")
+                // The caller says so *before* the command runs — since 1.0.14 a
+                // clean exit alone no longer excuses a survivor.
+                val result = shell().exec("sleep 37.33 & echo \$! > ${marker.path}", keepBackground = true)
                 assertTrue(result.ok)
                 assertEquals(RootShell.Descendants.INTENTIONAL_BACKGROUND, result.descendants)
                 assertTrue(result.cleanupProven)

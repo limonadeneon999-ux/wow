@@ -126,27 +126,35 @@ takeover_stale() { # takeover_stale "<pid> <starttime>"
 
 # Release is a rename too: the file that is deleted is proven to be the one this
 # instance owns, so a lock that changed hands meanwhile survives.
+#
+# Deciding "this lock is mine, so it may go" and removing it are two steps: they
+# run under the same mutex as every takeover, or not at all. Without a proven
+# mutex the lock is *kept*: a stale lock is recoverable by the next start (which
+# reports what it could not prove), a lock deleted under a live successor is not.
 release_lock() {
     [ -e "$DAEMONLOCK" ] || return 0
     lock_held_by_me || return 1
-    aside="$DAEMONLOCK.rel.$$"
-    rm -rf "$aside" 2>/dev/null
-    mv "$DAEMONLOCK" "$aside" 2>/dev/null || return 1
-    if lock_held_by_me "$aside"; then
-        rm -rf "$aside" 2>/dev/null
-        return 0
-    fi
-    if [ -e "$DAEMONLOCK" ]; then
-        mv "$aside" "$DAEMONLOCK.lost.$$" 2>/dev/null || rm -rf "$aside" 2>/dev/null
+    if ! cg_mutex_acquire "$STATE" 20; then
         return 1
     fi
-    if [ -d "$aside" ]; then
-        mv "$aside" "$DAEMONLOCK" 2>/dev/null || true
-    else
-        ln "$aside" "$DAEMONLOCK" 2>/dev/null || true
-        rm -f "$aside" 2>/dev/null
+    rc=1
+    aside="$DAEMONLOCK.rel.$$"
+    rm -rf "$aside" 2>/dev/null
+    if mv "$DAEMONLOCK" "$aside" 2>/dev/null; then
+        if lock_held_by_me "$aside"; then
+            rm -rf "$aside" 2>/dev/null
+            rc=0
+        elif [ -e "$DAEMONLOCK" ]; then
+            mv "$aside" "$DAEMONLOCK.lost.$$" 2>/dev/null || rm -rf "$aside" 2>/dev/null
+        elif [ -d "$aside" ]; then
+            mv "$aside" "$DAEMONLOCK" 2>/dev/null || true
+        else
+            ln "$aside" "$DAEMONLOCK" 2>/dev/null || true
+            rm -f "$aside" 2>/dev/null
+        fi
     fi
-    return 1
+    cg_mutex_release
+    return $rc
 }
 
 lock_held_by_other() {
@@ -226,10 +234,16 @@ date +%s > "$HEARTBEAT" 2>/dev/null
 # daemon may already have replaced the lock and the PID file. Both are removed
 # only while they still name this exact instance (PID and start time).
 cleanup() {
-    p=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
-    s=$(sed -n '2p' "$PIDFILE" 2>/dev/null)
-    if [ "$p" = "$$" ] && [ "$s" = "${SELF_START:-}" ]; then
-        rm -f "$PIDFILE" 2>/dev/null
+    # Comparing the file and removing it is one step, or it is skipped: a new
+    # instance writing its PID file between the read and the delete would lose
+    # it, and the app would then believe no daemon runs.
+    if [ -n "${SELF_START:-}" ] && cg_mutex_acquire "$STATE" 20; then
+        p=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
+        s=$(sed -n '2p' "$PIDFILE" 2>/dev/null)
+        if [ "$p" = "$$" ] && [ "$s" = "$SELF_START" ]; then
+            rm -f "$PIDFILE" 2>/dev/null
+        fi
+        cg_mutex_release
     fi
     release_lock
     exit 0
@@ -238,16 +252,24 @@ trap cleanup TERM INT HUP
 
 # One fork per signature instead of three cksum processes: mtime+size is enough
 # to detect a rewrite, with a checksum fallback if stat is unavailable.
-# A stop request is addressed to the instance it names. A file written by an
-# older version carries no target and is honoured; a file naming another PID is
-# not this instance's business.
+# A stop request names one process instance: the PID *and* the start time that
+# were read when the request was written. A PID alone is not an identity — the
+# same number belongs to another process later — so a file carrying only a PID,
+# a truncated file, or one naming another start time is not a request addressed
+# to this instance and is left alone.
 stop_requested() {
-    [ -f "$STOPFILE" ] || return 1
-    t=$(sed -n '1p' "$STOPFILE" 2>/dev/null)
-    case "$t" in
-        ''|*[!0-9]*) return 0 ;;
-    esac
-    [ "$t" = "$$" ]
+    [ -r "$STOPFILE" ] || return 1
+    # shellcheck disable=SC2046  # the split is the point: two fields, $1 and $2.
+    set -- $(cat "$STOPFILE" 2>/dev/null)
+    [ $# -eq 2 ] || return 1
+    case "$1" in ''|*[!0-9]*) return 1 ;; esac
+    case "$2" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$1" = "$$" ] || return 1
+    # The daemon must know its own identity to compare: an unreadable start time
+    # at startup means no request can ever be proven to be ours.
+    [ -n "${SELF_START:-}" ] || return 1
+    [ "$2" = "$SELF_START" ] || return 1
+    [ "$(proc_starttime $$ 2>/dev/null)" = "$SELF_START" ]
 }
 
 # Interruptible pause: a stop request or a signal takes effect within a second

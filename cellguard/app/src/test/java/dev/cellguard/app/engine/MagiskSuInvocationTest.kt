@@ -126,7 +126,9 @@ class MagiskSuInvocationTest {
             val shell = RootShell(timeoutMs = 5_000, binary = "/bin/sh", arguments = listOf("-c"))
             val marker = File.createTempFile("cellguard-daemon", ".txt")
             val pid = try {
-                val result = shell.exec("sleep 47.92 & echo \$! > ${marker.path}")
+                // The caller vouches for the background process before the
+                // command runs: a zero status alone no longer excuses it.
+                val result = shell.exec("sleep 47.92 & echo \$! > ${marker.path}", keepBackground = true)
                 assertTrue(result.ok)
                 assertEquals(RootShell.Descendants.INTENTIONAL_BACKGROUND, result.descendants)
                 // A live daemon is not a descendant that disappeared...

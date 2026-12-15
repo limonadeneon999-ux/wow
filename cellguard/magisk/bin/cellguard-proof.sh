@@ -87,7 +87,9 @@ records() {
         { next }
         END { printf "%d %d\n", n + 0, bad + 0 }'
 }
+# shellcheck disable=SC2046  # records answers exactly two words: count and bad.
 record_count() { set -- $(records "$1"); echo "${1:-0}"; }
+# shellcheck disable=SC2046
 record_bad() { set -- $(records "$1"); echo "${2:-0}"; }
 end_markers() { printf '%s\n' "$REPLY" | sed -n "s/^E|$1|//p"; }
 
@@ -150,6 +152,11 @@ verdict() { # verdict <family> <ipt> -> "<verdict>\n<reason>"
         [ "$v" = "0" ] || { DETAIL="residue_v$fam"; v_out dirty; return; }
     done
     [ "$(record_count "$fam")" = "0" ] || { DETAIL="residue_v$fam"; v_out dirty; return; }
+    # An absolute path that is not executable cannot be run, whatever the engine
+    # believes: "cannot run" is unverified, never a clean table.
+    case "$ipt" in
+        */*) [ -x "$ipt" ] || { DETAIL="backend_not_executable_v$fam"; v_out unverified; return; } ;;
+    esac
     # The exit code is the first thing read, and it is never inferred from the
     # text: a command that failed may still have printed a partial table, and a
     # partial table that happens to look empty is not a clean kernel.
@@ -170,6 +177,56 @@ verdict() { # verdict <family> <ipt> -> "<verdict>\n<reason>"
     case "$listing" in
         *CELLGUARD*) DETAIL="residue_v$fam"; v_out dirty; return ;;
     esac
+    # A non-empty listing that does not hold CELLGUARD is not a proof by itself:
+    # `iptables -S` has no end marker, so completeness is only ever *structural*.
+    # What is checked is what the filter table must contain whatever it holds:
+    #   - one policy line for each of the three built-in chains;
+    #   - every -N chain declared once, with a name the kernel accepts;
+    #   - every -A naming a built-in or a declared chain (a rule aimed at a chain
+    #     the listing never declares is the signature of a listing cut short);
+    #   - no line outside that grammar, and no line ending on a bare option (a
+    #     line cut in the middle of its arguments).
+    # Android's own chains, netd's, a VPN's or another module's rules all fit the
+    # grammar: nothing here looks at what a rule *says*, only that the table can
+    # be read as a whole. A listing that fails any of these is unverified.
+    why=$(printf '%s\n' "$listing" | awk '
+        BEGIN { n = split("INPUT FORWARD OUTPUT", b, " "); for (i = 1; i <= n; i++) seen[b[i]] = 0 }
+        /^[ \t]*$/ { next }
+        /^#/ { next }
+        {
+            if (gsub(/"/, "&") % 2) { bad = "quote_unbalanced"; exit }
+            if ($1 == "-P") {
+                if (NF != 3) { bad = "policy_shape"; exit }
+                if (!($2 in seen)) { bad = "policy_chain:" $2; exit }
+                if ($3 != "ACCEPT" && $3 != "DROP") { bad = "policy_value:" $3; exit }
+                if (seen[$2]++ > 0) { bad = "policy_duplicate:" $2; exit }
+                next
+            }
+            if ($1 == "-N") {
+                if (NF != 2) { bad = "chain_shape"; exit }
+                if ($2 !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/) { bad = "chain_name:" $2; exit }
+                if ($2 in declared) { bad = "chain_duplicate:" $2; exit }
+                declared[$2] = 1
+                next
+            }
+            if ($1 == "-A") {
+                if (NF < 3) { bad = "rule_shape"; exit }
+                if ($2 !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/) { bad = "rule_chain:" $2; exit }
+                if ($NF ~ /^-/) { bad = "rule_truncated"; exit }
+                used[$2] = 1
+                next
+            }
+            { bad = "unknown_line:" $1; exit }
+        }
+        END {
+            if (bad != "") { print bad; exit 1 }
+            for (i = 1; i <= n; i++)
+                if (seen[b[i]] == 0) { print "policy_missing:" b[i]; exit 1 }
+            for (c in used)
+                if (!(c in seen) && !(c in declared)) { print "undeclared_chain:" c; exit 1 }
+            print "ok"
+        }' 2>/dev/null)
+    [ "$why" = "ok" ] || { DETAIL="listing_${why:-unparsed}_v$fam"; v_out unverified; return; }
     v_out clean
 }
 
