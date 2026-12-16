@@ -286,6 +286,18 @@ test_hook() { # test_hook <point>
 # A command may need the lock and call another command that needs it too: the
 # lock is held by the process, and released when the outermost holder is done.
 LOCK_DEPTH=${LOCK_DEPTH:-0}
+LOCK_RELEASE_FAILED=0
+LOCK_REASON=""
+
+# A release that did not happen is not a success: the lock is kept, and the
+# reason is written where the status and the diagnostics read it.
+lock_release_failed() { # lock_release_failed <reason>
+    LOCK_RELEASE_FAILED=1
+    LOCK_REASON=$1
+    log "lock release failed: $1"
+    printf 'lock_release_failed:%s\n' "$1" > "$STATE/last_error" 2>/dev/null
+    return 1
+}
 
 lock_release() {
     if [ "$LOCK_DEPTH" -gt 1 ]; then
@@ -294,15 +306,16 @@ lock_release() {
     fi
     # Only the owner releases: a process that lost the lock must not delete the
     # file another process is working in.
-    lock_owned || { LOCK_DEPTH=0; return 1; }
+    lock_owned || { LOCK_DEPTH=0; lock_release_failed not_owner; return 1; }
     LOCK_DEPTH=0
-    cg_mutex_acquire "$STATE" 20 || return 1
+    cg_mutex_acquire "$STATE" 20 || { lock_release_failed no_mutex; return 1; }
     # Release is a rename too: the file that is deleted is proven to be the one
     # this process owns, so a lock that changed hands meanwhile survives.
     aside="$LOCK.rel.$$"
     rm -rf "$aside" 2>/dev/null
     if ! mv "$LOCK" "$aside" 2>/dev/null; then
         cg_mutex_release
+        lock_release_failed rename_failed
         return 1
     fi
     if lock_owned "$aside"; then
@@ -313,6 +326,7 @@ lock_release() {
     if [ -e "$LOCK" ]; then
         mv "$aside" "$LOCK.lost.$$" 2>/dev/null || rm -rf "$aside" 2>/dev/null
         cg_mutex_release
+        lock_release_failed lock_moved
         return 1
     fi
     if [ -d "$aside" ]; then
@@ -322,6 +336,7 @@ lock_release() {
         rm -f "$aside" 2>/dev/null
     fi
     cg_mutex_release
+    lock_release_failed lock_not_ours
     return 1
 }
 
@@ -1294,44 +1309,102 @@ apply_all() {
 
 # ------------------------------------------------------------------ status
 
-# Is this PID really our daemon? A recycled PID must never be signalled, and a
-# PID file left behind by another program must never make us claim a daemon.
-pid_is_cellguardd() {
-    [ -n "${1:-}" ] || return 1
-    case "$1" in ''|*[!0-9]*) return 1 ;; esac
-    [ -r "/proc/$1/cmdline" ] || return 1
-    cmd=$(tr '\000' ' ' < "/proc/$1/cmdline" 2>/dev/null)
-    case "$cmd" in
-        *cellguardd*) return 0 ;;
+# What is this PID? Three answers, never two: "not our daemon" and "cannot tell"
+# are different facts, and only the first one may be acted on.
+#
+#   alive    /proc/<pid> is a live process whose command line names cellguardd
+#   foreign  it is readable and names another program
+#   dead     there is no such process (or it is a zombie that was not reaped)
+#   unknown  the process exists and cannot be inspected
+#
+# Sets PID_REASON when the answer is unknown.
+pid_state() { # pid_state <pid> -> alive|foreign|dead|unknown
+    PID_REASON=""
+    case "${1:-}" in
+        ''|*[!0-9]*) PID_REASON="bad_pid"; PID_STATE=unknown; printf 'unknown\n'; return 0 ;;
     esac
-    return 1
+    [ -d "/proc/$1" ] || { PID_STATE=dead; printf 'dead\n'; return 0; }
+    # A process that ended but was not reaped yet is dead, whatever its command
+    # line still holds.
+    st=$(sed 's/^[^)]*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f1)
+    if [ -z "$st" ]; then
+        [ -d "/proc/$1" ] || { PID_STATE=dead; printf 'dead\n'; return 0; }
+        PID_REASON="stat_unreadable"
+        PID_STATE=unknown; printf 'unknown\n'
+        return 0
+    fi
+    case "$st" in Z|X|x) PID_STATE=dead; printf 'dead\n'; return 0 ;; esac
+    if [ ! -r "/proc/$1/cmdline" ]; then
+        [ -d "/proc/$1" ] || { PID_STATE=dead; printf 'dead\n'; return 0; }
+        PID_REASON="cmdline_unreadable"
+        PID_STATE=unknown; printf 'unknown\n'
+        return 0
+    fi
+    cmd=$(tr '\000' ' ' < "/proc/$1/cmdline" 2>/dev/null) || {
+        PID_REASON="cmdline_read_error"
+        PID_STATE=unknown; printf 'unknown\n'
+        return 0
+    }
+    case "$cmd" in
+        *cellguardd*) PID_STATE=alive; printf 'alive\n' ;;
+        *) PID_STATE=foreign; printf 'foreign\n' ;;
+    esac
 }
 
-daemon_running() {
-    [ -f "$PIDFILE" ] || return 1
+# Is this PID really our daemon? Only a proven one is: an unreadable process is
+# not a foreign one, but it is not ours either, and it is never signalled.
+pid_is_cellguardd() {
+    [ "$(pid_state "${1:-}")" = "alive" ]
+}
+
+# The daemon named by the PID file, with the same three answers. A PID that now
+# belongs to another program is a dead instance, not a running daemon; a process
+# that cannot be inspected is neither.
+daemon_state() { # daemon_state -> alive|dead|unknown
+    DAEMON_REASON=""
+    if [ ! -e "$PIDFILE" ]; then DAEMON_STATE=dead; printf 'dead\n'; return 0; fi
+    if [ ! -r "$PIDFILE" ]; then DAEMON_REASON="pidfile_unreadable"; DAEMON_STATE=unknown; printf 'unknown\n'; return 0; fi
     pid=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
     want=$(sed -n '2p' "$PIDFILE" 2>/dev/null)
-    case "$pid" in ''|*[!0-9]*) return 1 ;; esac
-    pid_is_cellguardd "$pid" || return 1
-    pid_alive "$pid" || return 1
-    # The file names one process instance, not a PID: a recycled PID that happens
-    # to run a cellguardd is a different daemon than the one this file describes.
-    case "$want" in
-        ''|*[!0-9]*) : ;;
-        *) [ "$(proc_starttime "$pid" 2>/dev/null)" = "$want" ] || return 1 ;;
+    case "$pid" in
+        '') DAEMON_STATE=dead; printf 'dead\n'; return 0 ;;
+        *[!0-9]*) DAEMON_REASON="pid_malformed"; DAEMON_STATE=unknown; printf 'unknown\n'; return 0 ;;
     esac
+    pid_state "$pid" >/dev/null
+    case "$PID_STATE" in
+        dead|foreign) DAEMON_STATE=dead; printf 'dead\n'; return 0 ;;
+        unknown)
+            DAEMON_REASON=${PID_REASON:-identity_unreadable}
+            DAEMON_STATE=unknown; printf 'unknown\n'
+            return 0
+            ;;
+    esac
+    # The file names one process instance, not a PID: a recycled PID that happens
+    # to run a cellguardd is a different daemon than the one this file describes,
+    # and an instance whose start time cannot be compared cannot be claimed.
+    case "$want" in
+        ''|*[!0-9]*) DAEMON_REASON="starttime_missing"; DAEMON_STATE=unknown; printf 'unknown\n'; return 0 ;;
+    esac
+    live=$(proc_starttime "$pid" 2>/dev/null) || live=""
+    if [ -z "$live" ]; then DAEMON_REASON="starttime_unreadable"; DAEMON_STATE=unknown; printf 'unknown\n'; return 0; fi
+    if [ "$live" != "$want" ]; then DAEMON_STATE=dead; printf 'dead\n'; return 0; fi
     # A daemon that never wrote a heartbeat is not running: the file is the only
     # proof the loop is alive, and its absence is not a "recent" value.
-    [ -f "$HEARTBEAT" ] || return 1
+    if [ ! -f "$HEARTBEAT" ]; then DAEMON_STATE=dead; printf 'dead\n'; return 0; fi
     hb=$(cat "$HEARTBEAT" 2>/dev/null)
-    case "$hb" in ''|*[!0-9]*) return 1 ;; esac
+    case "$hb" in ''|*[!0-9]*) DAEMON_REASON="heartbeat_malformed"; DAEMON_STATE=unknown; printf 'unknown\n'; return 0 ;; esac
     t=$(now)
     # A timestamp in the future is not a fresh heartbeat: it is a broken clock or
     # a forged file, and its negative age would otherwise pass every check.
-    [ "$hb" -le $((t + 5)) ] || return 1
+    if [ "$hb" -gt $((t + 5)) ]; then DAEMON_REASON="heartbeat_future"; DAEMON_STATE=unknown; printf 'unknown\n'; return 0; fi
     age=$((t - hb))
-    [ "$age" -ge 0 ] && [ "$age" -le 90 ] || return 1
-    return 0
+    if [ "$age" -lt 0 ] || [ "$age" -gt 90 ]; then DAEMON_STATE=dead; printf 'dead\n'; return 0; fi
+    DAEMON_STATE=alive; printf 'alive\n'
+}
+
+# The boolean the rest of the engine reads: only a proven daemon is running.
+daemon_running() {
+    [ "$(daemon_state)" = "alive" ]
 }
 
 module_present() {
@@ -1350,7 +1423,17 @@ status_out() {
     echo "proto=2"
     echo "version=$VERSION"
     if module_present; then echo "module=1"; else echo "module=0"; fi
-    if daemon_running; then echo "daemon=1"; else echo "daemon=0"; fi
+    # Only a proven daemon is "running". An inspection that could not be
+    # completed is reported as such: daemon=0 is the conservative value, and
+    # daemon_state/warnings keep the uncertainty visible.
+    daemon_state >/dev/null
+    DAEMON_WARN=""
+    case "$DAEMON_STATE" in
+        alive) echo "daemon=1" ;;
+        *) echo "daemon=0" ;;
+    esac
+    echo "daemon_state=$DAEMON_STATE"
+    [ "$DAEMON_STATE" = "unknown" ] && DAEMON_WARN="daemon_unknown"
     echo "enabled=$CFG_ENABLED"
     echo "mode=$CFG_MODE"
     echo "cell_ifaces=$IFACES"
@@ -1425,6 +1508,9 @@ status_out() {
     echo "last_apply=$la"
     if [ -f "$PENDING" ]; then echo "pending=1"; else echo "pending=0"; fi
     echo "last_error=$LAST_ERROR"
+    if [ -n "${DAEMON_WARN:-}" ]; then
+        WARNING="${WARNING:+$WARNING }$DAEMON_WARN"
+    fi
     echo "warnings=$WARNING"
     if [ -n "$CFG_ERROR" ]; then
         echo "config_error=$CFG_ERROR"
@@ -1709,11 +1795,23 @@ cmd_daemon() {
             # The check-then-spawn sequence is serialised: two callers cannot both
             # decide the daemon is absent and start one each.
             lock_acquire || { echo "RESULT=error"; lock_error; return 1; }
-            if daemon_running; then
-                lock_release
-                echo "RESULT=ok"; echo "daemon=1"
-                return 0
-            fi
+            daemon_state >/dev/null; dstate=$DAEMON_STATE
+            case "$dstate" in
+                alive)
+                    lock_release
+                    echo "RESULT=ok"; echo "daemon=1"
+                    return 0
+                    ;;
+                unknown)
+                    # The PID file names a process that cannot be inspected.
+                    # Erasing the file would destroy the only evidence, and
+                    # spawning a second engine could leave two running.
+                    lock_release
+                    echo "RESULT=error"; echo "ERROR=daemon_unverifiable"
+                    echo "REASON=${DAEMON_REASON:-identity_unreadable}"
+                    return 1
+                    ;;
+            esac
             # A PID file that names a dead or foreign process is stale.
             rm -f "$PIDFILE" 2>/dev/null
             rm -f "$STATE/stop"
@@ -1744,67 +1842,110 @@ cmd_daemon() {
             pid=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
             want=$(sed -n '2p' "$PIDFILE" 2>/dev/null)
             case "$pid" in
-                ''|*[!0-9]*)
+                '')
+                    # The file names no instance at all: there is nothing to stop.
                     rm -f "$PIDFILE" 2>/dev/null
                     lock_release
                     echo "RESULT=ok"; echo "daemon=0"
                     return 0
                     ;;
-            esac
-            if pid_is_cellguardd "$pid"; then
-                # The identity is read *before* anything is written. A request is
-                # only ever addressed to a process whose identity was proven, so a
-                # refusal cannot leave a file behind that would stop whichever
-                # process receives that PID later.
-                live=$(proc_starttime "$pid" 2>/dev/null) || live=""
-                if [ -z "$live" ]; then
+                *[!0-9]*)
+                    # A file that names no process is not proof that none runs:
+                    # it is kept for the diagnostics instead of being erased.
                     lock_release
                     echo "RESULT=error"; echo "ERROR=pid_unverifiable"
+                    echo "REASON=pid_malformed"
                     return 1
-                fi
-                case "$want" in
-                    ''|*[!0-9]*) : ;;
-                    *)
-                        if [ "$live" != "$want" ]; then
-                            # The PID now belongs to another cellguardd instance:
-                            # signalling it would kill a daemon we were not asked
-                            # to stop.
-                            lock_release
-                            echo "RESULT=error"; echo "ERROR=pid_reused"
-                            return 1
-                        fi
-                        ;;
-                esac
-                # The request names the instance it is for, and is written at a
-                # private path then renamed into place: a daemon never reads a
-                # half-written request, and the file is re-read to prove it names
-                # exactly the process about to be signalled.
-                cand="$STATE/stop.$$"
-                rm -f "$cand" 2>/dev/null
-                written=0
-                if printf '%s\n%s\n' "$pid" "$live" > "$cand" 2>/dev/null &&
-                    mv -f "$cand" "$STATE/stop" 2>/dev/null; then
-                    c1=$(sed -n '1p' "$STATE/stop" 2>/dev/null)
-                    c2=$(sed -n '2p' "$STATE/stop" 2>/dev/null)
-                    [ "$c1" = "$pid" ] && [ "$c2" = "$live" ] && written=1
-                fi
-                rm -f "$cand" 2>/dev/null
-                if [ "$written" != 1 ]; then
-                    rm -f "$STATE/stop" 2>/dev/null
+                    ;;
+            esac
+            pid_state "$pid" >/dev/null; pstate=$PID_STATE
+            case "$pstate" in
+                dead|foreign)
+                    # The instance the file names is gone (its PID may now belong
+                    # to another program): the file is stale, and this is a proven
+                    # no-op rather than a stop we could not verify.
+                    current=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
+                    [ "$current" = "$pid" ] && rm -f "$PIDFILE" 2>/dev/null
                     lock_release
-                    echo "RESULT=error"; echo "ERROR=stop_unwritten"
+                    echo "RESULT=ok"; echo "daemon=0"
+                    return 0
+                    ;;
+                unknown)
+                    # The process exists and cannot be inspected: it is neither
+                    # stopped nor provably absent, so nothing is erased or claimed.
+                    lock_release
+                    echo "RESULT=error"; echo "ERROR=pid_unverifiable"
+                    echo "REASON=${PID_REASON:-identity_unreadable}"
                     return 1
-                fi
-                kill "$pid" 2>/dev/null
-                if ! wait_pid_gone "$pid" 40; then
-                    # The stop file asks for a clean exit; a process that ignores
-                    # it after 10 s is forced, then re-checked.
-                    kill -9 "$pid" 2>/dev/null
-                    if ! wait_pid_gone "$pid" 8; then
+                    ;;
+            esac
+            # A live cellguardd: its start time must be the one the file recorded,
+            # or it is another instance that inherited the PID.
+            live=$(proc_starttime "$pid" 2>/dev/null) || live=""
+            if [ -z "$live" ]; then
+                lock_release
+                echo "RESULT=error"; echo "ERROR=pid_unverifiable"
+                echo "REASON=starttime_unreadable"
+                return 1
+            fi
+            case "$want" in
+                ''|*[!0-9]*)
+                    # Without a recorded start time this PID cannot be tied to the
+                    # instance the file meant: refusing is the only safe answer.
+                    lock_release
+                    echo "RESULT=error"; echo "ERROR=pid_unverifiable"
+                    echo "REASON=starttime_missing"
+                    return 1
+                    ;;
+                *)
+                    if [ "$live" != "$want" ]; then
+                        # The PID now belongs to another cellguardd instance:
+                        # signalling it would kill a daemon we were not asked to
+                        # stop.
                         lock_release
-                        echo "RESULT=error"; echo "ERROR=stop_failed"
+                        echo "RESULT=error"; echo "ERROR=pid_reused"
                         return 1
                     fi
+                    ;;
+            esac
+            # The request names the instance it is for, and is written at a
+            # private path then renamed into place: a daemon never reads a
+            # half-written request, and the file is re-read to prove it names
+            # exactly the process about to be signalled.
+            cand="$STATE/stop.$$"
+            rm -f "$cand" 2>/dev/null
+            written=0
+            if printf '%s\n%s\n' "$pid" "$live" > "$cand" 2>/dev/null &&
+                mv -f "$cand" "$STATE/stop" 2>/dev/null; then
+                c1=$(sed -n '1p' "$STATE/stop" 2>/dev/null)
+                c2=$(sed -n '2p' "$STATE/stop" 2>/dev/null)
+                [ "$c1" = "$pid" ] && [ "$c2" = "$live" ] && written=1
+            fi
+            rm -f "$cand" 2>/dev/null
+            if [ "$written" != 1 ]; then
+                rm -f "$STATE/stop" 2>/dev/null
+                lock_release
+                echo "RESULT=error"; echo "ERROR=stop_unwritten"
+                return 1
+            fi
+            # The identity is read again immediately before the signal: the file
+            # is enough for the daemon to stop itself, so a PID that changed hands
+            # between the check and the signal is simply not signalled.
+            pid_state "$pid" >/dev/null; now_state=$PID_STATE
+            if [ "$now_state" = "alive" ] &&
+                [ "$(proc_starttime "$pid" 2>/dev/null)" = "$live" ]; then
+                kill "$pid" 2>/dev/null
+            fi
+            if ! wait_pid_gone "$pid" 40; then
+                # The stop file asks for a clean exit; a process that ignores it
+                # after 10 s is forced, then re-checked.
+                if [ "$(proc_starttime "$pid" 2>/dev/null)" = "$live" ]; then
+                    kill -9 "$pid" 2>/dev/null
+                fi
+                if ! wait_pid_gone "$pid" 8; then
+                    lock_release
+                    echo "RESULT=error"; echo "ERROR=stop_failed"
+                    return 1
                 fi
             fi
             # Only the PID file that named the stopped instance is removed: one

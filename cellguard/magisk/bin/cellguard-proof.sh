@@ -15,6 +15,14 @@
 # and both shipped callers refuse to claim a cleanup on a family they could not
 # read.
 #
+# Two independent reads are required per family, and both must be complete:
+#   - `iptables -S`, parsed structurally (policies, declared chains, rules);
+#   - `iptables-save -t filter`, which ends with COMMIT and is therefore the only
+#     read that proves the whole table was dumped. `-S` has no end marker: a
+#     listing cut after the built-in policies is still syntactically valid, and an
+#     unreferenced custom chain would simply be missing from it. Without a dump
+#     that ends with COMMIT, a family is `unverified`, never `clean`.
+#
 # The reply is parsed strictly. A proof is never inferred from a partially
 # understood answer: a duplicated key, a missing key, an unknown line, a listing
 # without its end marker, an unstable snapshot or a non-zero exit code all make
@@ -35,7 +43,7 @@ warnings RESULT END"
 # Keys a reply may carry without being required: config_error is a diagnostic of
 # the configuration layer, not a statement about the kernel, so it neither
 # invalidates the reply nor is needed to read it.
-OPT_KEYS="config_error"
+OPT_KEYS="config_error daemon_state"
 
 PROOF_ERROR=""
 
@@ -113,6 +121,50 @@ reply_usable() {
     return 0
 }
 
+# A CELLGUARD chain, a rule inside one, or a jump/goto to one, is residue whatever
+# the rest of the listing looks like: a damaged listing that still shows one is
+# dirty, not merely unverified. A comment that mentions CELLGUARD is not a chain
+# and does not match; neither does a rule another component owns.
+raw_residue() { # raw_residue <listing> -> "residue" or nothing
+    printf '%s\n' "$1" | awk '
+        {
+            if ($1 == "-N" || $1 == "-A" || $1 ~ /^:/) {
+                n = ($1 ~ /^:/) ? substr($1, 2) : $2
+                if (n ~ /^CELLGUARD/) { print "residue"; exit }
+            }
+            if ($1 == "-A") {
+                for (i = 3; i < NF; i++)
+                    if (($i == "-j" || $i == "-g" || $i == "--jump" || $i == "--goto") &&
+                        $(i + 1) ~ /^CELLGUARD/) { print "residue"; exit }
+            }
+        }' 2>/dev/null
+}
+
+# What each read says the table holds, in a form the two can be compared with:
+# the custom chains it declares and the chain each rule belongs to. The text of a
+# rule is not compared (the two tools format options differently), only the shape
+# of the table they both claim to describe.
+canon_listing() { # canon_listing <listing>
+    printf '%s\n' "$1" | awk '
+        $1 == "-N" { print "C " $2; next }
+        $1 == "-A" { print "R " $2; next }' 2>/dev/null | sort
+}
+canon_dump() { # canon_dump <dump>
+    printf '%s\n' "$1" | awk '
+        $1 ~ /^:/ { n = substr($1, 2); if ($2 == "-") print "C " n; next }
+        $1 == "-A" { print "R " $2; next }' 2>/dev/null | sort
+}
+
+# The dump tool that proves completeness, derived from the listing backend: a
+# device or a test may ship them side by side under any directory.
+save_binary() { # save_binary <ipt> -> path, or nothing when absent
+    case "$1" in
+        */*) cand="$1-save" ;;
+        *) cand=$(command -v "$1-save" 2>/dev/null) || cand="" ;;
+    esac
+    [ -n "$cand" ] && [ -x "$cand" ] && printf '%s\n' "$cand"
+}
+
 # Is the listing of one family complete? A listing without its end marker, or
 # whose marker disagrees with the records it carries, is truncated: that family
 # is unverified, never clean.
@@ -174,9 +226,15 @@ verdict() { # verdict <family> <ipt> -> "<verdict>\n<reason>"
         v_out unverified
         return
     fi
-    case "$listing" in
-        *CELLGUARD*) DETAIL="residue_v$fam"; v_out dirty; return ;;
-    esac
+    # Residue is decided by structure, never by a text search: a comment that
+    # mentions CELLGUARD is a comment, a rule another module owns stays its own.
+    # Only a CELLGUARD chain, a rule inside one, or a jump/goto to one is residue,
+    # and one that is visible is residue even when the listing is otherwise torn.
+    if [ "$(raw_residue "$listing")" = "residue" ]; then
+        DETAIL="residue_v$fam"
+        v_out dirty
+        return
+    fi
     # A non-empty listing that does not hold CELLGUARD is not a proof by itself:
     # `iptables -S` has no end marker, so completeness is only ever *structural*.
     # What is checked is what the filter table must contain whatever it holds:
@@ -207,13 +265,20 @@ verdict() { # verdict <family> <ipt> -> "<verdict>\n<reason>"
                 if ($2 !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/) { bad = "chain_name:" $2; exit }
                 if ($2 in declared) { bad = "chain_duplicate:" $2; exit }
                 declared[$2] = 1
+                if ($2 ~ /^CELLGUARD/) residue = 1
                 next
             }
             if ($1 == "-A") {
                 if (NF < 3) { bad = "rule_shape"; exit }
                 if ($2 !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/) { bad = "rule_chain:" $2; exit }
-                if ($NF ~ /^-/) { bad = "rule_truncated"; exit }
+                # A line cut on its last option ends with a bare option token; a
+                # quoted argument that ends with "-" does not match this shape.
+                if ($NF ~ /^-{1,2}[A-Za-z][A-Za-z0-9-]*$/) { bad = "rule_truncated"; exit }
                 used[$2] = 1
+                if ($2 ~ /^CELLGUARD/) residue = 1
+                for (i = 3; i < NF; i++)
+                    if (($i == "-j" || $i == "-g" || $i == "--jump" || $i == "--goto") &&
+                        $(i + 1) ~ /^CELLGUARD/) residue = 1
                 next
             }
             { bad = "unknown_line:" $1; exit }
@@ -224,9 +289,126 @@ verdict() { # verdict <family> <ipt> -> "<verdict>\n<reason>"
                 if (seen[b[i]] == 0) { print "policy_missing:" b[i]; exit 1 }
             for (c in used)
                 if (!(c in seen) && !(c in declared)) { print "undeclared_chain:" c; exit 1 }
+            if (residue) { print "residue"; exit 1 }
             print "ok"
         }' 2>/dev/null)
+    if [ "$why" = "residue" ]; then
+        DETAIL="residue_v$fam"
+        v_out dirty
+        return
+    fi
     [ "$why" = "ok" ] || { DETAIL="listing_${why:-unparsed}_v$fam"; v_out unverified; return; }
+
+    # Second read: only a dump that ends with COMMIT proves the whole table was
+    # read. A listing without it may have been cut after the built-in policies,
+    # and a custom chain nothing references would not appear in it at all.
+    save=$(save_binary "$ipt")
+    if [ -z "$save" ]; then
+        DETAIL="no_completeness_v$fam"
+        v_out unverified
+        return
+    fi
+    dump=$("$save" -t filter 2>/dev/null)
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        DETAIL="save_failed_v$fam:$rc"
+        v_out unverified
+        return
+    fi
+    if [ -z "$dump" ]; then
+        DETAIL="save_empty_v$fam"
+        v_out unverified
+        return
+    fi
+    if [ "$(raw_residue "$dump")" = "residue" ]; then
+        DETAIL="residue_v$fam"
+        v_out dirty
+        return
+    fi
+    # The dump is read by field, exactly like the listing: one table header, every
+    # chain declared once with its policy and counters, every rule aimed at a
+    # declared chain, exactly one COMMIT, and nothing after it.
+    why=$(printf '%s\n' "$dump" | awk '
+        BEGIN {
+            n = split("INPUT FORWARD OUTPUT", b, " ")
+            for (i = 1; i <= n; i++) { pol[b[i]] = 0 }
+            table = 0; commits = 0; closed = 0; residue = 0; bad = ""
+        }
+        /^[ \t]*$/ { next }
+        /^#/ { next }
+        {
+            if (bad != "") { next }
+            if (gsub(/"/, "&") % 2) { bad = "quote_unbalanced"; next }
+            if ($1 == "COMMIT") {
+                if (NF != 1) { bad = "commit_shape"; next }
+                commits++
+                if (commits > 1) { bad = "commit_duplicate"; next }
+                closed = 1
+                next
+            }
+            if (closed) { bad = "line_after_commit"; next }
+            if ($1 ~ /^\*/) {
+                if (table) { bad = "table_duplicate"; next }
+                if ($1 != "*filter") { bad = "table_name:" substr($1, 2); next }
+                table = 1
+                next
+            }
+            if (!table) { bad = "before_table:" $1; next }
+            if ($1 ~ /^:/) {
+                name = substr($1, 2)
+                if (name !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/) { bad = "chain_name:" name; next }
+                if (name in declared) { bad = "chain_duplicate:" name; next }
+                declared[name] = 1
+                if (NF != 3) { bad = "chain_shape:" name; next }
+                if ($3 !~ /^\[[0-9]+:[0-9]+\]$/) { bad = "chain_counters:" name; next }
+                if ($2 == "-") { next }
+                if ($2 == "ACCEPT" || $2 == "DROP") {
+                    if (!(name in pol)) { bad = "policy_chain:" name; next }
+                    pol[name]++
+                    next
+                }
+                bad = "policy_value:" $2
+                next
+            }
+            if ($1 == "-A") {
+                if (NF < 3) { bad = "rule_shape"; next }
+                if ($2 !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/) { bad = "rule_chain:" $2; next }
+                if ($NF ~ /^-{1,2}[A-Za-z][A-Za-z0-9-]*$/) { bad = "rule_truncated"; next }
+                used[$2] = 1
+                if ($2 ~ /^CELLGUARD/) residue = 1
+                for (i = 3; i < NF; i++)
+                    if (($i == "-j" || $i == "-g" || $i == "--jump" || $i == "--goto") &&
+                        $(i + 1) ~ /^CELLGUARD/) residue = 1
+                next
+            }
+            { bad = "unknown_line:" $1 }
+        }
+        END {
+            if (bad != "") { print bad; exit 1 }
+            if (!table) { print "no_table"; exit 1 }
+            if (commits == 0) { print "no_commit"; exit 1 }
+            if (!closed) { print "no_commit"; exit 1 }
+            for (i = 1; i <= n; i++)
+                if (pol[b[i]] != 1) { print "policy_missing:" b[i]; exit 1 }
+            for (c in used)
+                if (!(c in declared)) { print "undeclared_chain:" c; exit 1 }
+            if (residue) { print "residue"; exit 1 }
+            print "ok"
+        }' 2>/dev/null)
+    if [ "$why" = "residue" ]; then
+        DETAIL="residue_v$fam"
+        v_out dirty
+        return
+    fi
+    [ "$why" = "ok" ] || { DETAIL="save_${why:-unparsed}_v$fam"; v_out unverified; return; }
+    # A dump that ends with COMMIT is complete; a listing that describes another
+    # table than the dump was cut short, whatever its own grammar says. Comparing
+    # the two is the only way to see a listing that hides an unreferenced chain.
+    if [ "$(canon_listing "$listing")" != "$(canon_dump "$dump")" ]; then
+        DETAIL="reads_disagree_v$fam"
+        v_out unverified
+        return
+    fi
     v_out clean
 }
 

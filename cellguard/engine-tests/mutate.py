@@ -43,10 +43,29 @@ def daemon_stop(src, dest):
 
 def ctl_stop_order(src, dest):
     text = open(src).read()
-    anchor = '            if pid_is_cellguardd "$pid"; then\n'
+    anchor = '            pid_state "$pid" >/dev/null; pstate=$PID_STATE\n'
     if text.count(anchor) != 1:
         sys.exit("stop validation not found in %s" % src)
     open(dest, "w").write(text.replace(anchor, CTL_ORDER_1013 + anchor, 1))
+
+
+def proof_no_grammar(src, dest):
+    """The listing grammar removed: the dump comparison is the only defence left."""
+    text = open(src).read()
+    anchor = '    [ "$why" = "ok" ] || { DETAIL="listing_'
+    if text.count(anchor) != 1:
+        sys.exit("listing grammar not found in %s" % src)
+    open(dest, "w").write(text.replace(anchor, '    true || { DETAIL="listing_', 1))
+
+
+def proof_no_reader(src, dest):
+    """The two reads no longer compared: with the grammar also gone, this is the
+    1.0.15 reader that accepted a torn listing."""
+    text = open(src).read()
+    anchor = '    if [ "$(canon_listing "$listing")" != "$(canon_dump "$dump")" ]; then\n'
+    if text.count(anchor) != 1:
+        sys.exit("read comparison not found in %s" % src)
+    open(dest, "w").write(text.replace(anchor, "    if false; then\n", 1))
 
 
 def main():
@@ -57,6 +76,10 @@ def main():
         daemon_stop(src, dest)
     elif action == "ctl-stop-order":
         ctl_stop_order(src, dest)
+    elif action == "proof-no-grammar":
+        proof_no_grammar(src, dest)
+    elif action == "proof-no-reader":
+        proof_no_reader(src, dest)
     else:
         sys.exit("unknown mutation: %s" % action)
 

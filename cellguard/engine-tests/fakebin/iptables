@@ -8,6 +8,7 @@ prove the per-app / per-interface semantics without a rooted device.
 """
 import json
 import os
+import subprocess
 import sys
 
 FAMILY = "6" if os.path.basename(sys.argv[0]).startswith("ip6") else "4"
@@ -160,6 +161,14 @@ def evaluate(t, chain, uid, iface, depth=0):
     return t["policy"].get(chain, "ACCEPT")
 
 
+def run_hook():
+    """Run a test hook at a listing: it lets a test act while the engine holds
+    the lock (steal a binary, replace a file) without guessing a delay."""
+    hook = os.environ.get("FAKE_IPT_HOOK")
+    if hook:
+        subprocess.run(["/bin/sh", hook], check=False)
+
+
 def probe_lock():
     """Record whether the engine lock existed during a table listing.
 
@@ -194,6 +203,7 @@ def main():
         if should_fail("-S", chain):
             fail("permission denied")
         if not chain:
+            run_hook()
             probe_lock()
         if chain:
             if chain not in t["chains"]:

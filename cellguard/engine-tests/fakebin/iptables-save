@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""iptables-save simulator: a complete dump of the fake filter table.
+
+`iptables -S` has no end marker, so a listing cut after the built-in policies is
+still valid and an unreferenced custom chain simply disappears from it. The only
+read that proves a table was dumped in full ends with COMMIT, which is what this
+simulator produces, in the same shape as the real tool:
+
+    *filter
+    :INPUT ACCEPT [0:0]
+    :CELLGUARD4_A - [0:0]
+    -A INPUT -j CELLGUARD4_A
+    COMMIT
+"""
+import json
+import os
+import sys
+
+FAMILY = "6" if os.path.basename(sys.argv[0]).startswith("ip6") else "4"
+STATE = os.environ.get("FAKE_IPT_STATE", "/tmp/cg-fake-iptables.json")
+BUILTINS = ["INPUT", "FORWARD", "OUTPUT"]
+
+
+def load():
+    try:
+        with open(STATE) as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        data = {}
+    return data.setdefault(FAMILY, {"chains": {}, "policy": {}})
+
+
+def main():
+    args = sys.argv[1:]
+    table = "filter"
+    i = 0
+    while i < len(args):
+        if args[i] in ("-t", "--table") and i + 1 < len(args):
+            table = args[i + 1]
+            i += 2
+            continue
+        i += 1
+    # Only the filter table is modelled: another table is an empty dump, which is
+    # what a device without it prints.
+    if table != "filter":
+        return 0
+    t = load()
+    chains = t.get("chains", {})
+    print("*filter")
+    for name in BUILTINS:
+        if name in chains:
+            print(":%s %s [0:0]" % (name, t.get("policy", {}).get(name, "ACCEPT")))
+    for name in chains:
+        if name not in BUILTINS:
+            print(":%s - [0:0]" % name)
+    for name, rules in chains.items():
+        for rule in rules:
+            print("-A %s %s" % (name, " ".join(rule)))
+    print("COMMIT")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

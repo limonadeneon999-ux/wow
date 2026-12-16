@@ -1480,7 +1480,8 @@ FIRST=$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
 CELLGUARD_INTERVAL=1 "$CELLGUARD_MODDIR/bin/cellguardd" >/dev/null 2>&1
 check "the second instance exited immediately" "0" "$?"
 check "the first daemon is untouched" "$FIRST" "$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)"
-check "exactly one daemon" "1" "$(ps aux | grep -c '[c]ellguardd')"
+# A zombie of a dying instance still shows in ps: the count is of live engines.
+check "exactly one daemon" "1" "$(count_daemons)"
 "$CTL" daemon stop >/dev/null 2>&1
 
 # ---------------------------------------------------------------------------
@@ -1660,6 +1661,38 @@ android_table() { # android_table <dest>
         '-A bw_INPUT -j RETURN' \
         '-A bw_OUTPUT -m owner --uid-owner 1000 -j REJECT --reject-with icmp-port-unreachable' \
         '-A natctrl_FORCE_DROP -j DROP' > "$1"
+}
+
+# The same table in the shape `iptables-save` prints, COMMIT included: the only
+# read that proves a table was dumped in full.
+save_table() { # save_table <dest>
+    {
+        printf '*filter\n'
+        printf ':INPUT ACCEPT [0:0]\n:FORWARD ACCEPT [0:0]\n:OUTPUT ACCEPT [0:0]\n'
+        printf ':fw_INPUT - [0:0]\n:fw_FORWARD - [0:0]\n:fw_OUTPUT - [0:0]\n'
+        printf ':bw_INPUT - [0:0]\n:bw_OUTPUT - [0:0]\n:natctrl_FORCE_DROP - [0:0]\n'
+        printf '%s\n' \
+            '-A INPUT -j fw_INPUT' \
+            '-A FORWARD -j fw_FORWARD' \
+            '-A FORWARD -j natctrl_FORCE_DROP' \
+            '-A OUTPUT -j fw_OUTPUT' \
+            '-A OUTPUT -j bw_OUTPUT' \
+            '-A OUTPUT -o tun0 -j ACCEPT' \
+            '-A fw_INPUT -j RETURN' \
+            '-A fw_FORWARD -j RETURN' \
+            '-A fw_OUTPUT -j RETURN' \
+            '-A bw_INPUT -j RETURN' \
+            '-A bw_OUTPUT -m owner --uid-owner 1000 -j REJECT --reject-with icmp-port-unreachable' \
+            '-A natctrl_FORCE_DROP -j DROP'
+        printf 'COMMIT\n'
+    } > "$1"
+}
+
+# Replace a wrapper's dump with an arbitrary body, so a test can damage exactly
+# one property of the dump and nothing else.
+set_save() { # set_save <wrapper> <body-command>
+    printf '#!/usr/bin/env sh\n%s\n' "$2" > "$1-save"
+    chmod 755 "$1-save"
 }
 
 run_proof() { # run_proof <ctl> [ipt4] [ipt6]
@@ -2041,7 +2074,7 @@ check "the lock is still the first daemon's" "$FIRST" "$(daemon_lock_owner)"
 
 # wrap_ipt <name> <rc> <listing-file>: answers "-S" with the file and the status,
 # and everything else with the real fake backend.
-wrap_ipt() {
+wrap_ipt() { # wrap_ipt <name> <rc> <listing> [dump-source]
     w="$WORK/$1"
     {
         printf '#!/usr/bin/env sh\n'
@@ -2052,7 +2085,31 @@ wrap_ipt() {
         printf 'exec %s "$@"\n' "$IPT"
     } > "$w"
     chmod 755 "$w"
+    # The proof requires a dump that ends with COMMIT, so every fake backend gets
+    # its `-save` companion. By default it describes the same table the listing
+    # shows; a test that needs the two reads to disagree passes a fourth argument.
+    if [ -n "${4:-}" ]; then
+        dump="$4"
+    else
+        to_save "$3" > "$w.save"
+        dump="$w.save"
+    fi
+    printf '#!/usr/bin/env sh\ncat %s\n' "$dump" > "$w-save"
+    chmod 755 "$w-save"
     echo "$w"
+}
+
+# `iptables -S` lines -> the shape `iptables-save` prints, with its COMMIT marker.
+to_save() { # to_save <listing> -> save-format dump on stdout
+    awk '
+        BEGIN { print "*filter" }
+        /^-A / { rules[n++] = $0; next }
+        /^-P / { printf ":%s %s [0:0]\n", $2, $3; next }
+        /^-N / { printf ":%s - [0:0]\n", $2; next }
+        END {
+            for (i = 0; i < n; i++) print rules[i]
+            print "COMMIT"
+        }' "$1"
 }
 
 section "T92 - a failing iptables -S is never a clean family"
@@ -2076,7 +2133,9 @@ check "without the status check it would be clean" "clean" "$MUT"
 
 section "T93 - an empty listing is not a clean table"
 : > "$WORK/empty.list"
-W=$(wrap_ipt ipt-empty 0 "$WORK/empty.list")
+android_table "$WORK/empty.save"
+# The dump is whole on purpose: only the emptiness of the listing is under test.
+W=$(wrap_ipt ipt-empty 0 "$WORK/empty.list" "$WORK/empty.save")
 OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W")
 check "an empty listing is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
 check "the empty answer is named" "listing_empty_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
@@ -2084,9 +2143,11 @@ sed -e 's/if \[ -z "\$listing" \]/if false/' \
     -e 's/^    \[ "\$why" = "ok" \] || { DETAIL=/    true || { DETAIL=/' \
     "$CELLGUARD_MODDIR/bin/cellguard-proof.sh" > "$WORK/proof.mut"
 chmod 755 "$WORK/proof.mut"
-MUT=$(sh "$WORK/proof.mut" "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$IPT6" 2>/dev/null |
-    grep '^CLEAN_V4=' | cut -d= -f2)
-check "without the emptiness check it would be clean" "clean" "$MUT"
+MUT=$(sh "$WORK/proof.mut" "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$IPT6" 2>/dev/null)
+check "without the emptiness check the grammar still refuses" "unverified" \
+    "$(echo "$MUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "and the comparison names what it missed" "reads_disagree_v4" \
+    "$(echo "$MUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
 
 section "T94 - records are counted per family, by field"
 reset_env
@@ -2146,19 +2207,24 @@ check "the proof succeeds" "0" "$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl"
 # 3. A partial listing that exits 0: the defect C2 names. The table stops after
 #    the IPv4 chains it managed to print; nothing in it says CELLGUARD.
 grep -v -e '^-P FORWARD' -e 'fw_FORWARD' "$WORK/table.ok" > "$WORK/table.partial4"
-W=$(wrap_ipt ipt-c2-part4 0 "$WORK/table.partial4")
+# The dump is complete and the listing is torn: that is the case the listing
+# grammar exists for, and the one a save-only reader would call clean.
+to_save "$WORK/table.ok" > "$WORK/table.ok.save"
+W=$(wrap_ipt ipt-c2-part4 0 "$WORK/table.partial4" "$WORK/table.ok.save")
 OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
 check "a partial IPv4 table is not clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
 check "the missing chain is named" "listing_policy_missing:FORWARD_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
 check "the other family is still proven" "clean" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
-# The same reply under the 1.0.13 reader (structure unchecked) is accepted: the
-# assertion above tests the new parser, not the fixture.
-cp "$CELLGUARD_MODDIR/bin/cellguard-proof.sh" "$WORK/proof.mut"
-sed -i 's/^    \[ "\$why" = "ok" \] || { DETAIL=/    true || { DETAIL=/' "$WORK/proof.mut"
+# The same reply with the listing grammar removed: the comparison with the dump
+# still refuses it, so the assertion above does not rest on one parser alone.
+python3 "$HERE/mutate.py" proof-no-grammar "$CELLGUARD_MODDIR/bin/cellguard-proof.sh" \
+    "$WORK/proof.mut"
 chmod 755 "$WORK/proof.mut"
-MUT=$(sh "$WORK/proof.mut" "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6" 2>/dev/null |
-    grep '^CLEAN_V4=' | cut -d= -f2)
-check "without the parser a partial table would be clean" "clean" "$MUT"
+MUT=$(sh "$WORK/proof.mut" "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6" 2>/dev/null)
+check "without the listing grammar the tear is still refused" "unverified" \
+    "$(echo "$MUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "and the comparison names it" "reads_disagree_v4" \
+    "$(echo "$MUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
 # 4. The same on IPv6.
 grep -v -e '^-P FORWARD' -e 'fw_FORWARD' "$WORK/table.ok" > "$WORK/table.partial6"
 W6P=$(wrap_ipt ipt-c2-part6 0 "$WORK/table.partial6")
@@ -2515,6 +2581,231 @@ check "its lock is the one it claims" "$(sed -n '1p' "$CELLGUARD_STATE/daemon.pi
 "$CTL" daemon stop >/dev/null 2>&1
 check "and it stops cleanly" "0" "$(count_daemons)"
 unset CELLGUARD_INTERVAL
+
+# ---------------------------------------------------------------------------
+# 1.0.15 audit C2: `iptables -S` has no end marker, so a listing that looks valid
+# can still be truncated. A dump that ends with COMMIT is the only read that
+# proves the whole table was read, and both reads must describe the same table.
+
+section "T109 - completeness is proven by a dump that ends with COMMIT"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" panic >/dev/null
+android_table "$WORK/c2.list"
+save_table "$WORK/c2.save"
+W4=$(wrap_ipt ipt-c2-full4 0 "$WORK/c2.list" "$WORK/c2.save")
+W6=$(wrap_ipt ipt-c2-full6 0 "$WORK/c2.list" "$WORK/c2.save")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W4" "$W6")
+check "1. IPv4 is clean when the dump ends with COMMIT" "clean" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "2. IPv6 is clean when the dump ends with COMMIT" "clean" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
+check "   and the proof succeeds" "0" "$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W4" "$W6" >/dev/null; echo $?)"
+
+# 3. A dump that fails after printing a complete table: the status wins.
+W=$(wrap_ipt ipt-c2-nok 0 "$WORK/c2.list" "$WORK/c2.save")
+set_save "$W" "cat $WORK/c2.save; exit 7"
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "3. a failed dump is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "   its status is named" "save_failed_v4:7" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+
+# 4. No COMMIT: the dump may have been cut anywhere, so nothing is proven.
+grep -v '^COMMIT$' "$WORK/c2.save" > "$WORK/c2.nocommit"
+W=$(wrap_ipt ipt-c2-nocommit 0 "$WORK/c2.list" "$WORK/c2.nocommit")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "4. a dump without COMMIT is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "   the missing marker is named" "save_no_commit_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+
+# 5. Two COMMITs: an ambiguous dump is not a complete one.
+cp "$WORK/c2.save" "$WORK/c2.twocommit"
+printf 'COMMIT\n' >> "$WORK/c2.twocommit"
+W=$(wrap_ipt ipt-c2-twocommit 0 "$WORK/c2.list" "$WORK/c2.twocommit")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "5. a duplicated COMMIT is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "   the duplication is named" "save_commit_duplicate_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+
+# 6. Another table: the filter table was not the one dumped.
+sed '1s/^\*filter$/*nat/' "$WORK/c2.save" > "$WORK/c2.nat"
+W=$(wrap_ipt ipt-c2-nat 0 "$WORK/c2.list" "$WORK/c2.nat")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "6. another table is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "   the wrong table is named" "save_table_name:nat_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+
+# 7. The listing stops after the three built-in policies: syntactically valid,
+#    and exactly what the 1.0.15 reader accepted.
+printf '%s\n' '-P INPUT ACCEPT' '-P FORWARD ACCEPT' '-P OUTPUT ACCEPT' > "$WORK/c2.policies"
+W=$(wrap_ipt ipt-c2-policies 0 "$WORK/c2.policies" "$WORK/c2.save")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "7. a listing cut after the policies is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "   the two reads are compared" "reads_disagree_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+# Mutation: without the listing grammar the comparison still refuses the torn
+# listing, and without both the table is called clean — the 1.0.15 reader.
+python3 "$HERE/mutate.py" proof-no-grammar "$CELLGUARD_MODDIR/bin/cellguard-proof.sh" \
+    "$WORK/proof.mut"
+chmod 755 "$WORK/proof.mut"
+MUT=$(sh "$WORK/proof.mut" "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6" 2>/dev/null)
+check "   without the grammar the comparison still refuses" "unverified" \
+    "$(echo "$MUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "   and it says why" "reads_disagree_v4" "$(echo "$MUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+python3 "$HERE/mutate.py" proof-no-reader "$WORK/proof.mut" "$WORK/proof.mut2"
+chmod 755 "$WORK/proof.mut2"
+MUT=$(sh "$WORK/proof.mut2" "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6" 2>/dev/null |
+    grep '^CLEAN_V4=' | cut -d= -f2)
+check "   without either a torn listing would be clean" "clean" "$MUT"
+
+# 8. A custom chain nothing references is missing from the listing: the dump
+#    still has it, and that is the only way to see the cut.
+grep -v -e '^-N bw_INPUT' -e 'bw_INPUT' "$WORK/c2.list" > "$WORK/c2.hidden"
+W=$(wrap_ipt ipt-c2-hidden 0 "$WORK/c2.hidden" "$WORK/c2.save")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "8. an unreferenced chain missing from the listing is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "   the disagreement is named" "reads_disagree_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+
+# 9/10. A rule aimed at a chain the listing never declares is a listing cut short.
+grep -v '^-N natctrl_FORCE_DROP' "$WORK/c2.list" > "$WORK/c2.undeclared"
+W=$(wrap_ipt ipt-c2-undeclared 0 "$WORK/c2.undeclared" "$WORK/c2.save")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "9. a rule for an undeclared chain is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "   the undeclared chain is named" "listing_undeclared_chain:natctrl_FORCE_DROP_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+cp "$WORK/c2.list" "$WORK/c2.refundeclared"
+printf '%s\n' '-A other_module -j DROP' >> "$WORK/c2.refundeclared"
+W=$(wrap_ipt ipt-c2-refundeclared 0 "$WORK/c2.refundeclared" "$WORK/c2.save")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "10. a rule referencing a chain nobody declared is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+
+# 11. An empty dump: nothing was read, so nothing is proven.
+: > "$WORK/c2.emptysave"
+W=$(wrap_ipt ipt-c2-emptysave 0 "$WORK/c2.list" "$WORK/c2.emptysave")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "11. an empty dump is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "   the empty dump is named" "save_empty_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+
+# 12/13/14. No dump tool at all: completeness cannot be proven, so the family is
+#           never clean. An unusable tool is not an absent one.
+W=$(wrap_ipt ipt-c2-nosave 0 "$WORK/c2.list" "$WORK/c2.save")
+rm -f "$W-save"
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "12. no dump tool is never clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "   the missing tool is named" "no_completeness_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+W=$(wrap_ipt ipt-c2-savedenied 0 "$WORK/c2.list" "$WORK/c2.save")
+set_save "$W" "exit 4"
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "13. an inaccessible dump is unverified" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "   its status is kept" "save_failed_v4:4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+W=$(wrap_ipt ipt-c2-savenoexec 0 "$WORK/c2.list" "$WORK/c2.save")
+chmod 644 "$W-save"
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "14. a non-executable dump tool is never clean" "unverified" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+
+# 15/16. Residue that only the dump shows is residue.
+sed '/^COMMIT$/d' "$WORK/c2.save" > "$WORK/c2.chain"
+printf '%s\n' ':CELLGUARD4_A - [0:0]' '-A CELLGUARD4_A -j RETURN' 'COMMIT' >> "$WORK/c2.chain"
+W=$(wrap_ipt ipt-c2-dumpchain 0 "$WORK/c2.list" "$WORK/c2.chain")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "15. a CELLGUARD chain only the dump shows is dirty" "dirty" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "   the residue is named" "residue_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+sed '/^COMMIT$/d' "$WORK/c2.save" > "$WORK/c2.dumpjump"
+printf '%s\n' ':other_module - [0:0]' '-A OUTPUT -j CELLGUARD4_B' 'COMMIT' >> "$WORK/c2.dumpjump"
+W=$(wrap_ipt ipt-c2-dumpjump 0 "$WORK/c2.list" "$WORK/c2.dumpjump")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "16. a CELLGUARD jump only the dump shows is dirty" "dirty" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+
+# 17. A foreign rule whose comment mentions CELLGUARD is a comment, not residue.
+cp "$WORK/c2.list" "$WORK/c2.comment"
+printf '%s\n' '-N other_module' \
+    '-A other_module -m comment --comment "CELLGUARD was here" -j DROP' >> "$WORK/c2.comment"
+sed '/^COMMIT$/d' "$WORK/c2.save" > "$WORK/c2.commentsave"
+printf '%s\n' ':other_module - [0:0]' \
+    '-A other_module -m comment --comment "CELLGUARD was here" -j DROP' 'COMMIT' >> "$WORK/c2.commentsave"
+W=$(wrap_ipt ipt-c2-comment 0 "$WORK/c2.comment" "$WORK/c2.commentsave")
+OUT=$(run_proof "$CELLGUARD_MODDIR/bin/cellguardctl" "$W" "$W6")
+check "17. a foreign comment mentioning CELLGUARD is not residue" "clean" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+
+# 18. netd's, Android's and a VPN's rules are accepted: the proof reads shape,
+#     never ownership of the table.
+check "18. netd, Android and VPN rules stay clean" "clean" "$(echo "$OUT" | grep '^CLEAN_V6=' | cut -d= -f2)"
+
+# ---------------------------------------------------------------------------
+# 1.0.15 audit C6: a daemon is running only when it can be *proven* running. An
+# inspection that could not be completed is neither a death nor a success, and a
+# lock that could not be released is not a lock that was released.
+
+section "T110 - an unverifiable daemon is never reported as running or stopped"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" daemon start >/dev/null
+check "a proven daemon is alive" "alive" "$(status_field daemon_state)"
+check "and it is reported as running" "1" "$(status_field daemon)"
+pid=$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+start=$(sed -n '2p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+check "the PID file carries a full identity" "yes" \
+    "$([ -n "$pid" ] && [ -n "$start" ] && echo yes || echo no)"
+
+# 1. A PID file that names no process: unknown, not dead and not running.
+printf 'not-a-pid\n1\n' > "$CELLGUARD_STATE/daemon.pid"
+check "a malformed PID file is unknown" "unknown" "$(status_field daemon_state)"
+check "it is not reported as running" "0" "$(status_field daemon)"
+check "the uncertainty is a warning" "1" \
+    "$(status_field warnings | grep -c 'daemon_unknown')"
+OUT=$("$CTL" daemon start 2>&1)
+check "start refuses on an unverifiable daemon" "daemon_unverifiable" \
+    "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+check "and names the reason" "pid_malformed" "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+check "the PID file is kept for the diagnostics" "yes" \
+    "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+OUT=$("$CTL" daemon stop 2>&1)
+check "stop refuses too" "pid_unverifiable" "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+check "with the same reason" "pid_malformed" "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+check "and keeps the file it could not read" "yes" \
+    "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+check "the real daemon was not touched" "yes" "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
+
+# 2. A PID file that names a live daemon but records no start time: the PID may
+#    be this instance's, and it may not. Nothing is claimed either way.
+printf '%s\n' "$pid" > "$CELLGUARD_STATE/daemon.pid"
+check "a PID-only file is unknown" "unknown" "$(status_field daemon_state)"
+OUT=$("$CTL" daemon stop 2>&1)
+check "stop refuses a PID-only file" "pid_unverifiable" "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+check "the missing start time is named" "starttime_missing" "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+check "the daemon is still running" "yes" "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
+
+# 3. A foreign process holding the recorded PID is a dead instance, not a live
+#    daemon: the file is stale and the engine says so.
+printf '%s\n%s\n' "$$" "$(sed 's/^.*) //' "/proc/$$/stat" | cut -d' ' -f20)" \
+    > "$CELLGUARD_STATE/daemon.pid"
+check "a foreign PID is a dead instance" "dead" "$(status_field daemon_state)"
+check "and not a running daemon" "0" "$(status_field daemon)"
+
+# 4. A broken heartbeat makes the state unknown; the identity still proves the
+#    instance, so a stop is still possible and is still a stop.
+printf '%s\n%s\n' "$pid" "$start" > "$CELLGUARD_STATE/daemon.pid"
+printf 'abc\n' > "$CELLGUARD_STATE/daemon.heartbeat"
+check "a malformed heartbeat is unknown" "unknown" "$(status_field daemon_state)"
+check "and it is not a running daemon" "0" "$(status_field daemon)"
+OUT=$("$CTL" daemon stop 2>&1)
+check "stop still stops the proven instance" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "nothing is left running" "0" "$(count_daemons)"
+
+# 5. A lock that cannot be released is kept, and the failure is recorded. The
+#    hook removes the mutex binary while the command holds the lock, which is
+#    exactly what a mutex that disappeared under the engine looks like.
+reset_env
+cp "$(command -v flock)" "$WORK/flock.cg"
+chmod 755 "$WORK/flock.cg"
+printf '#!/usr/bin/env sh\nrm -f %s\n' "$WORK/flock.cg" > "$WORK/steal-mutex.sh"
+chmod 755 "$WORK/steal-mutex.sh"
+OUT=$(CELLGUARD_FLOCK="$WORK/flock.cg" FAKE_IPT_HOOK="$WORK/steal-mutex.sh" \
+    "$CTL" apply force 2>&1)
+check "the command still reports its own result" "ok" \
+    "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the lock was kept, not deleted" "yes" \
+    "$([ -e "$CELLGUARD_STATE/.lock" ] && echo yes || echo no)"
+check "the failed release is recorded" "lock_release_failed:no_mutex" \
+    "$(sed -n '1p' "$CELLGUARD_STATE/last_error" 2>/dev/null)"
+check "and the status reports it" "lock_release_failed:no_mutex" \
+    "$(status_field last_error)"
+# The next command finds a lock whose owner is gone and takes it over: a release
+# that failed is recoverable, never silently lost.
+"$CTL" apply force >/dev/null 2>&1
+check "the engine recovers on the next command" "0" "$?"
 
 # ---------------------------------------------------------------------------
 printf '\n==========================================\n'
