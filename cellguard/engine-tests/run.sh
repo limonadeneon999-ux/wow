@@ -2962,6 +2962,113 @@ check "the status reports the same version" "$MOD_VERSION" "$(status_field versi
 check "and it is 1.0.16" "1.0.16" "$MOD_VERSION"
 
 # ---------------------------------------------------------------------------
+section "T113 - a PID file that exists is evidence, even when it names nothing"
+
+reset_env
+"$CTL" daemon stop >/dev/null 2>&1
+
+# 1. The only case that proves there is nothing to stop: no file at all.
+rm -f "$CELLGUARD_STATE/daemon.pid" "$CELLGUARD_STATE/stop"
+OUT=$("$CTL" daemon stop 2>&1); RC=$?
+check "no PID file is a normal stop" "0" "$RC"
+check "and it reports no daemon" "ok" "$(echo "$OUT" | sed -n 's/^RESULT=//p')"
+check "and claims no daemon" "0" "$(echo "$OUT" | sed -n 's/^daemon=//p')"
+
+# 2/3. A file that exists and names nothing is not proof that nothing runs.
+#      Zero bytes and a single empty line are the same fact, and both are kept.
+for shape in zero empty; do
+    case "$shape" in
+        zero) : > "$CELLGUARD_STATE/daemon.pid" ;;
+        empty) printf '\n' > "$CELLGUARD_STATE/daemon.pid" ;;
+    esac
+    before=$(cksum < "$CELLGUARD_STATE/daemon.pid")
+    check "a $shape PID file is unknown" "unknown" "$(status_field daemon_state)"
+    check "and the $shape file is named" "pid_empty" "$(status_field daemon_reason)"
+    check "and the $shape file warns" "daemon_unknown" "$(status_field warnings)"
+    check "and daemon=1 is not claimed for the $shape file" "0" "$(status_field daemon)"
+    OUT=$("$CTL" daemon start 2>&1)
+    check "start refuses the $shape file" "daemon_unverifiable" \
+        "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+    check "and names the $shape reason" "pid_empty" "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+    check "no daemon was started over the $shape file" "0" "$(count_daemons)"
+    OUT=$("$CTL" daemon stop 2>&1)
+    check "stop refuses the $shape file" "pid_unverifiable" \
+        "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+    check "and names the $shape reason" "pid_empty" "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+    check "the $shape file is kept" "yes" \
+        "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+    check "the $shape file is unchanged" "$before" "$(cksum < "$CELLGUARD_STATE/daemon.pid")"
+    check "no stop request was written for the $shape file" "no" \
+        "$([ -e "$CELLGUARD_STATE/stop" ] && echo yes || echo no)"
+done
+
+# 4. A malformed PID: the same refusal, with its own reason. The 1.0.16 stop
+#    already refused this one; the point here is that it still does.
+printf 'nonsense\n111\n' > "$CELLGUARD_STATE/daemon.pid"
+before=$(cksum < "$CELLGUARD_STATE/daemon.pid")
+check "a malformed PID file is unknown" "unknown" "$(status_field daemon_state)"
+check "and says so" "pid_malformed" "$(status_field daemon_reason)"
+OUT=$("$CTL" daemon start 2>&1)
+check "start refuses the malformed file" "daemon_unverifiable" \
+    "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+check "and names the malformed reason" "pid_malformed" "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+check "no daemon was started over the malformed file" "0" "$(count_daemons)"
+OUT=$("$CTL" daemon stop 2>&1)
+check "stop refuses the malformed file" "pid_unverifiable" \
+    "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+check "and names the malformed reason" "pid_malformed" "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+check "the malformed file is kept" "yes" \
+    "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+check "the malformed file is unchanged" "$before" "$(cksum < "$CELLGUARD_STATE/daemon.pid")"
+
+# 5. A PID file that exists but cannot be read: same rule, its own reason.
+printf '4002\n111\n' > "$CELLGUARD_STATE/daemon.pid"
+chmod 000 "$CELLGUARD_STATE/daemon.pid"
+check "an unreadable PID file is unknown" "unknown" "$(status_field daemon_state)"
+check "and says so" "pidfile_unreadable" "$(status_field daemon_reason)"
+OUT=$("$CTL" daemon start 2>&1)
+check "start refuses the unreadable file" "daemon_unverifiable" \
+    "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+check "and names the unreadable file" "pidfile_unreadable" "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+check "no daemon was started over the unreadable file" "0" "$(count_daemons)"
+OUT=$("$CTL" daemon stop 2>&1)
+check "stop refuses the unreadable file" "pid_unverifiable" \
+    "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+check "and names the unreadable file" "pidfile_unreadable" "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+check "the unreadable file is kept" "yes" \
+    "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+chmod 644 "$CELLGUARD_STATE/daemon.pid"
+
+# 6. A file naming a daemon that is really gone is still a stale file: the
+#    proven-absent case keeps working, and it is not the empty-file case.
+printf '999999\n1\n' > "$CELLGUARD_STATE/daemon.pid"
+check "a PID that is gone is dead" "dead" "$(status_field daemon_state)"
+OUT=$("$CTL" daemon stop 2>&1)
+check "and the stop is a proven no-op" "ok" "$(echo "$OUT" | sed -n 's/^RESULT=//p')"
+check "the stale file is erased" "no" \
+    "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+
+# The 1.0.16 answers, reinjected: an existing empty file read as "dead", and a
+# stop that erased it while announcing success. Each mutant must turn a check
+# above red.
+for mut in ctl-empty-pid-dead ctl-stop-erases-empty; do
+    python3 "$HERE/mutate.py" "$mut" "$CELLGUARD_MODDIR/bin/cellguardctl" "$WORK/ctl.$mut"
+    chmod 755 "$WORK/ctl.$mut"
+    : > "$CELLGUARD_STATE/daemon.pid"
+    if [ "$mut" = "ctl-empty-pid-dead" ]; then
+        check "1.0.16 ($mut) calls an empty PID file dead" "dead" \
+            "$("$WORK/ctl.$mut" status 2>/dev/null | sed -n 's/^daemon_state=//p')"
+    else
+        OUT=$("$WORK/ctl.$mut" daemon stop 2>&1)
+        check "1.0.16 ($mut) erases the empty file and claims success" "ok" \
+            "$(echo "$OUT" | sed -n 's/^RESULT=//p')"
+        check "1.0.16 ($mut) leaves no PID file behind" "no" \
+            "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+    fi
+done
+rm -f "$CELLGUARD_STATE/daemon.pid" "$CELLGUARD_STATE/stop"
+
+# ---------------------------------------------------------------------------
 printf '\n==========================================\n'
 printf 'PASS: %d   FAIL: %d\n' "$PASS" "$FAIL"
 if [ "$FAIL" -ne 0 ]; then

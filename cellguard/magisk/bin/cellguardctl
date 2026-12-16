@@ -1394,7 +1394,10 @@ daemon_state() { # daemon_state -> alive|dead|unknown
     pid=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
     want=$(sed -n '2p' "$PIDFILE" 2>/dev/null)
     case "$pid" in
-        '') DAEMON_STATE=dead; printf 'dead\n'; return 0 ;;
+        # The file exists and names no instance. That is not proof that the
+        # daemon is stopped: it is proof that the file cannot be used. Only an
+        # absent file means "no daemon"; this one is kept as evidence.
+        '') DAEMON_REASON="pid_empty"; DAEMON_STATE=unknown; printf 'unknown\n'; return 0 ;;
         *[!0-9]*) DAEMON_REASON="pid_malformed"; DAEMON_STATE=unknown; printf 'unknown\n'; return 0 ;;
     esac
     pid_state "$pid" >/dev/null
@@ -1874,15 +1877,31 @@ cmd_daemon() {
             # another process is applying rules would leave the kernel and the
             # configuration out of step.
             lock_acquire 20 || { echo "RESULT=error"; lock_error; return 1; }
+            # No file at all is the only case that proves there is nothing to
+            # stop. Every other answer is read from a file that exists, and a
+            # file that exists is evidence: it is never erased on a guess.
+            if [ ! -e "$PIDFILE" ]; then
+                lock_release
+                echo "RESULT=ok"; echo "daemon=0"
+                return 0
+            fi
+            if [ ! -r "$PIDFILE" ]; then
+                lock_release
+                echo "RESULT=error"; echo "ERROR=pid_unverifiable"
+                echo "REASON=pidfile_unreadable"
+                return 1
+            fi
             pid=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
             want=$(sed -n '2p' "$PIDFILE" 2>/dev/null)
             case "$pid" in
                 '')
-                    # The file names no instance at all: there is nothing to stop.
-                    rm -f "$PIDFILE" 2>/dev/null
+                    # The file exists and names no instance: the daemon is not
+                    # provably absent, so nothing is signalled, nothing is
+                    # written, and the file is kept exactly as it is.
                     lock_release
-                    echo "RESULT=ok"; echo "daemon=0"
-                    return 0
+                    echo "RESULT=error"; echo "ERROR=pid_unverifiable"
+                    echo "REASON=pid_empty"
+                    return 1
                     ;;
                 *[!0-9]*)
                     # A file that names no process is not proof that none runs:

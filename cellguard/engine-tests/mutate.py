@@ -9,6 +9,8 @@ the test can show the defect is real and that the fix is what closes it.
     mutate.py ctl-stop-order <src> <dest>   stop file written before the identity
     mutate.py ctl-ignore-proc-env <src> <dest>  the process table is always /proc
     mutate.py ctl-no-root-guard <src> <dest>    an unreadable table answers "dead"
+    mutate.py ctl-empty-pid-dead <src> <dest>   an empty PID file is "dead"
+    mutate.py ctl-stop-erases-empty <src> <dest>  a stop erases an empty PID file
 """
 import re
 import sys
@@ -97,6 +99,44 @@ def ctl_no_root_guard(src, dest):
     open(dest, "w").write(text.replace(guard, "", 1))
 
 
+def ctl_empty_pid_dead(src, dest):
+    """1.0.16: a PID file that exists and names nothing was read as "dead", so a
+    start erased it and a second daemon could run over the first one."""
+    text = open(src).read()
+    anchor = "        '') DAEMON_REASON=\"pid_empty\"; DAEMON_STATE=unknown; printf 'unknown\\n'; return 0 ;;\n"
+    if text.count(anchor) != 1:
+        sys.exit("empty PID branch not found in %s" % src)
+    open(dest, "w").write(
+        text.replace(anchor, "        '') DAEMON_STATE=dead; printf 'dead\\n'; return 0 ;;\n", 1)
+    )
+
+
+def ctl_stop_erases_empty(src, dest):
+    """1.0.16: a stop removed an existing PID file whose first line was empty and
+    announced success, erasing the only evidence that a daemon might be running."""
+    text = open(src).read()
+    anchor = """                '')
+                    # The file exists and names no instance: the daemon is not
+                    # provably absent, so nothing is signalled, nothing is
+                    # written, and the file is kept exactly as it is.
+                    lock_release
+                    echo "RESULT=error"; echo "ERROR=pid_unverifiable"
+                    echo "REASON=pid_empty"
+                    return 1
+                    ;;
+"""
+    if text.count(anchor) != 1:
+        sys.exit("empty-stop branch not found in %s" % src)
+    open(dest, "w").write(text.replace(anchor, """                '')
+                    # 1.0.16: nothing to stop, so the file is erased.
+                    rm -f "$PIDFILE" 2>/dev/null
+                    lock_release
+                    echo "RESULT=ok"; echo "daemon=0"
+                    return 0
+                    ;;
+""", 1))
+
+
 def main():
     if len(sys.argv) != 4:
         sys.exit(__doc__)
@@ -113,6 +153,10 @@ def main():
         ctl_ignore_proc_env(src, dest)
     elif action == "ctl-no-root-guard":
         ctl_no_root_guard(src, dest)
+    elif action == "ctl-empty-pid-dead":
+        ctl_empty_pid_dead(src, dest)
+    elif action == "ctl-stop-erases-empty":
+        ctl_stop_erases_empty(src, dest)
     else:
         sys.exit("unknown mutation: %s" % action)
 
