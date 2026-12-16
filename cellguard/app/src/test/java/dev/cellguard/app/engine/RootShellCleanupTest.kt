@@ -41,12 +41,41 @@ class RootShellCleanupTest {
         return state != "Z" && state != "X" && state != "x"
     }
 
-    private fun runScript(script: String): String {
-        val process = ProcessBuilder("/bin/sh", "-c", script).redirectErrorStream(true).start()
+    private fun runScript(script: String, env: Map<String, String> = emptyMap()): String {
+        val builder = ProcessBuilder("/bin/sh", "-c", script).redirectErrorStream(true)
+        builder.environment().putAll(env)
+        val process = builder.start()
         process.outputStream.close()
         val output = process.inputStream.bufferedReader().readText()
         process.waitFor(20, TimeUnit.SECONDS)
         return output
+    }
+
+    /** A stat line: 20 fields after the command name, the last one being the start time. */
+    private fun statLine(pid: Long, state: String, start: String, ppid: Long = 1): String {
+        val fields = MutableList(20) { "0" }
+        fields[0] = state
+        fields[1] = ppid.toString()
+        fields[19] = start
+        return "$pid (f)a)ke) " + fields.joinToString(" ")
+    }
+
+    private fun fakeTree(rootPid: Long, rootState: String?, rootStart: String?): File {
+        val tree = File.createTempFile("cg-proc", "").apply { delete(); mkdirs(); deleteOnExit() }
+        File(tree, "self").mkdirs()
+        File(tree, "self/stat").writeText(statLine(ProcessHandle.current().pid(), "S", "1"))
+        if (rootState != null && rootStart != null) {
+            File(tree, "$rootPid").mkdirs()
+            File(tree, "$rootPid/stat").writeText(statLine(rootPid, rootState, rootStart))
+            File(tree, "$rootPid/environ").writeText("PATH=/bin\u0000CELLGUARD_EXEC=$token\u0000")
+        }
+        return tree
+    }
+
+    private fun addProcess(tree: File, pid: Long, start: String, ppid: Long, marker: Boolean) {
+        File(tree, "$pid").mkdirs()
+        File(tree, "$pid/stat").writeText(statLine(pid, "S", start, ppid))
+        File(tree, "$pid/environ").writeText(if (marker) "CELLGUARD_EXEC=$token\u0000" else "PATH=/bin\u0000")
     }
 
     private fun verdict(vararg lines: String, finished: Boolean = true): RootShell.Descendants {
@@ -272,6 +301,78 @@ class RootShellCleanupTest {
             assertTrue(result.output.contains("hello"))
             assertEquals(RootShell.Descendants.STOPPED, result.descendants)
             assertTrue(result.cleanupProven)
+        }
+    }
+
+    // --- the sweep reads a table it is pointed at, and signals nothing there ----
+
+    @Test
+    fun `a sweep pointed at a fake tree identifies the root and counts its tree`() {
+        val tree = fakeTree(42, "S", "500")
+        addProcess(tree, 43, "600", ppid = 42, marker = true)
+        addProcess(tree, 44, "700", ppid = 43, marker = false)
+        val out = runScript(shell().cleanupScript(token, 42, "500"), mapOf("CELLGUARD_PROC" to tree.path))
+        assertTrue("the root must be identified: $out", out.contains("IDENTITY=1"))
+        assertTrue("the table is readable: $out", out.contains("UNKNOWN=0"))
+        // The root, its child and its grandchild, plus the marked process that is
+        // already one of them: nothing is signalled on a tree that is not /proc,
+        // so nothing is killed and the count is the honest answer.
+        assertTrue("every process of the tree is counted: $out", out.contains("ALIVE=3"))
+        assertEquals(RootShell.Descendants.UNKNOWN, shell().verdictOf(out, true))
+    }
+
+    @Test
+    fun `a root that is gone is accounted for without an identity`() {
+        val tree = fakeTree(42, null, null)
+        addProcess(tree, 43, "600", ppid = 1, marker = true)
+        val out = runScript(shell().cleanupScript(token, 42, "500"), mapOf("CELLGUARD_PROC" to tree.path))
+        assertTrue("a missing root is gone, not unknown: $out", out.contains("IDENTITY=gone"))
+        assertTrue("the marker is still counted: $out", out.contains("ALIVE=1"))
+    }
+
+    @Test
+    fun `a root whose start time differs is another instance`() {
+        val tree = fakeTree(42, "S", "999")
+        val out = runScript(shell().cleanupScript(token, 42, "500"), mapOf("CELLGUARD_PROC" to tree.path))
+        assertTrue("a recycled PID is never ours: $out", out.contains("IDENTITY=0"))
+    }
+
+    @Test
+    fun `a root that cannot be read is unknown, not gone`() {
+        val tree = fakeTree(42, null, null)
+        File(tree, "42").mkdirs()
+        File(tree, "42/stat").mkdirs()
+        val out = runScript(shell().cleanupScript(token, 42, "500"), mapOf("CELLGUARD_PROC" to tree.path))
+        assertTrue("an unreadable stat is not a death: $out", out.contains("IDENTITY=?"))
+        assertTrue("and it makes the answer unknown: $out", out.contains("UNKNOWN=1"))
+        assertEquals(RootShell.Descendants.UNKNOWN, shell().verdictOf(out, true))
+    }
+
+    @Test
+    fun `an empty identity never claims the root, even when it exists`() {
+        val tree = fakeTree(42, "S", "500")
+        val out = runScript(shell().cleanupScript(token, 42, ""), mapOf("CELLGUARD_PROC" to tree.path))
+        assertTrue("without an identity the root is not claimed: $out", out.contains("IDENTITY=?"))
+        assertEquals(RootShell.Descendants.UNKNOWN, shell().verdictOf(out, true))
+    }
+
+    @Test
+    fun `a sweep pointed at another tree never signals a host process`() {
+        // The fake table claims the PID of a real process and marks it: only the
+        // guard against signalling anything but /proc keeps that process alive.
+        val victim = ProcessBuilder("/bin/sh", "-c", "exec sleep 30").start()
+        try {
+            val start = statOf(victim.pid())?.substringAfter(") ")?.split(' ')?.getOrNull(19) ?: "1"
+            val tree = fakeTree(victim.pid(), "S", start)
+            addProcess(tree, victim.pid() + 1, "1", ppid = victim.pid(), marker = true)
+            val out = runScript(
+                shell().cleanupScript(token, victim.pid(), start),
+                mapOf("CELLGUARD_PROC" to tree.path),
+            )
+            assertTrue("the identity is read from the fake table: $out", out.contains("IDENTITY=1"))
+            assertTrue("the host process must survive the sweep", victim.isAlive)
+        } finally {
+            victim.destroyForcibly()
         }
     }
 }

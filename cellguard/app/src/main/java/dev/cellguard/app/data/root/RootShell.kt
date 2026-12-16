@@ -338,63 +338,129 @@ class RootShell(
             append("root=").append(rootPid).append('\n')
             append("start=").append(start).append('\n')
             append("token=").append(token).append('\n')
+            // The tree is read from this root. Only a real /proc is ever
+            // signalled: a test that points the sweep at a fake tree must not be
+            // able to kill a host process that happens to carry the same number.
+            append("proc=\${CELLGUARD_PROC:-/proc}\n")
+            append("signals=1\n")
+            append("[ \"\$proc\" = /proc ] || signals=0\n")
             // Pre-seeded so an early exit still answers: "?" is never a claim.
             append("ident=?\nfrozen=0\nunk=0\n")
-            append("if [ ! -r /proc/self/stat ]; then echo 'IDENTITY=?'; echo 'FROZEN=0'; echo 'UNKNOWN=1'; echo 'ALIVE=?'; exit 0; fi\n")
+            append("if [ ! -r \"\$proc/self/stat\" ]; then echo 'IDENTITY=?'; echo 'FROZEN=0'; echo 'UNKNOWN=1'; echo 'ALIVE=?'; exit 0; fi\n")
+            // "state starttime" of a PID. Returns 1 when the process is gone and
+            // 2 when it exists but its stat cannot be read: those are not the
+            // same fact, and only the first one is a death.
             append("stat_of() {\n")
             append("    line=\"\"\n")
-            append("    IFS= read -r line < \"/proc/\$1/stat\" 2>/dev/null || return 1\n")
-            append("    [ -n \"\$line\" ] || return 1\n")
+            // read returns non-zero at a last line that has no newline: the line
+            // is there all the same, and only an empty answer is no answer.
+            append("    IFS= read -r line < \"\$proc/\$1/stat\" 2>/dev/null\n")
+            append("    if [ -z \"\$line\" ]; then\n")
+            append("        [ -e \"\$proc/\$1/stat\" ] && return 2\n")
+            append("        return 1\n")
+            append("    fi\n")
             append("    rest=\${line##*) }\n")
-            append("    [ \"\$rest\" = \"\$line\" ] && return 1\n")
+            append("    [ \"\$rest\" = \"\$line\" ] && return 2\n")
             append("    set -- \$rest\n")
-            append("    [ \$# -ge 20 ] || return 1\n")
+            append("    [ \$# -ge 20 ] || return 2\n")
             // ${20}: "$20" would be read as "$2" followed by "0" by dash.
             append("    printf '%s %s\\n' \"\$1\" \"\${20}\"\n")
             append("}\n")
-            // Read in place: a command substitution here would fork once per
-            // PID, and the sweep runs after every command.
-            append("alive() {\n")
+            // alive / dead / unknown: a process that cannot be inspected is not
+            // counted as dead, and a zombie is dead whatever its stat still says.
+            append("alive_state() {\n")
+            append("    if [ ! -e \"\$proc/\$1\" ]; then echo dead; return; fi\n")
             append("    st=\"\"\n")
-            append("    IFS= read -r st < \"/proc/\$1/stat\" 2>/dev/null || return 1\n")
+            append("    IFS= read -r st < \"\$proc/\$1/stat\" 2>/dev/null\n")
+            append("    if [ -z \"\$st\" ]; then\n")
+            append("        if [ -e \"\$proc/\$1/stat\" ]; then echo unknown; else echo dead; fi\n")
+            append("        return\n")
+            append("    fi\n")
             append("    rest=\${st##*) }\n")
-            append("    [ \"\$rest\" = \"\$st\" ] && return 1\n")
+            append("    [ \"\$rest\" = \"\$st\" ] && { echo unknown; return; }\n")
             append("    set -- \$rest\n")
-            append("    case \"\${1:-}\" in Z|X|x) return 1 ;; esac\n")
-            append("    return 0\n")
+            append("    case \"\${1:-}\" in Z|X|x) echo dead ;; *) echo alive ;; esac\n")
             append("}\n")
-            // One grep over every environ rather than one process per PID: the
-            // marker is the only thing that can find a child whose parent is
-            // gone, and a fork per candidate costs about a millisecond each.
-            append("marked_list() {\n")
-            append("    grep -la -- \"CELLGUARD_EXEC=\$token\" /proc/[0-9]*/environ 2>/dev/null |\n")
-            append("        sed -e 's|^/proc/||' -e 's|/environ\$||' | tr '\\n' ' '\n")
+            // Does this PID still carry this run's marker? Checked again right
+            // before a signal, because the list may be stale by then.
+            append("marker_of() {\n")
+            append("    [ -e \"\$proc/\$1/environ\" ] || return 1\n")
+            append("    grep -qa -- \"CELLGUARD_EXEC=\$token\" \"\$proc/\$1/environ\" 2>/dev/null\n")
             append("}\n")
-            append("cur=\$(stat_of \"\$root\") || cur=\"\"\n")
-            append("if [ -z \"\$start\" ]; then\n")
-            // The identity was never read at launch: nothing here can prove the
-            // PID is ours, so it is never frozen and never killed as the root.
-            append("    ident=?\n")
-            append("elif [ -z \"\$cur\" ]; then\n")
-            // The process ended by itself. That is not an unproven identity: the
-            // marker sweep below accounts for what it left.
+            // One grep for every candidate: a fork per PID costs about a
+            // millisecond each, and this runs after every command. The status is
+            // read on its own, never from the last stage of a pipeline, and the
+            // matches and the errors are told apart by their shape.
+            append("scan_marked() {\n")
+            append("    marked=\"\"\n")
+            append("    out=\$(grep -la -- \"CELLGUARD_EXEC=\$token\" \"\$proc\"/[0-9]*/environ 2>&1)\n")
+            append("    rc=\$?\n")
+            append("    while IFS= read -r line; do\n")
+            append("        case \"\$line\" in\n")
+            append("            '') continue ;;\n")
+            append("            \"\$proc\"/*/environ)\n")
+            append("                p=\${line#\"\$proc\"/}\n")
+            append("                marked=\"\$marked \${p%/environ}\"\n")
+            append("                ;;\n")
+            append("            *)\n")
+            // A line that is not a match is an error about one file. A file that
+            // is gone is a process that went away; a file that is still there,
+            // ours, and unreadable is an inspection we could not finish.
+            append("                p=\${line#*: }\n")
+            append("                p=\${p%%: *}\n")
+            append("                case \"\$p\" in\n")
+            append("                    \"\$proc\"/*/environ)\n")
+            append("                        if [ -e \"\$p\" ] && [ -O \"\$p\" ] && [ ! -r \"\$p\" ]; then unk=1; fi\n")
+            append("                        ;;\n")
+            append("                    *) unk=1 ;;\n")
+            append("                esac\n")
+            append("                ;;\n")
+            append("        esac\n")
+            append("    done <<EOF2\n")
+            append("\$out\n")
+            append("EOF2\n")
+            // A grep that failed without naming a file left the sweep blind.
+            append("    if [ \"\$rc\" -gt 1 ] && [ -z \"\$out\" ]; then unk=1; fi\n")
+            append("}\n")
+            append("cur=\$(stat_of \"\$root\"); crc=\$?\n")
+            append("if [ \"\$crc\" = 1 ]; then\n")
+            // The process ended by itself. There is nothing to freeze and no tree
+            // of ours to walk; the marker sweep below is the whole account, and
+            // it needs no identity.
             append("    ident=gone\n")
+            append("elif [ \"\$crc\" != 0 ]; then\n")
+            // It exists and cannot be read: neither ours nor gone.
+            append("    ident=?\n")
+            append("    unk=1\n")
+            append("elif [ -z \"\$start\" ]; then\n")
+            // It exists and its identity was never read at launch: nothing here
+            // can prove the PID is ours, so it is never frozen and never killed
+            // as the root.
+            append("    ident=?\n")
             append("else\n")
             append("    set -- \$cur\n")
             append("    if [ \"\${2:-}\" = \"\$start\" ]; then ident=1; else ident=0; fi\n")
             append("fi\n")
             append("if [ \"\$ident\" = 1 ]; then\n")
-            append("    kill -STOP \"\$root\" 2>/dev/null && frozen=1\n")
-            append("    cur=\$(stat_of \"\$root\") || cur=\"\"\n")
-            append("    case \"\${cur%% *}\" in T|t) frozen=1 ;; *) frozen=0 ;; esac\n")
+            append("    [ \"\$signals\" = 1 ] && kill -STOP \"\$root\" 2>/dev/null && frozen=1\n")
+            append("    cur=\$(stat_of \"\$root\"); crc=\$?\n")
+            append("    if [ \"\$crc\" = 0 ]; then\n")
+            append("        case \"\${cur%% *}\" in T|t) frozen=1 ;; *) frozen=0 ;; esac\n")
+            append("    elif [ \"\$crc\" = 2 ]; then\n")
+            // Whether the freeze took cannot be read: that is not a proof.
+            append("        frozen=0; unk=1\n")
+            append("    else\n")
+            append("        frozen=0\n")
+            append("    fi\n")
             append("fi\n")
             append("tree=\"\"\n")
             append("case \"\$ident\" in 1) tree=\$root ;; esac\n")
             append("pairs=\"\"\n")
-            append("for d in /proc/[0-9]*; do\n")
-            append("    p=\${d#/proc/}\n")
+            append("for d in \"\$proc\"/[0-9]*; do\n")
+            append("    p=\${d#\"\$proc\"/}\n")
             append("    line=\"\"\n")
-            append("    IFS= read -r line < \"\$d/stat\" 2>/dev/null || { [ -O \"\$d\" ] && unk=1; continue; }\n")
+            append("    IFS= read -r line < \"\$d/stat\" 2>/dev/null\n")
+            append("    if [ -z \"\$line\" ]; then [ -O \"\$d\" ] && unk=1; continue; fi\n")
             append("    rest=\${line##*) }\n")
             append("    [ \"\$rest\" = \"\$line\" ] && { unk=1; continue; }\n")
             append("    pp=\${rest#* }\n")
@@ -415,34 +481,49 @@ class RootShell(
             append("\$pairs\n")
             append("EOF2\n")
             append("done\n")
+            // "<n> <unk>": how many of the processes we know of are still alive,
+            // and whether one of them could not be inspected at all.
             append("count_alive() {\n")
-            append("    n=0; seen=\" \"\n")
+            append("    n=0; u=0; seen=\" \"\n")
             append("    for p in \$tree \$marked; do\n")
             append("        case \"\$seen\" in *\" \$p \"*) continue ;; esac\n")
             append("        seen=\"\$seen\$p \"\n")
-            append("        alive \"\$p\" && n=\$((n+1))\n")
+            append("        case \"\$(alive_state \"\$p\")\" in\n")
+            append("            alive) n=\$((n+1)) ;;\n")
+            append("            unknown) u=1 ;;\n")
+            append("        esac\n")
             append("    done\n")
-            append("    echo \"\$n\"\n")
+            append("    echo \"\$n \$u\"\n")
             append("}\n")
-            append("for p in \$tree; do kill -9 \"\$p\" 2>/dev/null; done\n")
+            append("for p in \$tree; do\n")
+            append("    [ \"\$signals\" = 1 ] || break\n")
+            append("    kill -9 \"\$p\" 2>/dev/null\n")
+            append("done\n")
             // A child forked between the grep and the kill is caught by the next
             // pass: each pass is one grep, so repeating it is cheap.
             append("marked=\"\"; i=0\n")
             append("while [ \"\$i\" -lt 5 ]; do\n")
-            append("    marked=\$(marked_list)\n")
+            append("    scan_marked\n")
             append("    [ -z \"\$marked\" ] && break\n")
-            append("    for p in \$marked; do kill -9 \"\$p\" 2>/dev/null; done\n")
+            append("    for p in \$marked; do\n")
+            append("        [ \"\$signals\" = 1 ] || break\n")
+            append("        marker_of \"\$p\" && kill -9 \"\$p\" 2>/dev/null\n")
+            append("    done\n")
             // A killed process that is not reaped yet is a zombie, and a zombie
             // is dead: stop as soon as the set holds no live process.
             append("    any=0\n")
-            append("    for p in \$marked; do alive \"\$p\" && { any=1; break; }; done\n")
+            append("    for p in \$marked; do\n")
+            append("        [ \"\$(alive_state \"\$p\")\" = alive ] && { any=1; break; }\n")
+            append("    done\n")
             append("    [ \"\$any\" = 0 ] && break\n")
             append("    sleep 0.1\n")
             append("    i=\$((i+1))\n")
             append("done\n")
             append("n=1; i=0\n")
             append("while [ \"\$i\" -lt 5 ]; do\n")
-            append("    n=\$(count_alive)\n")
+            append("    set -- \$(count_alive)\n")
+            append("    n=\$1\n")
+            append("    [ \"\${2:-0}\" = 1 ] && unk=1\n")
             append("    [ \"\$n\" = 0 ] && break\n")
             append("    sleep 0.1\n")
             append("    i=\$((i+1))\n")
