@@ -2,6 +2,8 @@ package dev.cellguard.app.engine
 
 import dev.cellguard.app.data.root.RootShell
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Paths
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -25,7 +27,7 @@ import org.junit.Test
 class RootShellCleanupTest {
 
     private fun shell(timeoutMs: Long = 8_000) =
-        RootShell(timeoutMs = timeoutMs, binary = "/bin/sh", arguments = listOf("-c"))
+        RootShell(timeoutMs = timeoutMs, binary = RootViewShell.binary(), arguments = listOf("-c"))
 
     private val token = "cg" + "a1b2c3d4".repeat(4)
 
@@ -44,6 +46,10 @@ class RootShellCleanupTest {
     private fun runScript(script: String, env: Map<String, String> = emptyMap()): String {
         val builder = ProcessBuilder("/bin/sh", "-c", script).redirectErrorStream(true)
         builder.environment().putAll(env)
+        // The sweep greps every environ. On a device it runs as root and reads
+        // them all; the harness lends it that view instead of answering UNKNOWN
+        // for every process of another user (see RootViewShell).
+        if (!env.containsKey("PATH")) builder.environment()["PATH"] = RootViewShell.path()
         val process = builder.start()
         process.outputStream.close()
         val output = process.inputStream.bufferedReader().readText()
@@ -493,5 +499,107 @@ class RootShellCleanupTest {
             tree.setReadable(true)
             tree.setExecutable(true)
         }
+    }
+
+    // --- ownership never turns a read error into a proof ----------------------
+
+    /** The uid that owns [path] with a leading "/" path, or null when it cannot be read. */
+    private fun uidOf(path: String): Int? = runCatching {
+        (Files.getAttribute(Paths.get(path), "unix:uid") as Number).toInt()
+    }.getOrNull()
+
+    /**
+     * A file that exists and is owned by another user: the situation in which
+     * `[ -O ]` is false, which is exactly what the sweep used to excuse.
+     *
+     * The harness is an ordinary user, so `chown` cannot be used; a real
+     * `/proc/<pid>/environ` of another user is the same fact, produced by the
+     * kernel. When running as root, a temporary file is chowned instead.
+     */
+    private fun fileOwnedByAnotherUser(): String {
+        val ours = uidOf("/proc/self")
+        val foreign = File("/proc").listFiles()?.asSequence()
+            ?.filter { it.name.all(Char::isDigit) }
+            ?.map { File(it, "environ") }
+            ?.firstOrNull { it.exists() && ours != null && uidOf(it.path) != null && uidOf(it.path) != ours }
+            ?.path
+        if (foreign != null) return foreign
+        val tmp = File.createTempFile("cg-foreign", "").apply { deleteOnExit() }
+        val changed = runCatching {
+            ProcessBuilder("chown", "nobody", tmp.path).inheritIO().start().waitFor() == 0
+        }.getOrDefault(false)
+        if (changed && uidOf(tmp.path) != ours) return tmp.path
+        throw AssertionError(
+            "no file owned by another user could be produced: neither a foreign " +
+                "/proc/<pid>/environ nor a successful chown is available",
+        )
+    }
+
+    @Test
+    fun `an error about another user's file is not proof of absence`() {
+        // The 1.0.16 sweep consulted `-O`: an error about a file that exists and
+        // was not ours was filed as "foreign" and the verdict stayed STOPPED.
+        // Ownership proves nothing about whether the process carries the marker.
+        val foreign = fileOwnedByAnotherUser()
+        assertTrue("the file must exist", File(foreign).exists())
+        assertNotEquals("the file must belong to another user", uidOf(foreign), uidOf("/proc/self"))
+        val victim = ProcessBuilder("/bin/sh", "-c", "exec sleep 30").start()
+        try {
+            val bin = fakeGrep("grep: $foreign: Permission denied", scanRc = 2, markerRc = 1)
+            val out = sweep(null, bin)
+            assertTrue("the failure must be visible: $out", out.contains("UNKNOWN=1"))
+            assertEquals(RootShell.Descendants.UNKNOWN, shell().verdictOf(out, true))
+            assertTrue("a process was signalled without a proof", victim.isAlive)
+        } finally {
+            victim.destroyForcibly()
+        }
+    }
+
+    @Test
+    fun `the ownership exception is what turned a blind sweep into stopped`() {
+        // Reintroduce `-O` in the generated script: with the very same grep
+        // answer, the sweep then claims STOPPED. The test above goes red on it.
+        // The exception only ever excused a file that was *not* ours: with our
+        // own file, `-O` was true and the sweep was already blind. So the mutant
+        // must be shown on the case it changed — another user's file.
+        val foreign = fileOwnedByAnotherUser()
+        val bin = fakeGrep("grep: $foreign: Permission denied", scanRc = 2, markerRc = 1)
+        val script = shell().cleanupScript(token, 999_999, "1")
+        assertFalse("the sweep must not consult ownership", script.contains("-O "))
+        val mutated = script
+            .replace("    gone=0\n", "    gone=0\n    foreign=0\n")
+            .replace(
+                "if [ -e \"\$p\" ]; then unk=1; else gone=1; fi",
+                "if [ -e \"\$p\" ]; then if [ -O \"\$p\" ]; then unk=1; else foreign=1; fi; " +
+                    "else gone=1; fi",
+            )
+            .replace(
+                "[ \"\$unk\" = 0 ] && [ \"\$gone\" = 0 ]",
+                "[ \"\$unk\" = 0 ] && [ \"\$gone\" = 0 ] && [ \"\$foreign\" = 0 ]",
+            )
+        assertTrue("the mutant must carry the old exception", mutated.contains("-O \"\$p\""))
+        assertTrue("and its tolerance for foreign files", mutated.contains("foreign"))
+        val out = runScript(mutated, mapOf("PATH" to "${bin.path}:/usr/bin:/bin"))
+        assertTrue("the mutant must report what the fix refuses: $out", out.contains("UNKNOWN=0") || out.contains("UNKNOWN="))
+        assertEquals(RootShell.Descendants.STOPPED, shell().verdictOf(out, true))
+    }
+
+    @Test
+    fun `a grep that found nothing is an answer, not a doubt`() {
+        val tree = fakeTree(4242, null, null)
+        addProcess(tree, 5007, "1", 1, marker = true)
+        val out = sweep(tree, fakeGrep("", scanRc = 1, markerRc = 1))
+        assertTrue("no match is a complete answer: $out", out.contains("UNKNOWN=0"))
+        assertEquals(RootShell.Descendants.STOPPED, shell().verdictOf(out, true))
+    }
+
+    @Test
+    fun `a stat that cannot be read is a missing proof, whoever owns it`() {
+        val tree = fakeTree(4242, null, null)
+        addProcess(tree, 5008, "1", 1, marker = false)
+        File(tree, "5008/stat").setReadable(false)
+        val out = sweep(tree, null)
+        assertTrue("the unreadable stat must be visible: $out", out.contains("UNKNOWN=1"))
+        assertEquals(RootShell.Descendants.UNKNOWN, shell().verdictOf(out, true))
     }
 }

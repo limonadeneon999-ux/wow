@@ -192,7 +192,7 @@ class ReliabilityTest {
     // --- D33: a cancelled command is a stopped command ------------------------
 
     private fun shell(timeoutMs: Long = 5_000) =
-        RootShell(timeoutMs = timeoutMs, binary = "/bin/sh", arguments = listOf("-c"))
+        RootShell(timeoutMs = timeoutMs, binary = RootViewShell.binary(), arguments = listOf("-c"))
 
     private fun alive(pid: Long): Boolean {
         val stat = File("/proc/$pid/stat")
@@ -253,7 +253,7 @@ class ReliabilityTest {
                 val result = shell(timeoutMs = 400)
                     .exec("sleep 37.32 & echo \$! > ${marker.path}; sleep 60")
                 assertTrue(result.timedOut)
-                assertTrue("the cleanup must be proven", result.descendantsGone)
+                assertTrue("the cleanup must be proven: ${result.descendants}", result.descendantsGone)
                 val grandchild = marker.readText().trim().toLong()
                 assertFalse("no descendant may outlive a timed-out command", alive(grandchild))
             } finally {

@@ -419,7 +419,6 @@ class RootShell(
             append("scan_marked() {\n")
             append("    marked=\"\"\n")
             append("    gone=0\n")
-            append("    foreign=0\n")
             append("    out=\$(grep -la -- \"CELLGUARD_EXEC=\$token\" \"\$proc\"/[0-9]*/environ 2>&1)\n")
             append("    rc=\$?\n")
             append("    while IFS= read -r line; do\n")
@@ -438,14 +437,10 @@ class RootShell(
             append("                case \"\$p\" in\n")
             append("                    \"\$proc\"/*/environ)\n")
             // An error about a file that is still there is a proof we do not
-            // have, whatever the reason (SELinux, mode, hidepid): readability is
-            // never the test. Ownership only scopes *whose* process the sweep is
-            // responsible for — the ones running as our user, the only ones that
-            // can carry this run's marker. A file that is really gone is a
-            // process race, not a blind sweep.
-            append("                        if [ -e \"\$p\" ]; then\n")
-            append("                            if [ -O \"\$p\" ]; then unk=1; else foreign=1; fi\n")
-            append("                        else gone=1; fi\n")
+            // have: SELinux, a mode, hidepid, another owner — the reason does not
+            // matter and ownership is never consulted. A file that is really
+            // gone is a process race, not a blind sweep.
+            append("                        if [ -e \"\$p\" ]; then unk=1; else gone=1; fi\n")
             append("                        ;;\n")
             append("                    *) unk=1 ;;\n")
             append("                esac\n")
@@ -455,10 +450,9 @@ class RootShell(
             append("\$out\n")
             append("EOF2\n")
             // A grep that failed left the sweep blind unless every error it
-            // reported was about a file it is not responsible for (another
-            // user's process, or one that had already gone). A partial answer —
+            // reported was about a file that had already gone. A partial answer —
             // matches, plus an error it could not explain — is a missing proof.
-            append("    if [ \"\$rc\" -gt 1 ] && [ \"\$unk\" = 0 ] && [ \"\$gone\" = 0 ] && [ \"\$foreign\" = 0 ]; then unk=1; fi\n")
+            append("    if [ \"\$rc\" -gt 1 ] && [ \"\$unk\" = 0 ] && [ \"\$gone\" = 0 ]; then unk=1; fi\n")
             append("}\n")
             append("cur=\$(stat_of \"\$root\"); crc=\$?\n")
             append("if [ \"\$crc\" = 1 ]; then\n")
@@ -498,7 +492,9 @@ class RootShell(
             append("    p=\${d#\"\$proc\"/}\n")
             append("    line=\"\"\n")
             append("    IFS= read -r line < \"\$d/stat\" 2>/dev/null\n")
-            append("    if [ -z \"\$line\" ]; then [ -O \"\$d\" ] && unk=1; continue; fi\n")
+            // Present and unreadable is a proof we do not have, whoever owns
+            // it; gone is a race. Ownership is never the test.
+            append("    if [ -z \"\$line\" ]; then [ -e \"\$d\" ] && unk=1; continue; fi\n")
             append("    rest=\${line##*) }\n")
             append("    [ \"\$rest\" = \"\$line\" ] && { unk=1; continue; }\n")
             append("    pp=\${rest#* }\n")
