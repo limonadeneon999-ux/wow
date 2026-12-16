@@ -250,3 +250,25 @@ le double. C'est le prix de la garantie « une commande qui se termine ne peut
 pas laisser un processus vivant sans que ce soit dit » ; il n'y a pas de
 surveillance permanente, seulement ce balayage borné à la fin de chaque
 commande.
+
+## Un état non prouvé est signalé, jamais deviné (depuis la 1.0.16)
+
+Trois situations n'ont pas de réponse certaine, et la 1.0.16 les nomme au lieu de
+les trancher :
+
+- **Fichier PID illisible ou incomplet** — `daemon_state=unknown`, `daemon=0`,
+  avertissement `daemon_unknown`. `daemon start` refuse (`daemon_unverifiable`)
+  pour ne pas lancer un second moteur, et `daemon stop` refuse
+  (`pid_unverifiable`) pour ne pas écrire une demande d'arrêt qui pourrait viser
+  un autre processus. Le fichier est **conservé** : c'est la seule preuve
+  disponible, et la supprimer rendrait le diagnostic impossible. La reprise se
+  fait à la main (`cellguardctl daemon restart` après avoir vérifié
+  `cellguardctl status`).
+- **Libération de verrou impossible** — le verrou est conservé et
+  `last_error=lock_release_failed:<raison>` est publié par `status`. La commande
+  suivante reprend le verrou d'un propriétaire mort : la fuite est visible et se
+  répare seule, mais elle n'est pas effacée.
+- **Racine d'une commande absente avant d'avoir été identifiée** — le verdict est
+  `gone` et la preuve repose sur le balayage par marqueur `CELLGUARD_EXEC`, qui
+  ne demande aucune identité. Un descendant qui a effacé son environnement
+  (`env -i`) reste hors de portée, comme avant.

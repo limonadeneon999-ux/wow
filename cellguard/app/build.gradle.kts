@@ -79,8 +79,8 @@ android {
         applicationId = "dev.cellguard.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = 16
-        versionName = "1.0.15"
+        versionCode = 17
+        versionName = "1.0.16"
         resourceConfigurations += listOf("fr")
     }
 

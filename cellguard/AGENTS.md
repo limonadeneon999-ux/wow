@@ -433,6 +433,37 @@ Certificat 1.0.1 :
 - Valider le rendu visuel réel (captures, tailles d'écran, mode clair).
 - Vérifier l'installation du module depuis l'APK avec Magisk 31.
 
+## 1.0.16 — ce qui n'a pas été prouvé n'est pas un succès
+
+Trois silences corrigés, chacun couvert par un test qui échoue sur le code d'avant.
+
+- **État du démon.** `pid_state` et `daemon_state` publient des globales
+  `PID_STATE` / `DAEMON_STATE` (en plus de leur sortie) : **un `$(fonction)` est
+  un sous-shell**, et la raison (`PID_REASON`, `DAEMON_REASON`) y était perdue,
+  d'où `REASON=identity_unreadable` au lieu de `pid_malformed`. Toute lecture
+  d'état qui doit laisser une raison doit être appelée sans substitution.
+  `daemon=1` n'est plus qu'un raccourci de `daemon_state=alive` ; `unknown` donne
+  l'avertissement `daemon_unknown`, `daemon start` refuse (`daemon_unverifiable`)
+  et `daemon stop` refuse (`pid_unverifiable`) sans effacer le fichier PID.
+- **Libération du verrou.** `lock_release` en échec laisse le verrou en place,
+  écrit `last_error=lock_release_failed:<raison>` et le publie dans `status` ;
+  la commande suivante reprend le verrou d'un propriétaire mort (auto-réparation).
+- **Balayage (`RootShell.kt`).** `stat_of` rend 1 = absent, 2 = présent mais
+  illisible ; l'identité se décide dans l'ordre absent → `gone`, illisible →
+  `?`+`unknown`, identité jamais lue → `?`, sinon comparaison. `read` sort en 1
+  à EOF **même quand il a lu la ligne** : ne pas s'en servir comme test d'échec
+  (le test JVM écrivait des `stat` sans retour à la ligne). `CELLGUARD_PROC`
+  permet de pointer le balayage sur un arbre simulé : il ne signale alors
+  **rien**, et `RootShellCleanupTest` le prouve avec un `sleep` hôte.
+- **Harnais.** `FAKE_IPT_HOOK` (exécuté à chaque listing) permet d'agir pendant
+  que le moteur tient le verrou, sans course. `to_save` produit la forme
+  `iptables-save` ; un override de dump doit être en **forme save** (`*filter`
+  d'abord), sinon la grammaire du dump répond `save_before_table`.
+- **Pièges de test.** `ps aux | grep -c cellguardd` compte les **zombies** : pour
+  compter les moteurs vivants, utiliser `count_daemons`. Un mutant doit retirer
+  **une seule** défense : `mutate.py proof-no-grammar` puis `proof-no-reader`.
+- **Mesures.** Harnais 715 assertions / 0 échec ; JVM 286 tests / 0 échec.
+
 ## 1.0.15 — le balayage après commande coûte un grep, pas un fork par PID
 
 Le prix de C7 (un code de sortie 0 n'excuse plus un survivant) est un balayage

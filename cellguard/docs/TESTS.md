@@ -710,6 +710,29 @@ demande périmée n'atteint pas l'instance suivante). T10 et T34 ont été mis �
 un fichier d'arrêt **vide** n'est plus une demande, l'arrêt passe par
 `cellguardctl daemon stop` et attend la réponse du moteur.
 
+## 6.15 Audit 1.0.16 — ce qui n'a pas été prouvé n'est pas un succès
+
+La 1.0.15 laissait trois silences : un démon déclaré vivant sur un fichier
+illisible, une libération de verrou « réussie » alors qu'elle avait échoué, et un
+balayage de processus qui confondait « mort » et « illisible ».
+
+| Défaut | Reproduit par | Ce que le test vérifie |
+|---|---|---|
+| **C6** — un démon était dit vivant dès que le fichier PID était lisible, et `daemon=1` ne distinguait pas « vérifié » de « supposé » | T110 §1–4 | un fichier PID malformé, un fichier réduit au PID, ou un battement de cœur illisible donnent `daemon_state=unknown` et `daemon=0` ; `daemon start` refuse (`daemon_unverifiable`) avec `REASON=pid_malformed` / `starttime_missing` et **garde** le fichier ; `daemon stop` refuse de même ; un PID étranger est `dead`, jamais `alive` |
+| **C6** — une libération de verrou qui échouait était indiscernable d'une réussie | T110 §5 (crochet `FAKE_IPT_HOOK` qui retire le binaire `flock` pendant que la commande tient le verrou) | le verrou est **conservé**, `last_error=lock_release_failed:no_mutex`, `status` le publie, et la commande suivante reprend le verrou d'un propriétaire mort |
+| **C7** — un processus absent et un processus illisible donnaient le même verdict | `RootShellCleanupTest` (JVM, arbre `/proc` simulé) | `IDENTITY=gone` pour une racine absente (preuve par marqueur), `IDENTITY=?` + `UNKNOWN=1` pour une racine présente mais illisible, `IDENTITY=?` pour une identité jamais lue, `IDENTITY=0` pour une date de démarrage différente |
+| **C7** — un balayage pointé ailleurs pouvait signaler un processus hôte | `RootShellCleanupTest` | avec `CELLGUARD_PROC` sur un arbre simulé, aucun signal n'est envoyé : un `sleep` hôte dont le numéro est réclamé par l'arbre survit |
+
+Détail du balayage : `stat_of` distingue désormais l'absence (`return 1`) de
+l'illisibilité (`return 2`), un dernier enregistrement sans retour à la ligne
+n'est plus pris pour une absence (`read` sort en 1 à EOF même quand il a lu), et
+la décision d'identité se lit dans cet ordre : absent → `gone`, illisible →
+`?`/`unknown`, identité jamais lue → `?`, sinon comparaison.
+
+Tests JVM : `RootShellCleanupTest` passe de 15 à **21** tests (arbre simulé,
+identité absente/illisible/différente, identité vide, processus hôte préservé).
+Harnais : **715 assertions**, `PASS: 715 FAIL: 0`.
+
 ## 7. Ce qui n'a pas été testé et pourquoi
 
 - **Aucun APK signé 1.0.8 produit** : la clé de signature (identité

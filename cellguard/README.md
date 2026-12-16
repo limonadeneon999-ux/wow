@@ -10,14 +10,14 @@ réseau normal.
 
 > **Dépôt** : <https://github.com/limonadeneon999-ux/wow>
 > **Branche** : [`feature/cellguard-android-firewall`](https://github.com/limonadeneon999-ux/wow/tree/feature/cellguard-android-firewall)
-> **Release** : [`cellguard-v1.0.15`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.15)
-> **Version du code** : 1.0.15 (`versionCode` 16) — **publiée**, signée avec
-> l'identité officielle `6e69a381…fd92be` (la même que 1.0.1 → 1.0.14).
+> **Release** : [`cellguard-v1.0.16`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.16)
+> **Version du code** : 1.0.16 (`versionCode` 17) — **publiée**, signée avec
+> l'identité officielle `6e69a381…fd92be` (la même que 1.0.1 → 1.0.15).
 
-Téléchargements (version 1.0.15) :
+Téléchargements (version 1.0.16) :
 
-- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.15/cellguard-1.0.15.apk>
-- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.15/cellguard-module.zip>
+- APK : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.16/cellguard-1.0.16.apk>
+- Module Magisk : <https://github.com/limonadeneon999-ux/wow/releases/download/cellguard-v1.0.16/cellguard-module.zip>
 
 Les mêmes fichiers sont versionnés dans [`dist/`](dist) avec leurs empreintes
 ([`dist/SHA256SUMS`](dist/SHA256SUMS)).
@@ -26,19 +26,47 @@ Les mêmes fichiers sont versionnés dans [`dist/`](dist) avec leurs empreintes
 > versionnée dans ce dépôt public). La 1.0.1 est signée avec une **nouvelle
 > identité** et **ne peut pas remplacer la 1.0.0 en place** : il faut désinstaller
 > puis réinstaller, sans perdre les règles (le moteur les conserve). Les versions
-> 1.0.1 à 1.0.15 partagent cette identité : elles se mettent à jour normalement.
+> 1.0.1 à 1.0.16 partagent cette identité : elles se mettent à jour normalement.
 > Procédure et vérification : [docs/SECURITY.md](docs/SECURITY.md).
 
-### Artefacts 1.0.15 (dans `dist/`)
+### Artefacts 1.0.16 (dans `dist/`)
 
 | Fichier | Nature | Remarque |
 |---|---|---|
-| `cellguard-1.0.15.apk` | APK **release** (R8), clé de release (`CN=CELLGUARD`, `6e69a381…fd92be`) | Met à jour en place la 1.0.14. |
-| `cellguard-module.zip` | Module Magisk (`version=1.0.15`, `versionCode 16`) | Identique à `assets/cellguard-module.zip` dans l'APK (vérifié par `tools/build-all.sh`). |
+| `cellguard-1.0.16.apk` | APK **release** (R8), clé de release (`CN=CELLGUARD`, `6e69a381…fd92be`) | Met à jour en place la 1.0.15. |
+| `cellguard-module.zip` | Module Magisk (`version=1.0.16`, `versionCode 17`) | Identique à `assets/cellguard-module.zip` dans l'APK (vérifié par `tools/build-all.sh`). |
 | `SHA256SUMS` | Empreintes SHA-256 | `sha256sum -c SHA256SUMS`. |
 
 Les artefacts 1.0.10 de `dist-qa/` restent dans l'historique : signés avec une clé
 QA jetable, jamais publiés, à ne pas installer par-dessus une version officielle.
+
+### Nouveautés 1.0.16 — ce qui n'a pas été prouvé n'est pas un succès
+
+Trois silences restaient possibles : un démon déclaré vivant sur la foi d'un
+fichier illisible, un verrou libéré « avec succès » alors que la libération avait
+échoué, et un balayage de processus qui ne distinguait pas « le processus est
+mort » de « je n'ai pas pu le lire ».
+
+- **État du démon** : `status` publie `daemon_state` (`alive`, `dead`, `unknown`)
+  et `daemon=1` n'est plus qu'un raccourci de `alive`. Un fichier PID malformé,
+  un fichier réduit au PID, ou un battement de cœur illisible donnent `unknown`
+  et l'avertissement `daemon_unknown` ; `daemon start` refuse alors
+  (`daemon_unverifiable`) au lieu de démarrer un second moteur, et `daemon stop`
+  refuse de même (`pid_unverifiable`, `REASON=pid_malformed` / `starttime_missing`)
+  au lieu d'écrire une demande d'arrêt qui pourrait viser un autre processus.
+- **Libération du verrou** : un échec n'est plus silencieux. Le verrou est
+  **conservé** (jamais effacé à l'aveugle), la raison est écrite dans
+  `last_error` (`lock_release_failed:no_mutex`) et la commande suivante reprend
+  le verrou d'un propriétaire mort : la fuite est visible, jamais perdue.
+- **Balayage après commande** : `stat_of` distingue désormais « absent » (`gone`)
+  de « présent mais illisible » (`?`), un dernier enregistrement sans retour à la
+  ligne n'est plus pris pour une absence, et une racine morte sans identité lue
+  est `gone` — la preuve est alors le balayage par marqueur, qui n'a besoin
+  d'aucune identité.
+
+Harnais : **709 assertions** (T110 ajouté), `RootShellCleanupTest` : **21 tests**
+(dont un arbre `/proc` simulé et la preuve qu'un balayage ne signale jamais un
+processus hôte).
 
 ### Nouveautés 1.0.15 — le balayage coûte un `grep`, pas un processus par PID
 

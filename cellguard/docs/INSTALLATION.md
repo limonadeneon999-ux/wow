@@ -69,9 +69,10 @@ Attendu :
 ```
 RESULT=ok
 proto=2
-version=1.0.7
+version=1.0.16
 module=1
 daemon=1
+daemon_state=alive
 enabled=0
 mode=reject
 cell_ifaces=…
@@ -85,6 +86,10 @@ interfaces_source=app
 END=ok
 RESULT=ok
 ```
+
+`daemon=1` n'est qu'un raccourci de `daemon_state=alive` : un fichier PID
+illisible, un fichier réduit au PID ou un battement de cœur illisible donnent
+`daemon_state=unknown` et `daemon=0` (voir [LIMITES.md](LIMITES.md)).
 
 Puis dans l'application : **Réglages → Diagnostic complet**.
 
