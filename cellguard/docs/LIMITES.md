@@ -273,14 +273,26 @@ les trancher :
   ne demande aucune identité. Un descendant qui a effacé son environnement
   (`env -i`) reste hors de portée, comme avant.
 
-### Portée d'une erreur de balayage (1.0.16, correctifs)
-Une erreur de lecture pendant le balayage après commande n'est une preuve
-manquante que pour un fichier appartenant à un processus **du même utilisateur**
-que le balayage — la seule population qui peut porter le marqueur
-`CELLGUARD_EXEC` de cette exécution. Un fichier d'un autre utilisateur, ou un
-fichier déjà disparu (course normale), n'aveugle pas le balayage : sans cette
-portée, un balayage non privilégié serait `UNKNOWN` en permanence sur un système
-multi-utilisateur, et l'application traiterait chaque commande comme un échec.
+### Une erreur de balayage n'est jamais excusée par le propriétaire (1.0.16, correctifs)
+Toute erreur de lecture pendant le balayage après commande, portant sur un
+fichier `/proc/<pid>/environ` **encore présent**, rend le verdict `UNKNOWN` —
+que le fichier nous appartienne ou non. Seule la disparition réelle du fichier
+(vérifiée, pas supposée) est traitée comme une course de processus. Conséquence
+assumée : un balayage non privilégié sur un système multi-utilisateur répond
+`UNKNOWN` pour chaque commande, parce qu'il ne peut pas prouver qu'il a tout lu.
+C'est le comportement voulu — le moteur tourne sous `su`, donc en root, où tous
+les environnements des processus qu'il doit rendre compte sont lisibles. Le
+harnais JVM, lui, n'est pas root : il emprunte la vue de root (`RootViewShell`,
+voir `AGENTS.md`), sinon chaque test répondrait `UNKNOWN`.
+
+### Fichier PID existant mais vide (1.0.16, correctifs)
+Un fichier PID qui existe et dont la première ligne est vide ne prouve pas que
+le démon est arrêté : `daemon_state=unknown`, `daemon_reason=pid_empty`,
+`daemon=0`, avertissement `daemon_unknown`. `daemon start` refuse
+(`daemon_unverifiable`) pour ne pas lancer un second moteur, `daemon stop` refuse
+(`pid_unverifiable`) sans écrire de demande d'arrêt, et le fichier est conservé
+tel quel. Seul un fichier **absent** signifie « aucun démon ». Un fichier
+illisible donne `pidfile_unreadable`, un contenu non numérique `pid_malformed`.
 
 ### `Process.pid()` selon le niveau d'API
 Le PID du processus lancé est lu par réflexion (`pidOf`) : la méthode

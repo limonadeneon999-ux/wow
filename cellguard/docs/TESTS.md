@@ -767,6 +767,36 @@ Tests JVM : `RootShellCleanupTest` passe de 21 à **28** tests ; total JVM
 `PASS: 748 FAIL: 0` (deux vérifications conditionnelles de la course
 démarrage/arrêt de T109 ne s'exécutent que si un démon survit à la course).
 
+## 6.17 Audit de `cdeaad0` — deux écarts précis, reproduits puis corrigés
+
+| Défaut | Reproduit par | Ce que le test vérifie |
+|---|---|---|
+| **C6** — un fichier PID existant dont la première ligne est vide était lu comme « démon arrêté » | T113 §2–3, mutant `ctl-empty-pid-dead` | `daemon_state=unknown`, `daemon_reason=pid_empty`, `daemon=0`, `warnings=daemon_unknown` ; `daemon start` refuse (`daemon_unverifiable`), aucun démon n'est lancé ; `daemon stop` refuse (`pid_unverifiable`), le fichier est **conservé** et son `cksum` est identique ; aucune demande d'arrêt n'est écrite. Le mutant, qui remet `DAEMON_STATE=dead`, répond `dead` et rend le test rouge |
+| **C6** — `daemon stop` supprimait ce fichier et annonçait un succès | T113 §2–3, mutant `ctl-stop-erases-empty` | `RESULT=error` + `ERROR=pid_unverifiable` + `REASON=pid_empty`, fichier présent et inchangé. Le mutant, qui remet le `rm -f` et `RESULT=ok`, supprime le fichier et rend le test rouge |
+| **C6** — un fichier existant mais illisible n'était pas distingué de son absence | T113 §5 | `unknown` + `pidfile_unreadable`, refus au démarrage et à l'arrêt, fichier conservé |
+| **C6** — un fichier malformé restait refusé (non-régression) | T113 §4 | `unknown` + `pid_malformed`, refus des deux commandes, fichier inchangé |
+| **C6** — l'absence réelle de fichier doit rester un arrêt normal | T113 §1, §6 | sans fichier : `RESULT=ok`, `daemon=0` ; avec un PID prouvé disparu : `dead`, arrêt `ok`, fichier périmé effacé |
+| **C7** — une erreur `grep` sur un fichier **appartenant à un autre utilisateur** était excusée par `-O` | `RootShellCleanupTest` — *an error about another user's file is not proof of absence* (fichier réel : un `/proc/<pid>/environ` étranger, ou `chown` quand le harnais est root) | `UNKNOWN=1`, verdict `UNKNOWN`, aucun signal envoyé (un `sleep` témoin survit) |
+| **C7** — c'est bien `-O` qui produisait le faux `STOPPED` | `RootShellCleanupTest` — *the ownership exception is what turned a blind sweep into stopped* (mutation en mémoire du script généré : `-O`, `foreign=0` et la tolérance `foreign` réintroduits) | le script corrigé ne contient plus `-O` ; le mutant, avec la **même** réponse de `grep`, rend `STOPPED` |
+| **C7** — un `grep` sans correspondance est une réponse complète | *a grep that found nothing is an answer, not a doubt* | `UNKNOWN=0`, verdict `STOPPED` |
+| **C7** — un `stat` illisible est une preuve manquante, quel que soit son propriétaire | *a stat that cannot be read is a missing proof, whoever owns it* | `UNKNOWN=1`, verdict `UNKNOWN` |
+
+Portée de la règle C7 : toute erreur sur un fichier encore présent rend le
+balayage `UNKNOWN`, sans consulter `-O` ni les permissions approximatives. Une
+erreur sur un fichier réellement disparu reste une course, mais seulement après
+avoir vérifié la disparition (`[ -e ]`). `marker_of` garde ses trois réponses
+(0 marqueur, 1 absence prouvée ou processus disparu, 2 indéterminable) et un
+`2` n'est jamais signalé.
+
+Harnais JVM : `RootViewShell` place sur `PATH` un `grep` qui ne voit que les
+environnements de l'utilisateur du harnais — la population que root voit sur un
+appareil. Sans lui, un harnais non privilégié répondrait `UNKNOWN` pour chaque
+commande, ce qui est vrai du harnais mais ne dit rien du moteur.
+
+Tests JVM : **297** tests, `failures 0 errors 0` (dont `RootShellCleanupTest`
+28 → **32**). Harnais : **800 assertions**, `PASS: 800 FAIL: 0` (T113 ajoute 52
+vérifications).
+
 ## 7. Ce qui n'a pas été testé et pourquoi
 
 - **Aucun APK signé 1.0.8 produit** : la clé de signature (identité

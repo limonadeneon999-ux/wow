@@ -433,6 +433,40 @@ Certificat 1.0.1 :
 - Valider le rendu visuel réel (captures, tailles d'écran, mode clair).
 - Vérifier l'installation du module depuis l'APK avec Magisk 31.
 
+## 1.0.16 (correctifs 2) — deux écarts de l'audit de `cdeaad0`
+
+- **C6 — un fichier PID existant est une preuve.** `daemon_state` répond
+  `unknown` + `pid_empty` pour un fichier présent dont la première ligne est
+  vide (zéro octet ou une ligne vide : même fait). Seul un fichier **absent**
+  vaut `dead`. `cmd_daemon stop` teste `[ -e ]` puis `[ -r ]` avant de lire : un
+  fichier vide ou illisible donne `pid_unverifiable` + `REASON=pid_empty` /
+  `pidfile_unreadable`, sans `rm`, sans fichier `stop`, et le contenu est
+  conservé. `daemon start` refuse déjà sur `unknown`.
+- **C7 — plus aucune exception de propriétaire.** `scan_marked` ne consulte plus
+  `-O` : toute erreur `grep` sur un fichier encore présent donne `unk=1`, donc
+  `UNKNOWN`. Le variable `foreign` a disparu, et la règle `rc>1` n'est tolérée
+  que si **toutes** les erreurs étaient sur des fichiers disparus. Le loop
+  d'arbre (`stat` illisible) suit la même règle : `[ -e "$d" ]` remplace
+  `[ -O "$d" ]`.
+- **Conséquence sur le harnais JVM.** Un harnais non root reçoit `EACCES` sur
+  les environnements des autres utilisateurs : avec la nouvelle règle, chaque
+  `exec` répondrait `UNKNOWN`. `RootViewShell` (fichier de test) place sur
+  `PATH` un `grep` qui ne voit que les environnements de l'utilisateur du
+  harnais — ce que root voit sur un appareil. `shell()` des tests l'utilise, et
+  `runScript` préfixe `PATH` sauf si le test impose le sien (faux `grep`).
+- **Mutations.** `engine-tests/mutate.py` gagne `ctl-empty-pid-dead` et
+  `ctl-stop-erases-empty`. Côté Kotlin, la mutation se fait **dans le test** :
+  `the ownership exception is what turned a blind sweep into stopped` réécrit le
+  script généré (3 remplacements) et vérifie que le même `grep` donne `STOPPED`.
+- **Piège de test.** `fileOwnedByAnotherUser()` cherche un
+  `/proc/<pid>/environ` réel qui existe et dont l'uid diffère du nôtre (`-O`
+  faux) ; à défaut, il `chown` un fichier temporaire quand le harnais est root.
+  Un fichier à nous ne prouve rien : avec `-O`, un fichier à nous était déjà
+  `unk`.
+- **Mesures.** Harnais 800 assertions / 0 échec (T113) ; JVM 297 tests / 0
+  échec ; `lintRelease` 0 erreur ; ShellCheck `-S warning` propre sur tous les
+  scripts. Aucun APK publié, aucun tag, aucune Release.
+
 ## 1.0.16 (correctifs) — la table des processus est lue, pas supposée
 
 Trois défauts de la 1.0.16 publiée, corrigés sans nouvelle release.
