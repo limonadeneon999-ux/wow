@@ -7,6 +7,8 @@ the test can show the defect is real and that the fix is what closes it.
 
     mutate.py daemon-stop <src> <dest>      stop_requested() keyed on the PID
     mutate.py ctl-stop-order <src> <dest>   stop file written before the identity
+    mutate.py ctl-ignore-proc-env <src> <dest>  the process table is always /proc
+    mutate.py ctl-no-root-guard <src> <dest>    an unreadable table answers "dead"
 """
 import re
 import sys
@@ -68,6 +70,33 @@ def proof_no_reader(src, dest):
     open(dest, "w").write(text.replace(anchor, "    if false; then\n", 1))
 
 
+def ctl_ignore_proc_env(src, dest):
+    """1.0.16: the table was /proc, whatever the caller said. A test that points
+    the engine at a controlled tree proves nothing about this code."""
+    text = open(src).read()
+    anchor = 'PROC=${CELLGUARD_PROC:-/proc}\n'
+    if text.count(anchor) != 1:
+        sys.exit("PROC assignment not found in %s" % src)
+    open(dest, "w").write(text.replace(anchor, "PROC=/proc\n", 1))
+
+
+def ctl_no_root_guard(src, dest):
+    """1.0.16: the root of the table was never checked, so an unreadable /proc
+    made every PID look absent — and "absent" is what erases a PID file."""
+    text = open(src).read()
+    guard = """    # A table that cannot be read says nothing about any PID: answering "dead"
+    # here would let a start erase a PID file and run a second daemon.
+    if ! proc_root_ok; then
+        PID_REASON="proc_unavailable"
+        PID_STATE=unknown; printf 'unknown\\n'
+        return 0
+    fi
+"""
+    if text.count(guard) != 1:
+        sys.exit("root guard not found in %s" % src)
+    open(dest, "w").write(text.replace(guard, "", 1))
+
+
 def main():
     if len(sys.argv) != 4:
         sys.exit(__doc__)
@@ -80,6 +109,10 @@ def main():
         proof_no_grammar(src, dest)
     elif action == "proof-no-reader":
         proof_no_reader(src, dest)
+    elif action == "ctl-ignore-proc-env":
+        ctl_ignore_proc_env(src, dest)
+    elif action == "ctl-no-root-guard":
+        ctl_no_root_guard(src, dest)
     else:
         sys.exit("unknown mutation: %s" % action)
 

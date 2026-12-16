@@ -433,6 +433,43 @@ Certificat 1.0.1 :
 - Valider le rendu visuel réel (captures, tailles d'écran, mode clair).
 - Vérifier l'installation du module depuis l'APK avec Magisk 31.
 
+## 1.0.16 (correctifs) — la table des processus est lue, pas supposée
+
+Trois défauts de la 1.0.16 publiée, corrigés sans nouvelle release.
+
+- **C6 — `/proc` vérifiable.** `cellguardctl` lit la table par une seule variable
+  `PROC=${CELLGUARD_PROC:-/proc}` (comme `cellguard-install.sh` le faisait déjà),
+  et `proc_root_ok()` exige une racine **lisible et traversable**. Sans elle,
+  `pid_state` répond `unknown` + `proc_unavailable` : un `/proc` absent ne rend
+  plus tous les PID « absents », ce qui effaçait un fichier PID et lançait un
+  second démon. Un PID présent mais non traversable, un `stat` ou un `cmdline`
+  illisible donnent aussi `unknown`, jamais `dead`. `status` publie
+  `daemon_reason=` avec l'état `unknown`.
+- **C7 — erreurs du balayage.** `scan_marked` : une erreur de `grep` sur un
+  fichier **encore présent** est une preuve manquante (`unk=1`) même si le
+  fichier est lisible — c'est le cas SELinux/hidepid que la 1.0.16 excusait avec
+  `-O && !-r`. Portée : seuls les fichiers d'un processus **du même
+  utilisateur** comptent (seule population pouvant porter le marqueur) ; un
+  fichier disparu est une course (`gone=1`), un fichier étranger n'aveugle pas.
+  `rc>1` n'est toléré que si **toutes** les erreurs étaient étrangères ou
+  disparues. `marker_of` rend 0 (marqueur) / 1 (pas de marqueur) / 2 (illisible) :
+  sur 2, rien n'est signalé et le verdict n'est pas `STOPPED`. `alive_state`
+  vérifie `$proc/self/stat` : une table illisible n'est pas une table vide.
+- **Version.** `VERSION` de `cellguardctl` passe de 1.0.15 à 1.0.16 ; T112
+  compare `cellguardctl version`, `status` et `module.prop`.
+- **`Process.pid()` (lint `NewApi`).** L'appel exige l'API 37.2 alors que
+  `minSdk` est 30 : sur un appareil plus ancien, `NoSuchMethodError`. Remplacé
+  par `pidOf()`, qui appelle la méthode par réflexion et retombe sur le champ
+  `pid` de libcore ; `-1` (donc identité inconnue, balayage conservateur) si les
+  deux échouent.
+- **T88 adapté.** Avec une table simulée, un moteur qui honore `CELLGUARD_PROC`
+  ne peut pas prouver le démon qu'il vient de lancer : les deux cas « dead » de
+  T88 tournent donc sur la vraie table. Le cas « PID réutilisé » vit en T111 §7.
+- **Mesures.** Harnais 748 assertions / 0 échec (les deux vérifications
+  conditionnelles de la course T109 ne s'exécutent que si un démon survit) ;
+  JVM 293 tests / 0 échec ; `lintRelease` 0 erreur ; ShellCheck `-S warning`
+  sans avertissement sur les scripts livrés et le harnais.
+
 ## 1.0.16 — ce qui n'a pas été prouvé n'est pas un succès
 
 Trois silences corrigés, chacun couvert par un test qui échoue sur le code d'avant.

@@ -733,6 +733,40 @@ Tests JVM : `RootShellCleanupTest` passe de 15 à **21** tests (arbre simulé,
 identité absente/illisible/différente, identité vide, processus hôte préservé).
 Harnais : **715 assertions**, `PASS: 715 FAIL: 0`.
 
+## 6.16 Audit 1.0.16 (correctifs) — la table des processus est lue, pas supposée
+
+Trois défauts précis restaient après la 1.0.16 : la table des processus de
+`cellguardctl` n'était pas vérifiable, les erreurs du balayage côté application
+n'étaient pas détectées explicitement, et le moteur annonçait une version
+différente de celle du module.
+
+| Défaut | Reproduit par | Ce que le test vérifie |
+|---|---|---|
+| **C6** — `/proc` était écrit en dur : la seule façon de tester les décisions « mort / vivant / inconnu » était de lire le vrai `/proc` | T111 §1–3, et deux mutations (`ctl-ignore-proc-env`, `ctl-no-root-guard`) | `CELLGUARD_PROC` choisit la table ; une table **absente** ou **illisible** donne `daemon_state=unknown` et `daemon_reason=proc_unavailable`, jamais `dead` ; la mutation réinjecte la 1.0.16 et répond `dead`, ce qui rend le test rouge |
+| **C6** — un PID présent mais illisible (stat, cmdline, ou répertoire non traversable) pouvait être conclu mort | T111 §5–6 | `daemon_state=unknown` avec `stat_unreadable` / `cmdline_unreadable` ; `daemon start` et `daemon stop` refusent (`proc_unavailable`), aucun démon n'est lancé, le fichier PID est conservé |
+| **C6** — un PID réutilisé, un fichier malformé, un fichier sans date de démarrage | T111 §4, 7–9 | `dead` pour un processus étranger ou une date de démarrage différente, `unknown` + `pid_malformed` / `starttime_missing` sinon |
+| **C6** — l'indirection ne devait rien changer sur l'appareil | T111 §14 | la vraie table prouve encore le démon (`alive`) et le stoppe |
+| **C7** — une erreur de `grep` sur un fichier lisible (SELinux, hidepid) laissait le balayage aveugle et le verdict `STOPPED` | `RootShellCleanupTest` — *an error about a file that is still there is a missing proof* | une réponse partielle (des correspondances **et** une erreur) donne `UNKNOWN=1` et le verdict `UNKNOWN` ; la 1.0.16 exigeait `-O && !-r` et rendait `STOPPED` |
+| **C7** — une erreur sur un fichier disparu est une course, pas un aveuglement | *an error about a file that has gone is a process race* | `UNKNOWN=0`, verdict `STOPPED` |
+| **C7** — un `grep` qui échoue sans nommer de fichier | *a grep that failed without naming a file is not a proof* | `UNKNOWN=1` |
+| **C7** — un marqueur qui ne peut pas être relu | *a marked process whose marker cannot be re-read is neither killed nor stopped* (vrai `grep`, vrai processus hôte) | `UNKNOWN=1`, verdict `UNKNOWN`, et le processus n'est **pas** signalé : `marker_of` répond 0 (marqueur), 1 (pas de marqueur) ou 2 (illisible) |
+| **C7** — un environnement illisible sur un vrai système de fichiers | *a real grep that cannot read an environ is a missing proof* | `UNKNOWN=1` |
+| **C7** — le budget du balayage | *a marked process that cannot be stopped is reported alive, not stopped* | cinq passes, puis `ALIVE=1` et le verdict `STILL_ALIVE`, jamais `STOPPED` |
+| **C7** — une table illisible pendant le balayage | *a table that cannot be read is never a stopped sweep* | `UNKNOWN=1` |
+| **Version** — `cellguardctl` annonçait 1.0.15 dans un module 1.0.16 | T112 | `cellguardctl version`, `status` et `module.prop` donnent la même chaîne, `1.0.16` |
+
+Portée de l'erreur : une erreur de `grep` n'est une preuve manquante que pour un
+fichier appartenant à un processus **du même utilisateur** que le balayage — la
+seule population qui peut porter le marqueur de cette exécution. Un fichier
+d'un autre utilisateur, ou un fichier disparu, n'aveugle pas le balayage ; sans
+cette portée, un balayage non privilégié serait `UNKNOWN` en permanence sur un
+système multi-utilisateur.
+
+Tests JVM : `RootShellCleanupTest` passe de 21 à **28** tests ; total JVM
+**293** tests, `failures 0 errors 0`. Harnais : **748 assertions**,
+`PASS: 748 FAIL: 0` (deux vérifications conditionnelles de la course
+démarrage/arrêt de T109 ne s'exécutent que si un démon survit à la course).
+
 ## 7. Ce qui n'a pas été testé et pourquoi
 
 - **Aucun APK signé 1.0.8 produit** : la clé de signature (identité

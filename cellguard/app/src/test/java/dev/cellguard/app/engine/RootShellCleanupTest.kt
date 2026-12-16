@@ -375,4 +375,123 @@ class RootShellCleanupTest {
             victim.destroyForcibly()
         }
     }
+
+    // --- what the sweep reads is a proof, or it is not ------------------------
+
+    /**
+     * A grep that answers what the test decides. `-qa` is the marker re-read
+     * before a signal, `-la` the one scan of the whole table.
+     */
+    private fun fakeGrep(scanOut: String, scanRc: Int, markerRc: Int = 0): File {
+        val dir = File.createTempFile("cg-grep", "").apply { delete(); mkdirs(); deleteOnExit() }
+        val body = buildString {
+            append("#!/bin/sh\n")
+            append("case \" $* \" in\n")
+            append("  *\" -qa \"*) exit ").append(markerRc).append(" ;;\n")
+            append("esac\n")
+            if (scanOut.isNotEmpty()) append("printf '%s\\n' '").append(scanOut).append("'\n")
+            append("exit ").append(scanRc).append("\n")
+        }
+        File(dir, "grep").apply { writeText(body); setExecutable(true) }
+        return dir
+    }
+
+    private fun sweep(tree: File?, bin: File?, rootPid: Long = 4_000_000L): String {
+        val env = mutableMapOf<String, String>()
+        if (tree != null) env["CELLGUARD_PROC"] = tree.path
+        if (bin != null) env["PATH"] = bin.path + ":/usr/bin:/bin"
+        return runScript(shell().cleanupScript(token, rootPid, "1"), env)
+    }
+
+    @Test
+    fun `an error about a file that is still there is a missing proof`() {
+        // The 1.0.16 sweep only believed an error when the file was ours and not
+        // readable. A grep that fails on a readable file (SELinux, hidepid) left
+        // the sweep blind and the verdict said STOPPED.
+        val tree = fakeTree(4242, null, null)
+        addProcess(tree, 5001, "1", 1, marker = true)
+        val bin = fakeGrep(
+            "${tree.path}/5001/environ\ngrep: ${tree.path}/5001/environ: Permission denied",
+            scanRc = 2,
+        )
+        val out = sweep(tree, bin)
+        assertTrue("the failure must be visible: $out", out.contains("UNKNOWN=1"))
+        assertEquals(RootShell.Descendants.UNKNOWN, shell().verdictOf(out, true))
+    }
+
+    @Test
+    fun `an error about a file that has gone is a process race`() {
+        val tree = fakeTree(4242, null, null)
+        val bin = fakeGrep("grep: ${tree.path}/5002/environ: No such file or directory", scanRc = 2)
+        val out = sweep(tree, bin)
+        assertTrue("a vanished file is not a blind sweep: $out", out.contains("UNKNOWN=0"))
+        assertEquals(RootShell.Descendants.STOPPED, shell().verdictOf(out, true))
+    }
+
+    @Test
+    fun `a grep that failed without naming a file is not a proof`() {
+        val tree = fakeTree(4242, null, null)
+        val out = sweep(tree, fakeGrep("", scanRc = 2))
+        assertEquals(RootShell.Descendants.UNKNOWN, shell().verdictOf(out, true))
+    }
+
+    @Test
+    fun `a real grep that cannot read an environ is a missing proof`() {
+        // The same case end to end, with the real grep and real file modes.
+        val tree = fakeTree(4242, null, null)
+        addProcess(tree, 5005, "1", 1, marker = true)
+        File(tree, "5005/environ").setReadable(false)
+        val out = sweep(tree, null)
+        assertTrue("the unreadable environ must be named: $out", out.contains("UNKNOWN=1"))
+        assertEquals(RootShell.Descendants.UNKNOWN, shell().verdictOf(out, true))
+    }
+
+    @Test
+    fun `a marked process whose marker cannot be re-read is neither killed nor stopped`() {
+        // The process is real and carries no marker; the table claims it does and
+        // the re-read fails. Nothing may be signalled, and the verdict may not be
+        // STOPPED while the answer to "does it still carry the marker" is open.
+        val victim = ProcessBuilder("/bin/sh", "-c", "exec sleep 30").start()
+        try {
+            val bin = fakeGrep("/proc/${victim.pid()}/environ", scanRc = 0, markerRc = 2)
+            val out = sweep(null, bin)
+            assertTrue("the open question must be visible: $out", out.contains("UNKNOWN=1"))
+            assertEquals(RootShell.Descendants.UNKNOWN, shell().verdictOf(out, true))
+            assertTrue("a process was signalled without a fresh proof", victim.isAlive)
+        } finally {
+            victim.destroyForcibly()
+        }
+    }
+
+    @Test
+    fun `a marked process that cannot be stopped is reported alive, not stopped`() {
+        // The sweep is bounded: five passes, then the count decides. A process it
+        // keeps finding is still alive, whatever the budget says.
+        val tree = fakeTree(4242, null, null)
+        addProcess(tree, 5003, "1", 1, marker = true)
+        val bin = fakeGrep("${tree.path}/5003/environ", scanRc = 0, markerRc = 0)
+        val out = sweep(tree, bin)
+        assertTrue("the sweep must stop on its budget: $out", out.contains("ALIVE=1"))
+        assertEquals(RootShell.Descendants.STILL_ALIVE, shell().verdictOf(out, true))
+    }
+
+    @Test
+    fun `a table that cannot be read is never a stopped sweep`() {
+        val tree = File.createTempFile("cg-proc-locked", "").apply {
+            delete(); mkdirs(); deleteOnExit()
+        }
+        tree.setReadable(false)
+        tree.setExecutable(false)
+        try {
+            val out = runScript(
+                shell().cleanupScript(token, 4_000_000L, "1"),
+                mapOf("CELLGUARD_PROC" to tree.path),
+            )
+            assertTrue("the blind sweep must say so: $out", out.contains("UNKNOWN=1"))
+            assertEquals(RootShell.Descendants.UNKNOWN, shell().verdictOf(out, true))
+        } finally {
+            tree.setReadable(true)
+            tree.setExecutable(true)
+        }
+    }
 }

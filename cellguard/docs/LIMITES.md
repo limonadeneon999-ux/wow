@@ -272,3 +272,21 @@ les trancher :
   `gone` et la preuve repose sur le balayage par marqueur `CELLGUARD_EXEC`, qui
   ne demande aucune identité. Un descendant qui a effacé son environnement
   (`env -i`) reste hors de portée, comme avant.
+
+### Portée d'une erreur de balayage (1.0.16, correctifs)
+Une erreur de lecture pendant le balayage après commande n'est une preuve
+manquante que pour un fichier appartenant à un processus **du même utilisateur**
+que le balayage — la seule population qui peut porter le marqueur
+`CELLGUARD_EXEC` de cette exécution. Un fichier d'un autre utilisateur, ou un
+fichier déjà disparu (course normale), n'aveugle pas le balayage : sans cette
+portée, un balayage non privilégié serait `UNKNOWN` en permanence sur un système
+multi-utilisateur, et l'application traiterait chaque commande comme un échec.
+
+### `Process.pid()` selon le niveau d'API
+Le PID du processus lancé est lu par réflexion (`pidOf`) : la méthode
+`Process.pid()` n'existe pas sur tous les niveaux d'API supportés (`minSdk` 30),
+et un appel direct provoquerait `NoSuchMethodError`. Si la méthode et le champ
+`pid` de libcore sont tous deux absents, le PID est `-1`, l'identité est inconnue
+et le balayage devient conservateur (`UNKNOWN`, jamais « arrêté »). Ce chemin de
+repli n'a pas été exécuté sur un appareil API 30–36 : il est couvert par la
+réflexion sur JVM, pas par un test matériel.

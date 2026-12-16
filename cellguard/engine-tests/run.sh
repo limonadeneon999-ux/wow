@@ -1348,7 +1348,11 @@ reset_env
 # ---------------------------------------------------------------------------
 
 section "T66 - only the official signing identity may be published"
-REL_APK=$(ls "$HERE"/../dist/cellguard-*.apk 2>/dev/null | grep -v -- '-qa' | sort | tail -1)
+REL_APK=""
+for f in "$HERE"/../dist/cellguard-*.apk; do
+    case "$f" in *-qa.apk) continue ;; esac
+    REL_APK=$f
+done
 if [ -n "$REL_APK" ]; then
     OUT=$("$HERE/../tools/verify-apk.sh" "$REL_APK" 2>&1)
     check "the released APK carries the official identity" "official" "$(echo "$OUT" | grep '^IDENTITY=' | cut -d= -f2)"
@@ -1987,16 +1991,22 @@ rm -f "$WORK/proc/$pid/cmdline"
 OUT=$(CELLGUARD_PROC="$WORK/proc" sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
 check "an uninspectable daemon blocks the install" "old_daemon_unknown" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
 check "nothing was swapped for an unknown daemon" "not_needed" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
-# dead: the same PID now belongs to another instance (start time differs).
+# dead: the recorded PID belongs to a live process that is not the daemon. The
+# 1.0.16 engine read /proc whatever the caller said, so the two cases below used
+# the fake table all the way through; an engine that honours CELLGUARD_PROC
+# cannot start a daemon it cannot see in that table, so the start phase runs
+# against the real one. The recycled-PID case itself is T111.
 printf 'cellguardd\000' > "$WORK/proc/$pid/cmdline"
 python3 -c 'import sys; print("1 (cellguardd) S" + " 0"*18 + " 999999999")' > "$WORK/proc/$pid/stat"
-OUT=$(CELLGUARD_PROC="$WORK/proc" sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
-check "a recycled PID does not block the install" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+printf '%s\n%s\n' "$pid" "999999999" > "$CELLGUARD_STATE/daemon.pid"
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
+check "a live process that is not the daemon does not block the install" "ok" \
+    "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
 # dead: the recorded PID is gone. The previous case started a real daemon, so it
 # is stopped first: a live daemon with a clobbered PID file is another scenario.
 "$CTL" daemon stop >/dev/null 2>&1
 printf '%s\n%s\n' "999999" "1" > "$CELLGUARD_STATE/daemon.pid"
-OUT=$(CELLGUARD_PROC="$WORK/proc" sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
+OUT=$(sh "$WORK/modsrc/bin/cellguard-install.sh" "$WORK/mod.zip" "$sha")
 check "a missing daemon does not block the install" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
 cp "$WORK/realctl3" "$CELLGUARD_MODDIR/bin/cellguardctl"
 chmod 755 "$CELLGUARD_MODDIR/bin/cellguardctl"
@@ -2369,7 +2379,11 @@ wait $B
 check "A completed" "0" "$(cat "$WORK/a.rc" 2>/dev/null)"
 check "B completed" "0" "$(cat "$WORK/b.rc" 2>/dev/null)"
 check "A never moved a lock it did not own" "0" "$(grep -c 'lock takeover refused' "$CELLGUARD_STATE/engine.log" 2>/dev/null)"
-check "no lock was moved aside" "0" "$(ls -1 "$CELLGUARD_STATE" 2>/dev/null | grep -c '\.lock\.lost\.\|\.lock\.stale\.')"
+aside_n=0
+for f in "$CELLGUARD_STATE"/.lock.lost.* "$CELLGUARD_STATE"/.lock.stale.*; do
+    [ -e "$f" ] && aside_n=$((aside_n + 1))
+done
+check "no lock was moved aside" "0" "$aside_n"
 check "exactly one owner at the end" "free" "$("$CTL" lock-state | sed -n 's/^lock_state=//p')"
 # Mutation: the same interleaving with the mutex disabled — the 1.0.13 defect.
 # A still reads the stale identity and parks; B takes the lock in that window.
@@ -2421,7 +2435,8 @@ check "the request is still addressed to the first" "$P" "$(sed -n '1p' "$CELLGU
 i=0
 while [ "$i" -lt 40 ] && [ "$(count_daemons)" != "0" ]; do sleep 0.25; i=$((i + 1)); done
 check "the running daemon stops" "0" "$(count_daemons)"
-check "the daemon files are gone" "0" "$(ls -1 "$CELLGUARD_STATE" 2>/dev/null | grep -c 'daemon.pid')"
+check "the daemon files are gone" "no" \
+    "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
 
 section "T99 - a request naming another instance does not stop this one"
 reset_env
@@ -2806,6 +2821,145 @@ check "and the status reports it" "lock_release_failed:no_mutex" \
 # that failed is recoverable, never silently lost.
 "$CTL" apply force >/dev/null 2>&1
 check "the engine recovers on the next command" "0" "$?"
+
+# ---------------------------------------------------------------------------
+section "T111 - the process table is a proof source, or it is not read at all"
+reset_env
+
+# A controlled table: CELLGUARD_PROC is the only thing that decides what the
+# engine reads, and every case below is a different way for that read to fail.
+proc_tree() { # proc_tree <dir> -> an empty, readable table
+    rm -rf "$1"
+    mkdir -p "$1"
+}
+
+# add_proc <tree> <pid> <state> <start> <cmdline>
+add_proc() {
+    mkdir -p "$1/$2"
+    {
+        printf '%s (fake) %s ' "$2" "$3"
+        i=0
+        while [ "$i" -lt 18 ]; do printf '0 '; i=$((i + 1)); done
+        printf '%s\n' "$4"
+    } > "$1/$2/stat"
+    printf '%s\000' "$5" > "$1/$2/cmdline"
+    printf 'PATH=/bin\000' > "$1/$2/environ"
+}
+
+# status_proc <tree> <key>: one field of a status read against a given table.
+status_proc() {
+    CELLGUARD_PROC=$1 "$CTL" status 2>/dev/null | grep "^$2=" | head -n 1 | cut -d= -f2-
+}
+
+TREE=$WORK/proc.fake
+proc_tree "$TREE"
+
+# 1. A readable table that does not list the PID: the process really is gone.
+printf '4002\n111\n' > "$CELLGUARD_STATE/daemon.pid"
+check "a PID absent from a readable table is dead" "dead" "$(status_proc "$TREE" daemon_state)"
+check "and the daemon is not running" "0" "$(status_proc "$TREE" daemon)"
+
+# 2. A table that is not there at all: nothing may be concluded about any PID.
+#    The 1.0.16 engine read /proc regardless and answered "dead" here, which is
+#    how a start could erase a PID file and run a second daemon.
+check "a missing table is unknown, not dead" "unknown" \
+    "$(status_proc "$WORK/no-such-proc" daemon_state)"
+check "and the reason names the table" "proc_unavailable" \
+    "$(status_proc "$WORK/no-such-proc" daemon_reason)"
+
+# 3. A table that is there but cannot be read is the same fact as an absent one.
+proc_tree "$WORK/proc.locked"
+chmod 000 "$WORK/proc.locked"
+check "an unreadable table is unknown, not dead" "unknown" \
+    "$(status_proc "$WORK/proc.locked" daemon_state)"
+check "and the reason names the table" "proc_unavailable" \
+    "$(status_proc "$WORK/proc.locked" daemon_reason)"
+chmod 755 "$WORK/proc.locked"
+
+# The 1.0.16 engine, reinjected: the table was /proc whatever the caller said,
+# and an unreadable table answered "dead" like an absent one. Both mutations
+# make the two checks above red, which is what proves they test anything.
+for mut in ctl-ignore-proc-env ctl-no-root-guard; do
+    python3 "$HERE/mutate.py" "$mut" "$CELLGUARD_MODDIR/bin/cellguardctl" "$WORK/ctl.$mut"
+    chmod 755 "$WORK/ctl.$mut"
+    check "the 1.0.16 engine ($mut) calls a missing table dead" "dead" \
+        "$(CELLGUARD_PROC="$WORK/no-such-proc" sh "$WORK/ctl.$mut" status 2>/dev/null |
+            grep '^daemon_state=' | cut -d= -f2)"
+done
+
+# 4. A PID that is present and readable, running something else: a dead instance.
+add_proc "$TREE" 4003 S 111 "/system/bin/something-else"
+printf '4003\n111\n' > "$CELLGUARD_STATE/daemon.pid"
+check "a foreign process is a dead instance" "dead" "$(status_proc "$TREE" daemon_state)"
+
+# 5. Present, but its stat cannot be read.
+add_proc "$TREE" 4004 S 111 "cellguardd"
+chmod 000 "$TREE/4004/stat"
+printf '4004\n111\n' > "$CELLGUARD_STATE/daemon.pid"
+check "an unreadable stat is unknown" "unknown" "$(status_proc "$TREE" daemon_state)"
+check "and the stat is named" "stat_unreadable" "$(status_proc "$TREE" daemon_reason)"
+chmod 644 "$TREE/4004/stat"
+
+# 6. Present and readable, but its command line cannot be read.
+add_proc "$TREE" 4005 S 111 "cellguardd"
+chmod 000 "$TREE/4005/cmdline"
+printf '4005\n111\n' > "$CELLGUARD_STATE/daemon.pid"
+check "an unreadable cmdline is unknown" "unknown" "$(status_proc "$TREE" daemon_state)"
+check "and the cmdline is named" "cmdline_unreadable" "$(status_proc "$TREE" daemon_reason)"
+chmod 644 "$TREE/4005/cmdline"
+
+# 7. The PID was reused: the number is ours, the instance is not.
+add_proc "$TREE" 4006 S 999 "cellguardd"
+printf '4006\n111\n' > "$CELLGUARD_STATE/daemon.pid"
+check "a reused PID is not our daemon" "dead" "$(status_proc "$TREE" daemon_state)"
+
+# 8/9. A PID file that cannot name one instance.
+printf 'nonsense\n111\n' > "$CELLGUARD_STATE/daemon.pid"
+check "a malformed PID file is unknown" "unknown" "$(status_proc "$TREE" daemon_state)"
+check "and says so" "pid_malformed" "$(status_proc "$TREE" daemon_reason)"
+add_proc "$TREE" 4007 S 111 "cellguardd"
+printf '4007\n' > "$CELLGUARD_STATE/daemon.pid"
+check "a PID without a start time is unknown" "unknown" "$(status_proc "$TREE" daemon_state)"
+check "and says so" "starttime_missing" "$(status_proc "$TREE" daemon_reason)"
+
+# 10. The same daemon, proven: identity and heartbeat agree.
+date +%s > "$CELLGUARD_STATE/daemon.heartbeat"
+printf '4007\n111\n' > "$CELLGUARD_STATE/daemon.pid"
+check "a proven daemon is alive" "alive" "$(status_proc "$TREE" daemon_state)"
+check "and is reported as running" "1" "$(status_proc "$TREE" daemon)"
+
+# 11/12/13. An unprovable state stops everything: no second daemon, no signal,
+#          and the file that carries the evidence is kept.
+printf '4002\n111\n' > "$CELLGUARD_STATE/daemon.pid"
+OUT=$(CELLGUARD_PROC="$WORK/no-such-proc" "$CTL" daemon start 2>&1)
+check "start refuses when the table cannot be read" "daemon_unverifiable" \
+    "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+check "and names the table" "proc_unavailable" "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+check "no second daemon was started" "0" "$(count_daemons)"
+check "the PID file is kept" "yes" \
+    "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+OUT=$(CELLGUARD_PROC="$WORK/no-such-proc" "$CTL" daemon stop 2>&1)
+check "stop refuses when the table cannot be read" "pid_unverifiable" \
+    "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+check "and names the table" "proc_unavailable" "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+check "the PID file is still kept" "yes" \
+    "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+check "no daemon is running" "0" "$(count_daemons)"
+
+# 14. The real table still answers: the indirection must not change a device.
+reset_env
+"$CTL" daemon start >/dev/null
+check "the real table still proves the daemon" "alive" "$(status_field daemon_state)"
+"$CTL" daemon stop >/dev/null
+check "and the real table still stops it" "0" "$(count_daemons)"
+
+# ---------------------------------------------------------------------------
+section "T112 - the engine and the module agree on their version"
+MOD_VERSION=$(sed -n 's/^version=//p' "$CELLGUARD_MODDIR/module.prop" | head -n 1)
+check "cellguardctl version is the module version" "$MOD_VERSION" \
+    "$("$CTL" version | sed -n 's/^version=//p' | head -n 1)"
+check "the status reports the same version" "$MOD_VERSION" "$(status_field version)"
+check "and it is 1.0.16" "1.0.16" "$MOD_VERSION"
 
 # ---------------------------------------------------------------------------
 printf '\n==========================================\n'

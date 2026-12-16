@@ -103,7 +103,8 @@ class RootShell(
         // and carried unchanged to the cleanup. Reading it later would read
         // whatever process holds that PID by then — the reuse the cleanup is
         // supposed to detect.
-        val rootStart = startTimeOf(process.pid())
+        val rootPid = pidOf(process)
+        val rootStart = startTimeOf(rootPid)
         val output = StringBuilder()
         val size = AtomicInteger(0)
         val truncated = AtomicBoolean(false)
@@ -149,6 +150,7 @@ class RootShell(
                     process = process,
                     reader = reader,
                     token = token,
+                    rootPid = rootPid,
                     rootStart = rootStart,
                     keepBackground = keepBackground,
                     cleanExit = clean,
@@ -194,6 +196,7 @@ class RootShell(
         process: Process,
         reader: Thread,
         token: String,
+        rootPid: Long,
         rootStart: String,
         keepBackground: Boolean,
         cleanExit: Boolean,
@@ -216,7 +219,7 @@ class RootShell(
         // gone its children are reparented, and the links that identify them are
         // lost. The cleanup runs first, and the destroy below is the fallback for
         // when it cannot run at all.
-        val verdict = killMarkedProcesses(token, process.pid(), rootStart, deadline)
+        val verdict = killMarkedProcesses(token, rootPid, rootStart, deadline)
         runCatching { process.destroy() }
         if (awaitExit(process, minOf(KILL_GRACE_MS, remaining(deadline))) == null) {
             runCatching { process.destroyForcibly() }
@@ -321,6 +324,20 @@ class RootShell(
         return if (alive.toIntOrNull() != null) Descendants.STILL_ALIVE else Descendants.UNKNOWN
     }
 
+    /**
+     * The PID of a started process.
+     *
+     * `Process.pid()` is not part of every Android API level this app supports,
+     * so a direct call would fail at runtime on the older ones. The method is
+     * used when the platform has it, and libcore's field is the fallback.
+     */
+    private fun pidOf(process: Process): Long = runCatching {
+        (Process::class.java.getMethod("pid").invoke(process) as Number).toLong()
+    }.recoverCatching {
+        val field = process.javaClass.getDeclaredField("pid").apply { isAccessible = true }
+        (field.get(process) as Number).toLong()
+    }.getOrDefault(-1L)
+
     /** Start time of a PID (field 22 of /proc/<pid>/stat), or "" when unknown. */
     private fun startTimeOf(pid: Long): String = runCatching {
         val stat = java.io.File("/proc/$pid/stat").readText()
@@ -369,6 +386,9 @@ class RootShell(
             // alive / dead / unknown: a process that cannot be inspected is not
             // counted as dead, and a zombie is dead whatever its stat still says.
             append("alive_state() {\n")
+            // A table that cannot be read says nothing about any PID. Without
+            // this, a hidden or unmounted /proc would make every process dead.
+            append("    [ -r \"\$proc/self/stat\" ] || { echo unknown; return; }\n")
             append("    if [ ! -e \"\$proc/\$1\" ]; then echo dead; return; fi\n")
             append("    st=\"\"\n")
             append("    IFS= read -r st < \"\$proc/\$1/stat\" 2>/dev/null\n")
@@ -383,9 +403,14 @@ class RootShell(
             append("}\n")
             // Does this PID still carry this run's marker? Checked again right
             // before a signal, because the list may be stale by then.
+            // 0: carries the marker. 1: does not (or the process is gone).
+            // 2: the environ could not be read, so the question is open — and an
+            // open question is never answered by killing, nor by "stopped".
             append("marker_of() {\n")
-            append("    [ -e \"\$proc/\$1/environ\" ] || return 1\n")
+            append("    [ -d \"\$proc/\$1\" ] || return 1\n")
+            append("    [ -e \"\$proc/\$1/environ\" ] || return 2\n")
             append("    grep -qa -- \"CELLGUARD_EXEC=\$token\" \"\$proc/\$1/environ\" 2>/dev/null\n")
+            append("    case \$? in 0) return 0 ;; 1) return 1 ;; *) return 2 ;; esac\n")
             append("}\n")
             // One grep for every candidate: a fork per PID costs about a
             // millisecond each, and this runs after every command. The status is
@@ -393,6 +418,8 @@ class RootShell(
             // matches and the errors are told apart by their shape.
             append("scan_marked() {\n")
             append("    marked=\"\"\n")
+            append("    gone=0\n")
+            append("    foreign=0\n")
             append("    out=\$(grep -la -- \"CELLGUARD_EXEC=\$token\" \"\$proc\"/[0-9]*/environ 2>&1)\n")
             append("    rc=\$?\n")
             append("    while IFS= read -r line; do\n")
@@ -410,7 +437,15 @@ class RootShell(
             append("                p=\${p%%: *}\n")
             append("                case \"\$p\" in\n")
             append("                    \"\$proc\"/*/environ)\n")
-            append("                        if [ -e \"\$p\" ] && [ -O \"\$p\" ] && [ ! -r \"\$p\" ]; then unk=1; fi\n")
+            // An error about a file that is still there is a proof we do not
+            // have, whatever the reason (SELinux, mode, hidepid): readability is
+            // never the test. Ownership only scopes *whose* process the sweep is
+            // responsible for — the ones running as our user, the only ones that
+            // can carry this run's marker. A file that is really gone is a
+            // process race, not a blind sweep.
+            append("                        if [ -e \"\$p\" ]; then\n")
+            append("                            if [ -O \"\$p\" ]; then unk=1; else foreign=1; fi\n")
+            append("                        else gone=1; fi\n")
             append("                        ;;\n")
             append("                    *) unk=1 ;;\n")
             append("                esac\n")
@@ -419,8 +454,11 @@ class RootShell(
             append("    done <<EOF2\n")
             append("\$out\n")
             append("EOF2\n")
-            // A grep that failed without naming a file left the sweep blind.
-            append("    if [ \"\$rc\" -gt 1 ] && [ -z \"\$out\" ]; then unk=1; fi\n")
+            // A grep that failed left the sweep blind unless every error it
+            // reported was about a file it is not responsible for (another
+            // user's process, or one that had already gone). A partial answer —
+            // matches, plus an error it could not explain — is a missing proof.
+            append("    if [ \"\$rc\" -gt 1 ] && [ \"\$unk\" = 0 ] && [ \"\$gone\" = 0 ] && [ \"\$foreign\" = 0 ]; then unk=1; fi\n")
             append("}\n")
             append("cur=\$(stat_of \"\$root\"); crc=\$?\n")
             append("if [ \"\$crc\" = 1 ]; then\n")
@@ -507,7 +545,10 @@ class RootShell(
             append("    [ -z \"\$marked\" ] && break\n")
             append("    for p in \$marked; do\n")
             append("        [ \"\$signals\" = 1 ] || break\n")
-            append("        marker_of \"\$p\" && kill -9 \"\$p\" 2>/dev/null\n")
+            append("        marker_of \"\$p\"; mrc=\$?\n")
+            // Never signal without a fresh proof, and never call it stopped
+            // when the proof could not be read.
+            append("        case \"\$mrc\" in 0) kill -9 \"\$p\" 2>/dev/null ;; 2) unk=1 ;; esac\n")
             append("    done\n")
             // A killed process that is not reaped yet is a zombie, and a zombie
             // is dead: stop as soon as the set holds no live process.
