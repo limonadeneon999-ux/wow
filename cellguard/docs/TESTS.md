@@ -794,8 +794,9 @@ appareil. Sans lui, un harnais non privilégié répondrait `UNKNOWN` pour chaqu
 commande, ce qui est vrai du harnais mais ne dit rien du moteur.
 
 Tests JVM : **297** tests, `failures 0 errors 0` (dont `RootShellCleanupTest`
-28 → **32**). Harnais : **800 assertions**, `PASS: 800 FAIL: 0` (T113 ajoute 52
-vérifications).
+28 → **32**). Harnais : **800 assertions**, `PASS: 800 FAIL: 0` — T113 en ajoute
+**50**, et les deux vérifications conditionnelles de la course démarrage/arrêt
+de T109, absentes des deux exécutions précédentes, ont couru cette fois.
 
 ## 7. Ce qui n'a pas été testé et pourquoi
 
