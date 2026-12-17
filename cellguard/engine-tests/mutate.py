@@ -11,6 +11,7 @@ the test can show the defect is real and that the fix is what closes it.
     mutate.py ctl-no-root-guard <src> <dest>    an unreadable table answers "dead"
     mutate.py ctl-empty-pid-dead <src> <dest>   an empty PID file is "dead"
     mutate.py ctl-stop-erases-empty <src> <dest>  a stop erases an empty PID file
+    mutate.py ctl-zero-pid-valid <src> <dest>   "0" is accepted as a PID
 """
 import re
 import sys
@@ -137,6 +138,19 @@ def ctl_stop_erases_empty(src, dest):
 """, 1))
 
 
+def ctl_zero_pid_valid(src, dest):
+    """1.0.16: every string of digits was a PID, so "0" was looked up as
+    /proc/0, found absent, and read as a stopped daemon — which erases the file
+    and lets a second engine start over the first one."""
+    text = open(src).read()
+    anchor = '    rest=${1#"${1%%[!0]*}"}\n    [ -n "$rest" ] && [ "${#rest}" -le 10 ]\n'
+    if text.count(anchor) != 1:
+        sys.exit("PID positivity rule not found in %s" % src)
+    open(dest, "w").write(
+        text.replace(anchor, '    rest=${1}\n    [ -n "$rest" ]\n', 1)
+    )
+
+
 def main():
     if len(sys.argv) != 4:
         sys.exit(__doc__)
@@ -157,6 +171,8 @@ def main():
         ctl_empty_pid_dead(src, dest)
     elif action == "ctl-stop-erases-empty":
         ctl_stop_erases_empty(src, dest)
+    elif action == "ctl-zero-pid-valid":
+        ctl_zero_pid_valid(src, dest)
     else:
         sys.exit("unknown mutation: %s" % action)
 

@@ -2991,6 +2991,7 @@ for shape in zero empty; do
         "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
     check "and names the $shape reason" "pid_empty" "$(echo "$OUT" | sed -n 's/^REASON=//p')"
     check "no daemon was started over the $shape file" "0" "$(count_daemons)"
+    rm -f "$CELLGUARD_STATE/stop"
     OUT=$("$CTL" daemon stop 2>&1)
     check "stop refuses the $shape file" "pid_unverifiable" \
         "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
@@ -3066,6 +3067,83 @@ for mut in ctl-empty-pid-dead ctl-stop-erases-empty; do
             "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
     fi
 done
+rm -f "$CELLGUARD_STATE/daemon.pid" "$CELLGUARD_STATE/stop"
+
+# ---------------------------------------------------------------------------
+section "T114 - zero is not a PID"
+
+reset_env
+"$CTL" daemon stop >/dev/null 2>&1
+
+# A witness that must survive: nothing may be signalled on the strength of a
+# number that names no process.
+"$CTL" daemon start >/dev/null 2>&1
+"$CTL" daemon stop >/dev/null 2>&1
+rm -f "$CELLGUARD_STATE/stop"
+sleep 60 &
+WITNESS=$!
+
+# 1/2/3. Every spelling of zero: digits, but not a PID. /proc/0 does not exist,
+#        so accepting one reads as "dead" — and "dead" erases the file.
+for zero in 0 00 0000; do
+    printf '%s\n123\n' "$zero" > "$CELLGUARD_STATE/daemon.pid"
+    before=$(cksum < "$CELLGUARD_STATE/daemon.pid")
+    check "PID $zero is unknown" "unknown" "$(status_field daemon_state)"
+    check "PID $zero is malformed" "pid_malformed" "$(status_field daemon_reason)"
+    check "PID $zero warns" "daemon_unknown" "$(status_field warnings)"
+    check "daemon=1 is not claimed for PID $zero" "0" "$(status_field daemon)"
+    OUT=$("$CTL" daemon start 2>&1)
+    check "start refuses PID $zero" "daemon_unverifiable" \
+        "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+    check "and names PID $zero as malformed" "pid_malformed" \
+        "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+    check "no daemon was started for PID $zero" "0" "$(count_daemons)"
+    rm -f "$CELLGUARD_STATE/stop"
+    OUT=$("$CTL" daemon stop 2>&1)
+    check "stop refuses PID $zero" "pid_unverifiable" \
+        "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+    check "and names PID $zero as malformed" "pid_malformed" \
+        "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+    check "the PID $zero file is kept" "yes" \
+        "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+    check "the PID $zero file is unchanged" "$before" \
+        "$(cksum < "$CELLGUARD_STATE/daemon.pid")"
+    check "no stop request was written for PID $zero" "no" \
+        "$([ -e "$CELLGUARD_STATE/stop" ] && echo yes || echo no)"
+done
+check "the witness process was never signalled" "yes" \
+    "$(kill -0 "$WITNESS" 2>/dev/null && echo yes || echo no)"
+kill "$WITNESS" 2>/dev/null
+wait "$WITNESS" 2>/dev/null
+
+# 4. A positive PID keeps its meaning: absent is dead, not malformed.
+printf '999999\n1\n' > "$CELLGUARD_STATE/daemon.pid"
+check "a positive PID that is gone is dead" "dead" "$(status_field daemon_state)"
+check "and is not called malformed" "" "$(status_field daemon_reason)"
+OUT=$("$CTL" daemon stop 2>&1)
+check "and the stop is a proven no-op" "ok" "$(echo "$OUT" | sed -n 's/^RESULT=//p')"
+check "the stale positive file is erased" "no" \
+    "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+
+# 5. A real daemon still starts, is proven, and stops: the rule did not weaken
+#    anything it was not about.
+"$CTL" daemon start >/dev/null 2>&1
+check "a real daemon is still proven" "alive" "$(status_field daemon_state)"
+"$CTL" daemon stop >/dev/null 2>&1
+check "and is still stopped" "0" "$(count_daemons)"
+
+# The 1.0.16 rule, reinjected: every string of digits was a PID. The mutant must
+# answer "dead" for PID 0 and erase the file, which turns the checks above red.
+python3 "$HERE/mutate.py" ctl-zero-pid-valid "$CELLGUARD_MODDIR/bin/cellguardctl" "$WORK/ctl.zero"
+chmod 755 "$WORK/ctl.zero"
+printf '0\n123\n' > "$CELLGUARD_STATE/daemon.pid"
+check "1.0.16 (ctl-zero-pid-valid) calls PID 0 dead" "dead" \
+    "$("$WORK/ctl.zero" status 2>/dev/null | sed -n 's/^daemon_state=//p')"
+OUT=$("$WORK/ctl.zero" daemon stop 2>&1)
+check "1.0.16 (ctl-zero-pid-valid) erases the PID 0 file" "ok" \
+    "$(echo "$OUT" | sed -n 's/^RESULT=//p')"
+check "1.0.16 (ctl-zero-pid-valid) leaves no PID file" "no" \
+    "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
 rm -f "$CELLGUARD_STATE/daemon.pid" "$CELLGUARD_STATE/stop"
 
 # ---------------------------------------------------------------------------

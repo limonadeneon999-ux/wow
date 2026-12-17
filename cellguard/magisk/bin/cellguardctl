@@ -95,6 +95,18 @@ proc_root_ok() {
 # No reason is published here: every caller reads it through $(...), a subshell,
 # where the reason would be lost. pid_state is the function that names a cause,
 # and it is called without substitution for exactly that reason.
+# A PID is a strictly positive integer. "0", "00" and every all-zero string are
+# numbers that name no process: /proc/0 does not exist, so accepting one would
+# read as "dead" — and "dead" is what erases a PID file and starts a second
+# engine. Ten digits is already more than any kernel PID: beyond that the value
+# is not a PID either.
+valid_pid() {
+    case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
+    # Removing the leading zeros leaves nothing exactly when every digit is zero.
+    rest=${1#"${1%%[!0]*}"}
+    [ -n "$rest" ] && [ "${#rest}" -le 10 ]
+}
+
 proc_starttime() {
     case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
     proc_root_ok || return 1
@@ -1335,9 +1347,9 @@ apply_all() {
 # Sets PID_REASON when the answer is unknown.
 pid_state() { # pid_state <pid> -> alive|foreign|dead|unknown
     PID_REASON=""
-    case "${1:-}" in
-        ''|*[!0-9]*) PID_REASON="bad_pid"; PID_STATE=unknown; printf 'unknown\n'; return 0 ;;
-    esac
+    if ! valid_pid "${1:-}"; then
+        PID_REASON="bad_pid"; PID_STATE=unknown; printf 'unknown\n'; return 0
+    fi
     # A table that cannot be read says nothing about any PID: answering "dead"
     # here would let a start erase a PID file and run a second daemon.
     if ! proc_root_ok; then
@@ -1400,6 +1412,11 @@ daemon_state() { # daemon_state -> alive|dead|unknown
         '') DAEMON_REASON="pid_empty"; DAEMON_STATE=unknown; printf 'unknown\n'; return 0 ;;
         *[!0-9]*) DAEMON_REASON="pid_malformed"; DAEMON_STATE=unknown; printf 'unknown\n'; return 0 ;;
     esac
+    # A number that names no process is not a PID: "0" would be looked up as
+    # /proc/0, found absent, and read as a stopped daemon.
+    if ! valid_pid "$pid"; then
+        DAEMON_REASON="pid_malformed"; DAEMON_STATE=unknown; printf 'unknown\n'; return 0
+    fi
     pid_state "$pid" >/dev/null
     case "$PID_STATE" in
         dead|foreign) DAEMON_STATE=dead; printf 'dead\n'; return 0 ;;
@@ -1912,6 +1929,14 @@ cmd_daemon() {
                     return 1
                     ;;
             esac
+            # "0" is digits, but it names no process: refusing is the only
+            # answer that neither signals anything nor erases the file.
+            if ! valid_pid "$pid"; then
+                lock_release
+                echo "RESULT=error"; echo "ERROR=pid_unverifiable"
+                echo "REASON=pid_malformed"
+                return 1
+            fi
             pid_state "$pid" >/dev/null; pstate=$PID_STATE
             case "$pstate" in
                 dead|foreign)
