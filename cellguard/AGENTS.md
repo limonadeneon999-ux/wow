@@ -433,6 +433,25 @@ Certificat 1.0.1 :
 - Valider le rendu visuel réel (captures, tailles d'écran, mode clair).
 - Vérifier l'installation du module depuis l'APK avec Magisk 31.
 
+## 1.0.16 (correctifs 3) — zéro n'est pas un PID
+
+- **`valid_pid()`** (`cellguardctl`, juste avant `proc_starttime`) : entier
+  strictement positif, au plus dix chiffres, zéros de tête retirés. Appelée par
+  `pid_state` (`bad_pid`), `daemon_state` (`pid_malformed`) et `cmd_daemon stop`
+  (`pid_unverifiable`/`pid_malformed`). Ne jamais réintroduire un
+  `case ''|*[!0-9]*` seul : `0` passe ce filtre.
+- **T114** (44 vérifications) + mutation `ctl-zero-pid-valid` (remet
+  `rest=${1}`). Harnais : 844 assertions, 0 échec.
+- **`ReliabilityTest` / descendants d'une commande expirée** : sur un hôte
+  chargé, le balayage de six secondes peut rendre une sortie vide → `UNKNOWN`.
+  Le test vérifie la survie à chaque tour et ne retente que l'aveu de preuve,
+  une fois. Ne pas relâcher la vérification de survie : elle est la garantie.
+- **Piège d'environnement** : ne jamais exporter le dossier du faux `grep` de
+  `RootViewShell` dans le `PATH` de la session. Un `grep` filtrant `-O` sur des
+  arguments `-n motif fichier` répond n'importe quoi — les recherches `grep`
+  deviennent silencieusement fausses (constaté : 0 résultat sur un fichier qui
+  contenait le motif).
+
 ## 1.0.16 (correctifs 2) — deux écarts de l'audit de `cdeaad0`
 
 - **C6 — un fichier PID existant est une preuve.** `daemon_state` répond

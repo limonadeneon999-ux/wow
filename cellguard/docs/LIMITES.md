@@ -285,6 +285,22 @@ les environnements des processus qu'il doit rendre compte sont lisibles. Le
 harnais JVM, lui, n'est pas root : il emprunte la vue de root (`RootViewShell`,
 voir `AGENTS.md`), sinon chaque test répondrait `UNKNOWN`.
 
+### Zéro n'est pas un PID (1.0.16, correctifs)
+Un PID doit être un entier strictement positif. `0`, `00`, `0000` et toute
+chaîne de zéros sont traités comme malformés : `daemon_state=unknown`,
+`daemon_reason=pid_malformed`, `daemon=0`, `warnings=daemon_unknown`. Sans cette
+règle, `/proc/0` n'existe pas, la réponse était `dead`, et `daemon start`
+effaçait le fichier pour lancer un second moteur. Plus de dix chiffres sont
+aussi refusés : aucun noyau n'attribue un tel PID.
+
+### Hôte chargé et balayage après commande (harnais JVM)
+Le balayage dispose de six secondes (`CLEANUP_BUDGET_MS`). Sur une machine de
+test saturée (quatre cœurs partagés), il peut ne pas rendre de réponse : la
+sortie du script arrive vide ou tronquée et le verdict est `UNKNOWN`. C'est le
+moteur qui refuse de conclure, pas un descendant survivant — la vérification de
+survie, elle, passe toujours. Sur un appareil, ce balayage prend quelques
+dizaines de millisecondes ; la limite est celle du harnais, pas du produit.
+
 ### Fichier PID existant mais vide (1.0.16, correctifs)
 Un fichier PID qui existe et dont la première ligne est vide ne prouve pas que
 le démon est arrêté : `daemon_state=unknown`, `daemon_reason=pid_empty`,

@@ -798,6 +798,44 @@ Tests JVM : **297** tests, `failures 0 errors 0` (dont `RootShellCleanupTest`
 **50**, et les deux vérifications conditionnelles de la course démarrage/arrêt
 de T109, absentes des deux exécutions précédentes, ont couru cette fois.
 
+## 6.18 Dernière vérification C6 — zéro n'est pas un PID
+
+`case "$pid" in ''|*[!0-9]*)` acceptait `0` : les chiffres étaient là, la
+positivité n'était pas vérifiée. Le moteur cherchait ensuite `/proc/0`, ne le
+trouvait pas, et concluait `dead` — donc `daemon start` effaçait le fichier et
+lançait un second démon, et `daemon stop` le supprimait en annonçant un succès.
+
+La règle est maintenant écrite une fois, dans `valid_pid()` : un entier
+strictement positif, au plus dix chiffres. Elle est appelée par `pid_state()`
+(`bad_pid`), `daemon_state()` (`pid_malformed`) et `cmd_daemon stop`
+(`pid_unverifiable` + `pid_malformed`). Les zéros de tête sont retirés avant le
+test, ce qui rend `0`, `00` et `0000` identiques — la chaîne vide de chiffres
+significatifs.
+
+| Cas | Attendu |
+|---|---|
+| `0`, `00`, `0000` | `daemon_state=unknown`, `daemon_reason=pid_malformed`, `warnings=daemon_unknown`, `daemon=0` |
+| `daemon start` sur ces valeurs | `ERROR=daemon_unverifiable`, `REASON=pid_malformed`, aucun démon lancé |
+| `daemon stop` sur ces valeurs | `ERROR=pid_unverifiable`, `REASON=pid_malformed`, aucun signal, aucune demande d'arrêt, fichier conservé (cksum identique) |
+| PID positif disparu (`999999`) | `dead`, arrêt `ok`, fichier périmé effacé — comportement inchangé |
+| Démon réel | `alive`, démarrage et arrêt normaux |
+
+**T114** (44 vérifications) couvre les trois orthographes de zéro, un témoin
+`sleep` qui doit survivre (aucun signal), le PID positif disparu, un vrai
+démon, et trois vérifications de mutation. **Mutation** `ctl-zero-pid-valid`
+remet `rest=${1}` dans `valid_pid()` : tout chiffre redevient un PID, le mutant
+répond `dead` pour `0` et efface le fichier — les vérifications « PID 0 is
+unknown » et « the PID 0 file is kept » deviennent rouges.
+
+Le test JVM `ReliabilityTest` sur les descendants d'une commande expirée a été
+rendu déterministe : un hôte chargé peut affamer le budget de six secondes du
+balayage et laisser la réponse vide, ce qui donne `UNKNOWN` (le moteur refuse
+d'annoncer ce qu'il n'a pas pu prouver). La vérification de survie s'exécute à
+chaque tour ; seul l'aveu de preuve est retenté une fois, sur un scénario neuf.
+
+Harnais : **844 assertions**, `PASS: 844 FAIL: 0` (T114 = 44). JVM : **297**
+tests, `failures 0 errors 0`.
+
 ## 7. Ce qui n'a pas été testé et pourquoi
 
 - **Aucun APK signé 1.0.8 produit** : la clé de signature (identité
