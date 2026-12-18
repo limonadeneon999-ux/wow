@@ -95,16 +95,25 @@ proc_root_ok() {
 # No reason is published here: every caller reads it through $(...), a subshell,
 # where the reason would be lost. pid_state is the function that names a cause,
 # and it is called without substitution for exactly that reason.
-# A PID is a strictly positive integer. "0", "00" and every all-zero string are
-# numbers that name no process: /proc/0 does not exist, so accepting one would
-# read as "dead" — and "dead" is what erases a PID file and starts a second
-# engine. Ten digits is already more than any kernel PID: beyond that the value
-# is not a PID either.
+# A PID is canonical decimal or it is not a PID. The daemon writes its own with
+# "$$", so no spelling other than the canonical one is ever legitimate: "0",
+# "00", "000123" and "00000000001" are all refused.
+#
+# The format is not a matter of taste. Callers look the value up as
+# "$PROC/<pid>", and "$PROC/000123" does not exist while "$PROC/123" may: a
+# value accepted as a PID but spelled with a leading zero would read as "dead",
+# and "dead" is what erases a PID file and starts a second engine. Refusing the
+# spelling is the only answer that is right for every caller at once.
+#
+# The ceiling is the kernel's own (2^22 = 4194304).
 valid_pid() {
-    case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
-    # Removing the leading zeros leaves nothing exactly when every digit is zero.
-    rest=${1#"${1%%[!0]*}"}
-    [ -n "$rest" ] && [ "${#rest}" -le 10 ]
+    case "${1:-}" in
+        [1-9]|[1-9][0-9]|[1-9][0-9][0-9]|[1-9][0-9][0-9][0-9]|\
+        [1-9][0-9][0-9][0-9][0-9]|[1-9][0-9][0-9][0-9][0-9][0-9]|\
+        [1-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;;
+        *) return 1 ;;
+    esac
+    [ "$1" -le 4194304 ]
 }
 
 proc_starttime() {

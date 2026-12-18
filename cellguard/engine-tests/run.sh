@@ -3147,6 +3147,90 @@ check "1.0.16 (ctl-zero-pid-valid) leaves no PID file" "no" \
 rm -f "$CELLGUARD_STATE/daemon.pid" "$CELLGUARD_STATE/stop"
 
 # ---------------------------------------------------------------------------
+section "T115 - a PID is canonical or it is not a PID"
+
+reset_env
+"$CTL" daemon stop >/dev/null 2>&1
+rm -f "$CELLGUARD_STATE/stop"
+
+# A table where the canonical process exists: /proc/123 is a live cellguardd.
+# The point of the whole section: /proc/000123 does not exist, /proc/123 does.
+CANON="$WORK/proc.canon"
+proc_tree "$CANON"
+add_proc "$CANON" 123 S 111 "cellguardd"
+
+# 1/11. The canonical spelling names that process, and the daemon is proven.
+date +%s > "$CELLGUARD_STATE/daemon.heartbeat"
+printf '123\n111\n' > "$CELLGUARD_STATE/daemon.pid"
+check "the canonical PID is looked up and found" "alive" \
+    "$(status_proc "$CANON" daemon_state)"
+check "and the daemon is reported running" "1" "$(status_proc "$CANON" daemon)"
+
+# 8. A witness that must survive: a file naming no canonical PID is never a
+#    reason to signal anything.
+sleep 60 &
+WITNESS=$!
+
+# 2/3/4. The same process, spelled with leading zeros. Accepting the spelling
+#        would look up /proc/000123, find nothing, and read a live engine as
+#        dead — erasing its PID file and letting a second one start.
+for spelled in 00123 000123 00000000001; do
+    printf '%s\n111\n' "$spelled" > "$CELLGUARD_STATE/daemon.pid"
+    before=$(cksum < "$CELLGUARD_STATE/daemon.pid")
+    check "$spelled is unknown" "unknown" "$(status_proc "$CANON" daemon_state)"
+    check "$spelled is malformed" "pid_malformed" "$(status_proc "$CANON" daemon_reason)"
+    check "$spelled warns" "daemon_unknown" "$(status_proc "$CANON" warnings)"
+    check "$spelled is never read as a dead daemon" "0" "$(status_proc "$CANON" daemon)"
+    OUT=$(CELLGUARD_PROC="$CANON" "$CTL" daemon start 2>&1)
+    check "start refuses $spelled" "daemon_unverifiable" \
+        "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+    check "and names $spelled as malformed" "pid_malformed" \
+        "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+    check "no daemon was started for $spelled" "0" "$(count_daemons)"
+    rm -f "$CELLGUARD_STATE/stop"
+    OUT=$(CELLGUARD_PROC="$CANON" "$CTL" daemon stop 2>&1)
+    check "stop refuses $spelled" "pid_unverifiable" \
+        "$(echo "$OUT" | sed -n 's/^ERROR=//p')"
+    check "and names $spelled as malformed" "pid_malformed" \
+        "$(echo "$OUT" | sed -n 's/^REASON=//p')"
+    check "the $spelled file is kept" "yes" \
+        "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+    check "the $spelled file is unchanged" "$before" \
+        "$(cksum < "$CELLGUARD_STATE/daemon.pid")"
+    check "no stop request was written for $spelled" "no" \
+        "$([ -e "$CELLGUARD_STATE/stop" ] && echo yes || echo no)"
+done
+check "the witness process was never signalled" "yes" \
+    "$(kill -0 "$WITNESS" 2>/dev/null && echo yes || echo no)"
+kill "$WITNESS" 2>/dev/null
+wait "$WITNESS" 2>/dev/null
+
+# 11. A canonical PID still works end to end, on the real table this time: the
+#     synthetic tree above is never used to signal a host process.
+rm -f "$CELLGUARD_STATE/daemon.pid"
+"$CTL" daemon start >/dev/null 2>&1
+check "a real canonical daemon is still proven" "alive" "$(status_field daemon_state)"
+"$CTL" daemon stop >/dev/null 2>&1
+check "and is still stopped" "0" "$(count_daemons)"
+
+# The 1.0.16 rule, reinjected: leading zeros were stripped for the test only.
+# Against the same tree, the mutant calls 000123 a dead daemon and erases the
+# file — which is exactly what the checks above forbid.
+python3 "$HERE/mutate.py" ctl-leading-zero-pid-valid \
+    "$CELLGUARD_MODDIR/bin/cellguardctl" "$WORK/ctl.leadzero"
+chmod 755 "$WORK/ctl.leadzero"
+printf '000123\n111\n' > "$CELLGUARD_STATE/daemon.pid"
+check "1.0.16 (ctl-leading-zero-pid-valid) calls 000123 a dead daemon" "dead" \
+    "$(CELLGUARD_PROC="$CANON" "$WORK/ctl.leadzero" status 2>/dev/null |
+        sed -n 's/^daemon_state=//p')"
+OUT=$(CELLGUARD_PROC="$CANON" "$WORK/ctl.leadzero" daemon stop 2>&1)
+check "1.0.16 (ctl-leading-zero-pid-valid) erases the file and claims success" "ok" \
+    "$(echo "$OUT" | sed -n 's/^RESULT=//p')"
+check "1.0.16 (ctl-leading-zero-pid-valid) leaves no PID file" "no" \
+    "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
+rm -f "$CELLGUARD_STATE/daemon.pid" "$CELLGUARD_STATE/stop" "$CELLGUARD_STATE/daemon.heartbeat"
+
+# ---------------------------------------------------------------------------
 printf '\n==========================================\n'
 printf 'PASS: %d   FAIL: %d\n' "$PASS" "$FAIL"
 if [ "$FAIL" -ne 0 ]; then
