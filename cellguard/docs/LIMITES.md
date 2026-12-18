@@ -285,6 +285,16 @@ les environnements des processus qu'il doit rendre compte sont lisibles. Le
 harnais JVM, lui, n'est pas root : il emprunte la vue de root (`RootViewShell`,
 voir `AGENTS.md`), sinon chaque test répondrait `UNKNOWN`.
 
+### Un PID est canonique (1.0.16, correctifs)
+Un PID valide est `[1-9]` suivi de 0 à 6 chiffres, valeur ≤ 4194304. `0`, `00`,
+`00123`, `000123`, `00000000001`, toute chaîne non numérique ou trop longue
+sont malformés : `daemon_state=unknown`, `daemon_reason=pid_malformed`,
+`daemon=0`, `warnings=daemon_unknown`. La valeur n'est **jamais** réécrite : un
+PID non canonique est refusé, pas converti, parce que les appelants le cherchent
+littéralement sous `$PROC/<pid>` et que `$PROC/000123` n'existe pas là où
+`$PROC/123` peut exister. Un fichier vide garde sa raison propre (`pid_empty`),
+qui n'est pas `dead` non plus.
+
 ### Zéro n'est pas un PID (1.0.16, correctifs)
 Un PID doit être un entier strictement positif. `0`, `00`, `0000` et toute
 chaîne de zéros sont traités comme malformés : `daemon_state=unknown`,

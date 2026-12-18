@@ -836,6 +836,47 @@ chaque tour ; seul l'aveu de preuve est retenté une fois, sur un scénario neuf
 Harnais : **844 assertions**, `PASS: 844 FAIL: 0` (T114 = 44). JVM : **297**
 tests, `failures 0 errors 0`.
 
+## 6.19 Dernier contrôle C6 — un PID est canonique ou ce n'est pas un PID
+
+`valid_pid()` retirait les zéros de tête dans une variable temporaire `rest`
+sans jamais réécrire la valeur utilisée par les appelants. `000123` passait donc
+comme PID positif, puis `pid_state()` cherchait `$PROC/000123` — qui n'existe
+pas — et répondait `dead`. Défaut reproduit sur un faux `/proc` contenant un
+processus **123** vivant (`cellguardd`) : avec un fichier PID `000123`, le
+moteur répondait `daemon_state=dead` et `daemon start` effaçait le fichier.
+
+La règle est désormais un **format canonique** : `[1-9]` suivi de 0 à 6
+chiffres, valeur ≤ 4194304 (plafond du noyau). Aucune réécriture : un PID non
+canonique est refusé, jamais converti. Comme le démon écrit le sien avec `$$`,
+aucune autre orthographe n'est légitime.
+
+| Entrée | `valid_pid` | `daemon_state` | `start` / `stop` |
+|---|---|---|---|
+| `123` (canonique) | oui | `alive` si le processus est là | normal |
+| `0`, `00`, `0000` | non | `unknown` / `pid_malformed` | refus |
+| `00123`, `000123`, `00000000001` | non | `unknown` / `pid_malformed` | refus |
+| vide (fichier présent) | non | `unknown` / `pid_empty` | refus |
+| `abc`, `12a` | non | `unknown` / `pid_malformed` | refus |
+| `4194305` et au-delà | non | `unknown` / `pid_malformed` | refus |
+
+**T115** (44 vérifications) monte un faux `/proc` où **123** est un `cellguardd`
+vivant, puis vérifie que `00123`, `000123` et `00000000001` donnent `unknown` +
+`pid_malformed` + `warnings=daemon_unknown` + `daemon=0`, que `start` et `stop`
+refusent, qu'aucun démon n'est lancé, qu'aucun signal n'est envoyé (témoin
+`sleep`), que le fichier est conservé à l'octet près et qu'aucune demande
+d'arrêt n'est écrite. Le même arbre prouve que `123` est `alive` : le fichier
+`000123` ne peut donc pas être lu comme la preuve d'une disparition. Le cas
+canonique est rejoué de bout en bout sur la vraie table (démarrage + arrêt).
+
+**Mutation** `ctl-leading-zero-pid-valid` rétablit l'ancienne règle (zéros de
+tête retirés pour le test seul). Contre **le même arbre**, le mutant répond
+`dead` pour `000123`, efface le fichier et annonce `RESULT=ok` — les
+vérifications « 000123 is unknown » et « the 000123 file is kept » deviennent
+rouges. La mutation `ctl-zero-pid-valid` a été réécrite pour la nouvelle règle
+(elle rétablit « des chiffres suffisent », donc `0` accepté).
+
+Harnais : **888 assertions**, `PASS: 888 FAIL: 0` (T115 = 44).
+
 ## 7. Ce qui n'a pas été testé et pourquoi
 
 - **Aucun APK signé 1.0.8 produit** : la clé de signature (identité

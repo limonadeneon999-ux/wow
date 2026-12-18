@@ -433,6 +433,24 @@ Certificat 1.0.1 :
 - Valider le rendu visuel réel (captures, tailles d'écran, mode clair).
 - Vérifier l'installation du module depuis l'APK avec Magisk 31.
 
+## 1.0.16 (correctifs 4) — le PID doit être canonique
+
+- **Le piège du temporaire.** `valid_pid()` calculait `rest` (zéros retirés)
+  mais les appelants utilisaient la valeur d'origine : `000123` passait, puis
+  `$PROC/000123` n'existait pas → `dead` → fichier effacé, second démon. Règle
+  actuelle : format canonique strict (`[1-9]` + 0..6 chiffres, ≤ 4194304),
+  **aucune réécriture**. Ne jamais « normaliser » un PID : refuser.
+- **T115** monte un faux `/proc` avec **123** vivant et prouve que `000123`
+  n'est jamais lu comme une disparition ; mutation `ctl-leading-zero-pid-valid`
+  (ancienne règle) → `dead` + fichier effacé. 888 assertions au total.
+- **Mutations à garder synchronisées** : `ctl-zero-pid-valid` et
+  `ctl-leading-zero-pid-valid` ancrent le bloc `case` de `valid_pid()`. Toute
+  modification de ce bloc doit mettre à jour les deux ancres, sinon le harnais
+  signale un échec (c'est arrivé ici : 3 rouges après le changement de règle).
+- **Ne jamais lancer `daemon stop` sur un faux arbre `/proc` avec un PID
+  canonique** : le `kill` viserait un vrai processus de l'hôte. Les refus
+  (malformé) sont sûrs, l'arrêt d'un PID synthétique ne l'est pas.
+
 ## 1.0.16 (correctifs 3) — zéro n'est pas un PID
 
 - **`valid_pid()`** (`cellguardctl`, juste avant `proc_starttime`) : entier
