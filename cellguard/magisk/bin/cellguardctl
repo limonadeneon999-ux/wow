@@ -20,7 +20,7 @@ LOCK="$STATE/.lock"
 . "$MODDIR/bin/cellguard-mutex.sh" 2>/dev/null || . "$(dirname "$0")/cellguard-mutex.sh"
 PIDFILE="$STATE/daemon.pid"
 HEARTBEAT="$STATE/daemon.heartbeat"
-VERSION="1.0.16"
+VERSION="1.0.17"
 LAST_ERROR=""
 WARNING=""
 PROOF_REASON=""
@@ -958,7 +958,10 @@ chain_snapshot() {
     : > "$dest" 2>/dev/null || return 1
     [ -n "$ipt" ] || return 1
     if ! $ipt -n -L "$ch" >/dev/null 2>&1; then
-        return 0
+        # The chain cannot be inspected at all: absent, or unreadable. The caller
+        # that found it through a jump must treat this as a failed read, never as
+        # an empty configuration.
+        return 2
     fi
     out=$($ipt -S "$ch" 2>/dev/null) || return 1
     printf '%s\n' "$out" | CG_FAM=$fam awk "$CANON_AWK" > "$dest.tmp" 2>/dev/null || return 1
@@ -1030,10 +1033,15 @@ restore_proof() {
             rc=1
         else
             jline=$(grep '^J|' "$cur")
-            [ "$(printf '%s' "$jline" | cut -d'|' -f4)" = "$ch" ] || { PROOF_REASON="jump_target"; rc=1; }
-            [ "$rc" = "0" ] && [ "$(printf '%s' "$jline" | cut -d'|' -f5)" = "1" ] || { PROOF_REASON="jump_not_first"; rc=1; }
-            [ "$rc" = "0" ] && [ "$(printf '%s' "$jline" | cut -d'|' -f6)" = "jump" ] || { PROOF_REASON="jump_goto"; rc=1; }
-            [ "$rc" = "0" ] && [ "$(printf '%s' "$jline" | cut -d'|' -f7)" = "0" ] || { PROOF_REASON="jump_conditional"; rc=1; }
+            if [ "$(printf '%s' "$jline" | cut -d'|' -f4)" != "$ch" ]; then
+                PROOF_REASON="jump_target"; rc=1
+            elif [ "$(printf '%s' "$jline" | cut -d'|' -f5)" != "1" ]; then
+                PROOF_REASON="jump_not_first"; rc=1
+            elif [ "$(printf '%s' "$jline" | cut -d'|' -f6)" != "jump" ]; then
+                PROOF_REASON="jump_goto"; rc=1
+            elif [ "$(printf '%s' "$jline" | cut -d'|' -f7)" != "0" ]; then
+                PROOF_REASON="jump_conditional"; rc=1
+            fi
         fi
     fi
     if [ "$rc" = "0" ]; then
@@ -1273,8 +1281,10 @@ apply_all() {
         return 1
     fi
 
-    if [ -z "$IFACES" ]; then
-        # Never block an unknown interface: report instead of guessing.
+    if [ -z "$IFACES" ] && [ -n "$CFG_UIDS" ]; then
+        # Never block an unknown interface: report instead of guessing. With no
+        # UID to apply there is nothing interface-dependent, so the call proceeds
+        # and removes any rule the previous configuration left behind.
         WARNING="no_cell_interface"
         log "no cellular interface detected; rules left untouched"
         return 0
@@ -1297,11 +1307,32 @@ apply_all() {
     snap6=$(mktemp "$STATE/.prev6.XXXXXX" 2>/dev/null) || snap6=""
     prev_chain4=$(active_chain "$IPT4" 4)
     prev_chain6=$(active_chain "$IPT6" 6)
+    # A family that is live but cannot be snapshotted cannot be rolled back: a
+    # failed change would have to rebuild it from an empty snapshot, i.e. empty
+    # the chain and call that a restore. Nothing is touched in that case.
     if [ -n "$snap4" ] && [ -n "$prev_chain4" ]; then
-        chain_snapshot "$IPT4" 4 "$prev_chain4" "$snap4" || prev_chain4=""
+        if ! chain_snapshot "$IPT4" 4 "$prev_chain4" "$snap4"; then
+            LAST_ERROR="snapshot_failed"
+            log "apply: ipv4 previous state unreadable; nothing changed"
+            rm -f "$snap4" "$snap6" 2>/dev/null
+            if [ "$src_conf" = "$CONF" ]; then
+                printf '%s\n' "$LAST_ERROR" > "$STATE/last_error" 2>/dev/null
+            fi
+            return 1
+        fi
+        # The chain was found through a jump and is readable: an empty snapshot is
+        # a genuinely empty chain, which the rollback can restore exactly.
     fi
     if [ -n "$snap6" ] && [ -n "$prev_chain6" ]; then
-        chain_snapshot "$IPT6" 6 "$prev_chain6" "$snap6" || prev_chain6=""
+        if ! chain_snapshot "$IPT6" 6 "$prev_chain6" "$snap6"; then
+            LAST_ERROR="snapshot_failed"
+            log "apply: ipv6 previous state unreadable; nothing changed"
+            rm -f "$snap4" "$snap6" 2>/dev/null
+            if [ "$src_conf" = "$CONF" ]; then
+                printf '%s\n' "$LAST_ERROR" > "$STATE/last_error" 2>/dev/null
+            fi
+            return 1
+        fi
     fi
     ok4=1
     ok6=1
@@ -1562,7 +1593,9 @@ status_out() {
     done
 
     la=""
-    [ -f "$STATE/last_apply" ] && la=$(cat "$STATE/last_apply" 2>/dev/null)
+    # One line only: a multi-line value would print extra protocol lines after
+    # last_apply= and could be read as another key.
+    [ -f "$STATE/last_apply" ] && la=$(head -n 1 "$STATE/last_apply" 2>/dev/null)
     if [ -z "$LAST_ERROR" ] && [ -f "$STATE/last_error" ]; then
         LAST_ERROR=$(head -n 1 "$STATE/last_error" 2>/dev/null)
     fi
@@ -1662,9 +1695,16 @@ validate_config_file() {
 restore_validated() {
     # Re-apply the last validated configuration after a rejected candidate.
     if [ ! -f "$CONF" ]; then
-        remove_family "$IPT4" 4
-        remove_family "$IPT6" 6
+        # There is no validated configuration to restore: the previous state is
+        # "nothing installed", and it must be proven, not assumed. A failed
+        # removal is a rollback that did not happen.
+        ok=1
+        remove_family "$IPT4" 4 || ok=0
+        remove_family "$IPT6" 6 || ok=0
         rm -f "$SIGFILE"
+        [ "$ok" = "1" ] || return 1
+        family_proof "$IPT4" 4 "" "" reject || return 1
+        family_proof "$IPT6" 6 "" "" reject || return 1
         return 0
     fi
     # The rebuild may fail while the previous chain is still live: what matters
@@ -1733,12 +1773,23 @@ cmd_interfaces() {
     cand=$(mktemp "$STATE/.ifaces.XXXXXX" 2>/dev/null) || { echo "RESULT=error"; echo "ERROR=write_failed"; return 1; }
     oldifs=$IFS
     IFS=','
+    bad=0
     for item in $list; do
         if iface_valid "$item"; then
             echo "$item" >> "$cand"
+        else
+            # One invalid entry makes the whole list only partly known. Applying
+            # the valid ones would filter some interfaces and silently leave the
+            # others out, so the list is refused instead of narrowed.
+            bad=1
         fi
     done
     IFS=$oldifs
+    if [ "$bad" = 1 ]; then
+        rm -f "$cand" 2>/dev/null
+        echo "RESULT=error"; echo "ERROR=bad_interface"
+        return 1
+    fi
     chmod 600 "$cand" 2>/dev/null
     lock_acquire || { rm -f "$cand"; echo "RESULT=error"; lock_error; return 1; }
     if ! mv "$cand" "$IFCONF" 2>/dev/null; then
@@ -1786,6 +1837,16 @@ cmd_panic() {
     # The saved configuration must say "disabled" or the next apply would put the
     # rules back. Rewritten canonically: the blocked list is preserved so the
     # user can re-enable it, nothing else is kept.
+    # A missing configuration is not a reason to leave the engine without a
+    # disabled file: the next boot would read "config_missing" and no state
+    # could be proven. The canonical file is created only when none exists.
+    cfg_ok=1
+    if [ ! -f "$CONF" ]; then
+        mkdir -p "$STATE" 2>/dev/null
+        printf 'CELLGUARD 1\nenabled=0\nmode=reject\n' > "$CONF.tmp" 2>/dev/null &&
+            mv "$CONF.tmp" "$CONF" 2>/dev/null || cfg_ok=0
+        [ -f "$CONF" ] || cfg_ok=0
+    fi
     if [ -f "$CONF" ]; then
         read_conf "$CONF"
         if [ -n "$CFG_ERROR" ]; then
@@ -1804,13 +1865,13 @@ cmd_panic() {
             printf 'CELLGUARD 1\n'
             printf 'enabled=0\n'
             printf 'mode=%s\n' "$mode"
-            [ -n "$keep" ] && printf '%s\n' "$keep"
-        } > "$CONF.tmp" 2>/dev/null && mv "$CONF.tmp" "$CONF" 2>/dev/null || ok4=0
+            if [ -n "$keep" ]; then printf '%s\n' "$keep"; fi
+        } > "$CONF.tmp" 2>/dev/null && mv "$CONF.tmp" "$CONF" 2>/dev/null || cfg_ok=0
         enabled_now=$(grep '^enabled=' "$CONF" 2>/dev/null | head -n 1)
-        [ "$enabled_now" = "enabled=0" ] || { ok4=0; log "panic: config not disabled"; }
+        [ "$enabled_now" = "enabled=0" ] || { cfg_ok=0; log "panic: config not disabled"; }
     fi
 
-    if [ "$ok4" = "1" ] && [ "$ok6" = "1" ]; then
+    if [ "$ok4" = "1" ] && [ "$ok6" = "1" ] && [ "$cfg_ok" = "1" ]; then
         log "panic: cleanup verified"
         status_locked
         lock_release
@@ -1821,7 +1882,14 @@ cmd_panic() {
     status_locked
     lock_release
     echo "RESULT=error"
-    echo "ERROR=cleanup_not_verified"
+    if [ "$ok4" = "1" ] && [ "$ok6" = "1" ]; then
+        # The kernel is clean but the saved configuration could not be written
+        # disabled: a boot would restore the rules. The cleanup is not the
+        # failure, and the reply says so.
+        echo "ERROR=config_write_failed"
+    else
+        echo "ERROR=cleanup_not_verified"
+    fi
     echo "CLEAN_V4=$ok4"
     echo "CLEAN_V6=$ok6"
     return 1
@@ -1876,7 +1944,39 @@ cmd_daemon() {
                     return 1
                     ;;
             esac
-            # A PID file that names a dead or foreign process is stale.
+            # A PID file that names a dead or foreign process is stale. Before
+            # erasing it, a live CELLGUARD process is consulted: a live daemon
+            # whose heartbeat is missing is not a dead one. Erasing its PID file
+            # would make a live daemon unverifiable forever.
+            if [ -f "$PIDFILE" ]; then
+                pid=$(sed -n '1p' "$PIDFILE" 2>/dev/null)
+                if valid_pid "$pid"; then
+                    pid_state "$pid" >/dev/null
+                    if [ "$PID_STATE" = "alive" ]; then
+                        lock_release
+                        echo "RESULT=error"; echo "ERROR=daemon_unverifiable"
+                        echo "REASON=heartbeat_missing"
+                        return 1
+                    fi
+                fi
+            fi
+            # The lock is the second witness: a daemon can hold it even when its
+            # PID file was already lost.
+            if [ -e "$STATE/.daemon.lock" ]; then
+                lock_pid=$(sed -n '1p' "$STATE/.daemon.lock" 2>/dev/null)
+                lock_start=$(sed -n '2p' "$STATE/.daemon.lock" 2>/dev/null)
+                if valid_pid "$lock_pid"; then
+                    pid_state "$lock_pid" >/dev/null
+                    if [ "$PID_STATE" = "alive" ] &&
+                        { [ -z "$lock_start" ] ||
+                            [ "$(proc_starttime "$lock_pid" 2>/dev/null)" = "$lock_start" ]; }; then
+                        lock_release
+                        echo "RESULT=error"; echo "ERROR=daemon_unverifiable"
+                        echo "REASON=heartbeat_missing"
+                        return 1
+                    fi
+                fi
+            fi
             rm -f "$PIDFILE" 2>/dev/null
             rm -f "$STATE/stop"
             nohup "$MODDIR/bin/cellguardd" >> "$STATE/daemon.log" 2>&1 &
@@ -2197,7 +2297,7 @@ case "${1:-}" in
             printf 'CELLGUARD 1\n'
             printf 'enabled=1\n'
             printf 'mode=%s\n' "$mode"
-            [ -n "$keep" ] && printf '%s\n' "$keep"
+            if [ -n "$keep" ]; then printf '%s\n' "$keep"; fi
         } > "$cand"
         cmd_sync "$cand"
         rc=$?

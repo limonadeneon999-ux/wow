@@ -140,8 +140,10 @@ class ProtectionStateTest {
         // set no longer contains it, so the state is ERROR until the coordinator
         // reconciles the configuration.
         val s = coherent()
-        assertEquals(ProtectionState.ERROR, state(rules, s, emptyList()))
-        assertEquals(ProtectionIssue.UID_MISMATCH, issue(rules, s, emptyList()))
+        // The app list is readable, but the blocked package is no longer in it.
+        val installed = listOf(app("com.example.other", 10500))
+        assertEquals(ProtectionState.ERROR, state(rules, s, installed))
+        assertEquals(ProtectionIssue.UID_MISMATCH, issue(rules, s, installed))
     }
 
     // --- structural verification ----------------------------------------------
@@ -337,6 +339,34 @@ class ProtectionStateTest {
     @Test
     fun `missing module is ERROR when protection is requested`() {
         assertEquals(ProtectionIssue.MODULE_MISSING, issue(rules, coherent().copy(moduleInstalled = false)))
+    }
+
+    @Test
+    fun `the module-absent reply names the module, not an outdated protocol`() {
+        // `cellguardctl` answers `module=0` + `ERROR=module_missing` when the
+        // module is gone; that reply carries no proto at all. Reading the
+        // absence of proto as "module too old" hides the actionable cause.
+        val absent = EngineStatus(reachable = true, moduleInstalled = false, proto = 0)
+        assertEquals(ProtectionState.ERROR, state(rules, absent))
+        assertEquals(ProtectionIssue.MODULE_MISSING, issue(rules, absent))
+        assertEquals(ProtectionIssue.MODULE_MISSING, issue(rules.copy(enabled = false), absent))
+    }
+
+    @Test
+    fun `an empty package list cannot prove an enabled configuration`() {
+        // Android always reports system applications: an empty list means the
+        // package query failed, not that nothing is installed.
+        assertEquals(ProtectionState.ERROR, state(rules, coherent(), apps = emptyList()))
+        assertEquals(ProtectionIssue.APPS_UNREADABLE, issue(rules, coherent(), apps = emptyList()))
+    }
+
+    @Test
+    fun `an empty package list does not prevent a proven OFF`() {
+        // The blocked list is kept while protection is disabled, but it is not
+        // enforced: the kernel proof does not need the package list.
+        val off = rules.copy(enabled = false)
+        val clean = coherent(uids = emptyList(), enabled = false)
+        assertEquals(ProtectionState.OFF, state(off, clean, apps = emptyList()))
     }
 
     @Test

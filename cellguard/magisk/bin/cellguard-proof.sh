@@ -64,7 +64,7 @@ unknown_lines() {
         BEGIN { n = split(keys, a, " "); for (i = 1; i <= n; i++) ok[a[i]] = 1 }
         $0 == "" { next }
         /^[A-Za-z_][A-Za-z0-9_]*=/ { k = $0; sub(/=.*/, "", k); if (!(k in ok)) print "key:" k; next }
-        /^[JCRU]\|[0-9]\|/ { next }
+        /^[JCRUF]\|[0-9]\|/ { next }
         /^E\|[0-9]\|[0-9]+$/ { next }
         { print "line:" $0 }
     '
@@ -81,7 +81,7 @@ dup_keys() {
 #   records <family>  -> "<count> <bad>"   bad = a record with a wrong family or shape
 records() {
     printf '%s\n' "$REPLY" | awk -F'|' -v fam="$1" '
-        /^[JCRU]\|/ {
+        /^[JCRUF]\|/ {
             if (NF < 3 || $2 != fam) { if ($2 == "4" || $2 == "6") next; bad++; next }
             n++; next
         }

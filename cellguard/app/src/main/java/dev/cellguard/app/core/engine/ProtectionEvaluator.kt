@@ -45,6 +45,21 @@ object ProtectionEvaluator {
     ): ProtectionEvaluation {
         if (lastApplyFailed) return error(ProtectionIssue.APPLY_FAILED)
         if (!status.reachable) return error(ProtectionIssue.ENGINE_UNREACHABLE)
+        // The module's presence is a fact of the reply, not a protocol verdict:
+        // the "module absent" reply carries no protocol key at all, and reading
+        // that absence as "module too old" would hide the actionable cause.
+        if (!status.moduleInstalled) {
+            // Without the module nothing is enforced; a saved "enabled" cannot be
+            // honoured and must not be presented as protection.
+            if (rules.enabled) return error(ProtectionIssue.MODULE_MISSING)
+            // A missing module is not a proof that the kernel is clean: the chains
+            // it installed can outlive it. OFF requires an independent proof that
+            // both families are readable and free of CELLGUARD rules, chains and
+            // jumps; anything else is reported. A reply with no protocol at all
+            // cannot carry that proof.
+            if (status.proto == 0) return error(ProtectionIssue.MODULE_MISSING)
+            return offWithoutModule(status)
+        }
         EngineStatusParser.protocolIssue(status)?.let { return error(it) }
         // A specific diagnosis is more useful than "incomplete": an invalid value
         // also makes the reply incomplete, but the cause is the value.
@@ -66,15 +81,12 @@ object ProtectionEvaluator {
         // The engine reports a configuration it could not parse. The rules in
         // force are the previous ones, not what the file says: nothing is provable.
         if (status.configError != null) return error(ProtectionIssue.CONFIG_INVALID)
-        if (!status.moduleInstalled) {
-            // Without the module nothing is enforced; a saved "enabled" cannot be
-            // honoured and must not be presented as protection.
-            if (rules.enabled) return error(ProtectionIssue.MODULE_MISSING)
-            // A missing module is not a proof that the kernel is clean: the chains
-            // it installed can outlive it. OFF requires an independent proof that
-            // both families are readable and free of CELLGUARD rules, chains and
-            // jumps; anything else is reported.
-            return offWithoutModule(status)
+        // Mapping a blocked package to its UID needs the installed-app list. An
+        // empty list is never a fact on Android (system apps always exist): it
+        // means the list could not be read, and an enabled configuration that
+        // blocks packages cannot be proven without it.
+        if (rules.enabled && rules.blockedPackages.isNotEmpty() && apps.isEmpty()) {
+            return error(ProtectionIssue.APPS_UNREADABLE)
         }
 
         if (!rules.enabled) {
@@ -99,8 +111,10 @@ object ProtectionEvaluator {
         if (!status.iptables) return error(ProtectionIssue.IPV4_BACKEND_MISSING)
         if (!status.ip6tables) return error(ProtectionIssue.IPV6_BACKEND_MISSING)
         if (!status.enabled) return pending(ProtectionIssue.NOT_APPLIED)
-        if (status.mode != rules.mode) return error(ProtectionIssue.MODE_MISMATCH)
+        // No cellular interface: the engine accepted the candidate and kept the
+        // previous kernel state. The configuration is waiting, not mismatched.
         if (status.cellInterfaces.isEmpty()) return pending(ProtectionIssue.NO_CELLULAR_INTERFACE)
+        if (status.mode != rules.mode) return error(ProtectionIssue.MODE_MISMATCH)
 
         val uids = expectedUids(rules, apps)
         if (status.blockedUidCount != uids.size) return error(ProtectionIssue.UID_MISMATCH)

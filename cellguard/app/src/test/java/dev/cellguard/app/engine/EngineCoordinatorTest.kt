@@ -100,6 +100,7 @@ class EngineCoordinatorTest {
 
     private inner class FakeEngine(var statusValue: EngineStatus) : EngineApi {
         var statusCalls = 0
+        var syncCalls = 0
         val pushed = mutableListOf<List<String>>()
 
         /** Suspends status() until completed: simulates a slow root call. */
@@ -127,8 +128,10 @@ class EngineCoordinatorTest {
 
         override suspend fun isRootAvailable() = true
 
-        override suspend fun sync(rules: RuleSet, uids: Collection<Int>): EngineCommand =
-            syncReply(rules)
+        override suspend fun sync(rules: RuleSet, uids: Collection<Int>): EngineCommand {
+            syncCalls++
+            return syncReply(rules)
+        }
 
         override suspend fun setInterfaces(interfaces: List<String>): EngineCommand {
             pushed += interfaces
@@ -447,6 +450,86 @@ class EngineCoordinatorTest {
         assertFalse(result.success)
         assertEquals("interfaces_not_confirmed", result.error)
         assertEquals(ProtectionState.ERROR, result.state)
+    }
+
+    @Test
+    fun `mutate without a cellular interface commits the configuration as pending`() = runTest {
+        val store = FakeRules(rules)
+        // The engine accepts the candidate but applies nothing: no interface.
+        val offline = coherent(ifaces = emptyList()).copy(
+            blockedUidCount = 2,
+            rulesV4 = 0,
+            rulesV6 = 0,
+            jumpV4 = false,
+            jumpV6 = false,
+            jumps = emptyList(),
+            chains = emptyList(),
+        ).withFacts()
+        val engine = FakeEngine(offline)
+        engine.syncReply = { okCommand(offline) }
+        val coordinator = coordinator(engine, store, FakeNet(interfaces = emptyList()))
+        val installed = apps + app("com.other", 10500)
+
+        val result = coordinator.mutate(installed) { it.copy(blockedPackages = it.blockedPackages + "com.other") }
+
+        assertTrue("the accepted configuration must not be reported as a failure", result.success)
+        assertEquals(ProtectionState.PENDING, result.state)
+        assertEquals(ProtectionIssue.NO_CELLULAR_INTERFACE, coordinator.protectionIssue.value)
+        assertEquals(setOf("com.example.app", "com.other"), store.value.blockedPackages)
+    }
+
+    @Test
+    fun `reconcile without a cellular interface publishes pending, not error`() = runTest {
+        val offline = coherent(ifaces = emptyList()).copy(
+            blockedUidCount = 1,
+            rulesV4 = 0,
+            rulesV6 = 0,
+            jumpV4 = false,
+            jumpV6 = false,
+            jumps = emptyList(),
+            chains = emptyList(),
+        ).withFacts()
+        val engine = FakeEngine(offline)
+        engine.syncReply = { okCommand(offline) }
+        val coordinator = coordinator(engine, FakeRules(rules), FakeNet(interfaces = emptyList()))
+
+        val result = coordinator.reconcile(apps)
+
+        assertTrue(result.success)
+        assertEquals(ProtectionState.PENDING, result.state)
+        assertEquals(ProtectionIssue.NO_CELLULAR_INTERFACE, coordinator.protectionIssue.value)
+    }
+
+    @Test
+    fun `an empty package list never wipes the rules`() = runTest {
+        val store = FakeRules(rules)
+        val engine = FakeEngine(coherent())
+        val coordinator = coordinator(engine, store)
+
+        val result = coordinator.reconcile(emptyList())
+
+        assertFalse("an unreadable package list is not a configuration", result.success)
+        assertEquals("apps_unreadable", result.error)
+        assertEquals("the committed configuration is untouched", rules, store.value)
+        assertEquals(ProtectionState.ERROR, coordinator.protection.value)
+        assertEquals(ProtectionIssue.APPS_UNREADABLE, coordinator.protectionIssue.value)
+        assertEquals("nothing was pushed to the engine", 0, engine.syncCalls)
+    }
+
+    @Test
+    fun `an empty package list never applies a blocking configuration`() = runTest {
+        val store = FakeRules(rules)
+        val engine = FakeEngine(coherent())
+        val coordinator = coordinator(engine, store)
+
+        val result = coordinator.mutate(emptyList()) {
+            it.copy(blockedPackages = it.blockedPackages + "com.other")
+        }
+
+        assertFalse(result.success)
+        assertEquals("apps_unreadable", result.error)
+        assertEquals(rules, store.value)
+        assertEquals(0, engine.syncCalls)
     }
 
     @Test

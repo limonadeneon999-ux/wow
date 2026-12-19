@@ -291,7 +291,10 @@ class EngineCoordinator(
                     "(demandé=[${interfaces.joinToString(",")}] confirmé=[${recorded.joinToString(",")}])",
                 success = false,
             )
-            return InterfaceSync.Failed(command.status)
+            // A command that failed did not change the kernel on purpose: the
+            // observed state is the honest one. A command that succeeded but
+            // whose list was not confirmed carries a fresher listing.
+            return InterfaceSync.Failed(if (command.result.ok) command.status else observed)
         }
         lastConfirmedInterfaces = interfaces
         interfaceIssue = null
@@ -327,6 +330,20 @@ class EngineCoordinator(
             return@withLock ApplyResult(
                 success = false,
                 error = if (!initial.reachable) "root_denied" else "module_missing",
+                status = initial,
+                state = _protection.value,
+            )
+        }
+        // An empty package list is never a fact on Android: applying a
+        // configuration built from it would drop every blocked UID. The engine is
+        // queried so the state is not claimed from stale data, but nothing is
+        // pushed and nothing is committed.
+        if (next.enabled && next.blockedPackages.isNotEmpty() && apps.isEmpty()) {
+            _status.value = initial
+            publish(evaluate(next, initial, apps, false), generation)
+            return@withLock ApplyResult(
+                success = false,
+                error = "apps_unreadable",
                 status = initial,
                 state = _protection.value,
             )
@@ -469,6 +486,20 @@ class EngineCoordinator(
                 state = ProtectionState.ERROR,
             )
         }
+        val rules = rulesRepository.current()
+        // An empty package list is never a fact on Android: reconciling from it
+        // would write an enabled configuration with no UID and remove every
+        // rule. Refuse before anything is pushed.
+        if (rules.enabled && rules.blockedPackages.isNotEmpty() && apps.isEmpty()) {
+            _status.value = initial
+            publish(evaluate(rules, initial, apps, false), generation)
+            return ApplyResult(
+                success = false,
+                error = "apps_unreadable",
+                status = initial,
+                state = _protection.value,
+            )
+        }
         val sync = syncInterfacesLocked(forceInterfaces, initial)
         if (sync is InterfaceSync.Failed || sync is InterfaceSync.Unknown) {
             val status = if (sync is InterfaceSync.Failed) sync.status else initial
@@ -481,11 +512,16 @@ class EngineCoordinator(
                 state = ProtectionState.ERROR,
             )
         }
-        val rules = rulesRepository.current()
         val uids = uidsFor(rules, apps)
         val command = engine.sync(rules, uids)
+        // No cellular interface is not a failure: the engine accepted the
+        // configuration and keeps the previous kernel state until one appears.
+        // That is a PENDING state, proven by the configuration identity, never
+        // an ACTIVE one.
+        val applied = ApplyVerifier.verify(rules.enabled, uids.size, command.status, true)
+        val deferred = ApplyVerifier.deferred(rules.enabled, uids.size, rules.mode, command.status, true)
         val verified = command.result.ok &&
-            ApplyVerifier.verify(rules.enabled, uids.size, command.status, true) &&
+            (applied || deferred) &&
             proven(rules, apps, command.status)
         lastApplyFailed = !verified
         _status.value = command.status

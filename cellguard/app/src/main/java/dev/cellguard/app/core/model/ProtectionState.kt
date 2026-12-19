@@ -26,6 +26,13 @@ enum class ProtectionIssue {
     /** The engine could not be queried (no root, timeout, script failure). */
     ENGINE_UNREACHABLE,
 
+    /**
+     * Android returned no installed application at all. That is never a fact on
+     * a device (system applications always exist): the package list could not be
+     * read, and no package can be mapped to a UID.
+     */
+    APPS_UNREADABLE,
+
     /** The Magisk module is not installed: nothing can be enforced. */
     MODULE_MISSING,
 

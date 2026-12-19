@@ -1,6 +1,7 @@
 package dev.cellguard.app.engine
 
 import dev.cellguard.app.core.engine.ApplyVerifier
+import dev.cellguard.app.core.model.BlockMode
 import dev.cellguard.app.core.model.EngineStatus
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,6 +11,7 @@ class ApplyVerifierTest {
 
     private fun status(
         enabled: Boolean = true,
+        mode: BlockMode = BlockMode.REJECT,
         ifaces: List<String> = listOf("rmnet_data0"),
         blocked: Int = 1,
         jumpV4: Boolean = true,
@@ -27,6 +29,7 @@ class ApplyVerifierTest {
         moduleInstalled = module,
         daemonRunning = true,
         enabled = enabled,
+        mode = mode,
         cellInterfaces = ifaces,
         blockedUidCount = blocked,
         iptables = iptables,
@@ -117,5 +120,44 @@ class ApplyVerifierTest {
     @Test
     fun `blocked uid count must match the request`() {
         assertFalse(ApplyVerifier.verify(true, listOf(10123, 10500), status(blocked = 1), true))
+    }
+
+    @Test
+    fun `a configuration accepted without a cellular interface is deferred`() {
+        // The engine accepted the candidate and applied nothing: the rules wait
+        // for an interface. That is PENDING, not a verified apply and not a
+        // failure.
+        val offline = status(
+            ifaces = emptyList(),
+            blocked = 2,
+            rulesV4 = 0,
+            rulesV6 = 0,
+            jumpV4 = false,
+            jumpV6 = false,
+            chains = emptyList(),
+        )
+        assertTrue(ApplyVerifier.deferred(true, 2, BlockMode.REJECT, offline, true))
+    }
+
+    @Test
+    fun `a deferred configuration must be the one that was requested`() {
+        val offline = status(
+            ifaces = emptyList(),
+            blocked = 2,
+            rulesV4 = 0,
+            rulesV6 = 0,
+            jumpV4 = false,
+            jumpV6 = false,
+            chains = emptyList(),
+        )
+        assertFalse("a different UID count was not accepted", ApplyVerifier.deferred(true, 3, BlockMode.REJECT, offline, true))
+        assertFalse("a different mode was not accepted", ApplyVerifier.deferred(true, 2, BlockMode.DROP, offline, true))
+        assertFalse("an interface appeared", ApplyVerifier.deferred(true, 2, BlockMode.REJECT, offline.copy(cellInterfaces = listOf("rmnet_data0")), true))
+        assertFalse("the command failed", ApplyVerifier.deferred(true, 2, BlockMode.REJECT, offline, false))
+        assertFalse("the engine is unreachable", ApplyVerifier.deferred(true, 2, BlockMode.REJECT, offline.copy(reachable = false), true))
+        assertFalse("the module is absent", ApplyVerifier.deferred(true, 2, BlockMode.REJECT, offline.copy(moduleInstalled = false), true))
+        assertFalse("the reply is incomplete", ApplyVerifier.deferred(true, 2, BlockMode.REJECT, offline.copy(complete = false), true))
+        assertFalse("the configuration is invalid", ApplyVerifier.deferred(true, 2, BlockMode.REJECT, offline.copy(configError = "config_missing"), true))
+        assertFalse("an older protocol", ApplyVerifier.deferred(true, 2, BlockMode.REJECT, offline.copy(proto = 1), true))
     }
 }

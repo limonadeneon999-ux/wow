@@ -11,8 +11,11 @@ réseau normal.
 > **Dépôt** : <https://github.com/limonadeneon999-ux/wow>
 > **Branche** : [`feature/cellguard-android-firewall`](https://github.com/limonadeneon999-ux/wow/tree/feature/cellguard-android-firewall)
 > **Release** : [`cellguard-v1.0.16`](https://github.com/limonadeneon999-ux/wow/releases/tag/cellguard-v1.0.16)
-> **Version du code** : 1.0.16 (`versionCode` 17) — **publiée**, signée avec
-> l'identité officielle `6e69a381…fd92be` (la même que 1.0.1 → 1.0.15).
+> **Candidat d'audit** : 1.0.17 (`versionCode` 18) — **non publié**, build QA
+> dans `dist-qa/`, jamais dans `dist/`.
+> **Version du code** : 1.0.17 (`versionCode` 18) — candidat, signé avec une clé
+> QA jetable ; la 1.0.16 publiée reste l'artefact de production (identité
+> officielle `6e69a381…fd92be`).
 
 Téléchargements (version 1.0.16) :
 
@@ -35,10 +38,76 @@ Les mêmes fichiers sont versionnés dans [`dist/`](dist) avec leurs empreintes
 |---|---|---|
 | `cellguard-1.0.16.apk` | APK **release** (R8), clé de release (`CN=CELLGUARD`, `6e69a381…fd92be`) | Met à jour en place la 1.0.15. |
 | `cellguard-module.zip` | Module Magisk (`version=1.0.16`, `versionCode 17`) | Identique à `assets/cellguard-module.zip` dans l'APK (vérifié par `tools/build-all.sh`). |
+| `dist-qa/cellguard-1.0.17-qa.apk` | APK **QA** (R8), clé QA jetable | Candidat d'audit 1.0.17 ; ne remplace pas la 1.0.16 en place. |
+| `dist-qa/cellguard-module-1.0.17.zip` | Module Magisk (`version=1.0.17`, `versionCode 18`) | Candidat d'audit ; même contenu que l'asset embarqué dans l'APK QA. |
 | `SHA256SUMS` | Empreintes SHA-256 | `sha256sum -c SHA256SUMS`. |
 
 Les artefacts 1.0.10 de `dist-qa/` restent dans l'historique : signés avec une clé
 QA jetable, jamais publiés, à ne pas installer par-dessus une version officielle.
+
+### Nouveautés 1.0.17 — un candidat ne remplace jamais une preuve par une supposition
+
+L'audit approfondi de la 1.0.16 a fermé les chemins où le moteur ou l'app
+pouvaient **accepter** un état sans l'avoir prouvé. Aucun changement de
+comportement visible pour un utilisateur dont le téléphone est en état normal :
+les corrections portent sur les cas limites (pas d'interface cellulaire, chaîne
+illisible, configuration absente, liste d'interfaces invalide, retour arrière
+sans configuration validée).
+
+**Moteur (`magisk/bin/cellguardctl`, `cellguard-proof.sh`)**
+
+- **Une configuration candidate est validée par le même analyseur que celle du
+  démarrage.** `validate_config_file()` délègue à `parse_config` : un candidat ne
+  peut plus être accepté par une règle plus laxiste que celle appliquée au boot.
+- **Un retour arrière sans configuration validée prouve le nettoyage.** Si
+  `rules.conf` est absent ou illisible, `restore_validated()` retire les règles
+  et vérifie qu'il ne reste **aucune** chaîne, règle ou saut CELLGUARD ; un résidu
+  visible donne `ROLLBACK=failed`, jamais un succès de complaisance.
+- **Un instantané illisible n'est jamais une chaîne vide.** `chain_snapshot()`
+  distingue « absente » (`2`) de « vide » (`0`) ; un `apply` qui ne peut pas lire
+  l'état précédent s'arrête (`snapshot_failed`) au lieu de reconstruire depuis un
+  fichier vide.
+- **`remove_family()` retire les sauts de n'importe quelle chaîne**, borne sa
+  boucle et traite un échec de `-F` comme un état sale, pas comme un nettoyage.
+- **Pas d'interface, pas de règle — mais seulement s'il y a des UID à poser.**
+  Une configuration active sans UID (ou une désactivation) retire maintenant les
+  règles héritées même sans interface ; une configuration avec UID reste
+  `PENDING` et sera appliquée au retour de l'interface.
+- **Le démon ne remplace pas un pair vivant.** `daemon start` refuse
+  (`heartbeat_missing`) quand un PID vivant n'a pas de battement lisible, au lieu
+  d'effacer son fichier et d'en démarrer un second ; un PID mort est consulté
+  auprès du démon vivant avant d'être effacé.
+- **`panic` distingue le noyau de la configuration.** Un noyau propre dont le
+  fichier `enabled=0` n'a pas pu être écrit renvoie `config_write_failed`, pas
+  `cleanup_not_verified` ; une configuration absente est recréée en `enabled=0`.
+- **Un saut étranger est sale, pas illisible.** Les enregistrements `F|` sont lus
+  et comptés : une chaîne CELLGUARD atteinte par un saut qu'elle ne possède pas
+  donne `dirty` (`residue_v4`), jamais `unverified`.
+
+**Application (`app/src/main/java/dev/cellguard/app`)**
+
+- **`ApplyVerifier.deferred()` exige l'identité de la configuration** (activée,
+  mode, nombre exact d'UID) en plus d'une réponse complète, stable et sans
+  interface : un candidat rejeté ou un mode différent n'est plus lu comme
+  « en attente ». `verify()` exige les règles attendues ; une configuration
+  acceptée sans interface cellulaire est `PENDING`, jamais `ACTIVE`.
+- **Une liste d'interfaces invalide est refusée, pas rétrécie.** L'app envoie la
+  liste entière ou rien ; le moteur refuse `bad_interface` et l'état observé est
+  conservé quand la poussée échoue.
+- **Un backend absent est un défaut visible** (`IPV4_BACKEND_MISSING`,
+  `IPV6_BACKEND_MISSING`) ; une liste d'applications vide n'est jamais appliquée
+  (`APPS_UNREADABLE`).
+- **Le nettoyage `RootShell` n'accepte que l'identité lue au lancement** (PID +
+  date de démarrage) ; un état `/proc` illisible est `?`, jamais « mort » ;
+  `NetworkMonitor` renvoie `null` quand la liste des interfaces est illisible.
+
+**Preuves**
+
+- Harnais moteur : **916 assertions**, 0 échec (`engine-tests/run.sh`).
+- Tests JVM : **308 tests**, 0 échec (`:app:testDebugUnitTest`).
+- Les corrections sont couvertes par des tests de régression ; le harnais
+  réintroduit les mutants des règles de preuve et de cycle de vie (détail dans
+  [docs/TESTS.md](docs/TESTS.md)).
 
 ### Nouveautés 1.0.16 — ce qui n'a pas été prouvé n'est pas un succès
 

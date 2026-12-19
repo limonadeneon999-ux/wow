@@ -4,6 +4,11 @@ object EngineErrors {
     fun message(code: String?): String = when (code) {
         null, "" -> "Opération réussie"
         "module_missing" -> "Le moteur CELLGUARD n'est pas installé"
+        "apps_unreadable" -> "Liste des applications illisible : aucune règle modifiée"
+        "snapshot_failed" -> "État précédent illisible : aucune règle modifiée"
+        "bad_interface" -> "Nom d'interface cellulaire invalide"
+        "daemon_unverifiable" ->
+            "Démon impossible à vérifier (heartbeat absent) : aucun second démon lancé"
         "invalid_config" -> "Configuration refusée par le moteur"
         "bad_header", "config_bad_header" -> "Fichier de règles invalide"
         "file_not_found" -> "Fichier de règles introuvable"

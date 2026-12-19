@@ -10,6 +10,11 @@ data class TransactionDecision(
     /** The engine no longer matches the previous configuration: push it back. */
     val restore: Boolean,
     val error: String?,
+    /**
+     * The engine accepted the candidate but holds no cellular interface yet: the
+     * configuration may be committed and the state is PENDING, not ACTIVE.
+     */
+    val deferred: Boolean = false,
 )
 
 /**
@@ -29,6 +34,12 @@ object RuleTransaction {
     ): TransactionDecision {
         if (ApplyVerifier.verify(next.enabled, nextUidCount, status, commandOk)) {
             return TransactionDecision(commit = true, restore = false, error = null)
+        }
+        // No cellular interface: the engine keeps the previous kernel state and
+        // accepts the configuration for later. It is committed as PENDING, never
+        // as a verified ACTIVE, and never as a failure that would discard it.
+        if (ApplyVerifier.deferred(next.enabled, nextUidCount, next.mode, status, commandOk)) {
+            return TransactionDecision(commit = true, restore = false, error = null, deferred = true)
         }
         val engineStillOnPrevious = ApplyVerifier.configMatches(previous, previousUidCount, status)
         return TransactionDecision(

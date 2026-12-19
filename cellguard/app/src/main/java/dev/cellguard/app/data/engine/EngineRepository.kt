@@ -60,10 +60,10 @@ class EngineRepository(
             return EngineStatus(reachable = false, lastError = reason)
         }
         val status = EngineStatusParser.parse(result.output)
-        return status.copy(
-            reachable = true,
-            moduleInstalled = !result.output.contains("ERROR=module_missing"),
-        )
+        // `module=` is the engine's own answer. It is never overridden from the
+        // text of the reply: a status that says module=0 means the module is not
+        // installed, even when the engine binary still answers.
+        return status.copy(reachable = true)
     }
 
     override suspend fun isRootAvailable(): Boolean = shell.isAvailable()
@@ -76,8 +76,12 @@ class EngineRepository(
     }
 
     override suspend fun setInterfaces(interfaces: List<String>): EngineCommand {
-        val valid = interfaces.filter(UidValidator::isValidInterfaceName).distinct()
-        return execute("$CTL interfaces '${valid.joinToString(",")}'")
+        val list = interfaces.distinct()
+        // One invalid name makes the whole list only partly known: sending the
+        // valid ones would filter some interfaces and silently leave the others
+        // out. The engine refuses such a list; the app must not narrow it first.
+        if (list.any { !UidValidator.isValidInterfaceName(it) }) return failure("bad_interface")
+        return execute("$CTL interfaces '${list.joinToString(",")}'")
     }
 
     /** Interfaces the engine actually recorded, read back from its own status. */

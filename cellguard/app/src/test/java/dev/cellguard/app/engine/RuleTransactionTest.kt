@@ -58,6 +58,43 @@ class RuleTransactionTest {
     }
 
     @Test
+    fun `a configuration accepted without a cellular interface is committed as deferred`() {
+        // No interface: the engine keeps the previous kernel state and accepts
+        // the candidate for later. The configuration is committed, but the
+        // decision is marked deferred so the state is PENDING, not ACTIVE.
+        val offline = status(
+            ifaces = emptyList(),
+            blocked = 3,
+            rulesV4 = 0,
+            rulesV6 = 0,
+            jumpV4 = false,
+            jumpV6 = false,
+            chains = emptyList(),
+        )
+        val d = RuleTransaction.decide(next, 3, previous, 2, offline, true, null)
+        assertTrue(d.commit)
+        assertTrue(d.deferred)
+        assertFalse(d.restore)
+        assertNull(d.error)
+    }
+
+    @Test
+    fun `a failed command is never deferred`() {
+        val offline = status(
+            ifaces = emptyList(),
+            blocked = 3,
+            rulesV4 = 0,
+            rulesV6 = 0,
+            jumpV4 = false,
+            jumpV6 = false,
+            chains = emptyList(),
+        )
+        val d = RuleTransaction.decide(next, 3, previous, 2, offline, false, "apply_failed")
+        assertFalse(d.commit)
+        assertFalse(d.deferred)
+    }
+
+    @Test
     fun `ipv4 failure keeps the previous configuration`() {
         // The engine rolled back: it still reports the previous 2 UIDs.
         val d = RuleTransaction.decide(next, 3, previous, 2, status(blocked = 2), false, "apply_failed")

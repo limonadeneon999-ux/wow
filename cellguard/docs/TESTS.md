@@ -877,6 +877,46 @@ rouges. La mutation `ctl-zero-pid-valid` a été réécrite pour la nouvelle rè
 
 Harnais : **888 assertions**, `PASS: 888 FAIL: 0` (T115 = 44).
 
+## 6.17 Audit 1.0.17 — un candidat ne remplace jamais une preuve par une supposition
+
+L'audit de la 1.0.16 a cherché les chemins où un **succès** pouvait être publié
+sans que l'état correspondant ait été prouvé. Sept corrections, chacune couverte
+par un test de régression :
+
+1. **Validation identique au boot et au candidat.** `validate_config_file()`
+   délègue à `parse_config` ; un candidat ne peut plus être accepté par une
+   grammaire plus laxiste. T38 rejoue la grammaire stricte sur `sync`.
+2. **Retour arrière sans configuration validée.** `restore_validated()` retire
+   les règles puis **prouve** l'absence de chaîne, règle ou saut CELLGUARD ;
+   `ROLLBACK=failed` si un résidu subsiste. T121 crée un résidu `CELLGUARD4_C`
+   que `remove_family` ne possède pas et vérifie que le retour arrière n'est pas
+   annoncé comme réussi.
+3. **Instantané illisible ≠ chaîne vide.** `chain_snapshot()` renvoie `2` quand
+   la chaîne existe mais ne peut être lue ; `apply_all` s'arrête avec
+   `snapshot_failed` au lieu de restaurer depuis un fichier vide. T116.
+4. **Pas d'interface : différer seulement s'il y a des UID.** Une configuration
+   active sans UID (ou une désactivation) retire les règles héritées même sans
+   interface. T8/T9/T22 vérifient le cas avec UID ; le cas sans UID est couvert
+   par la condition `[ -n "$CFG_UIDS" ]`.
+5. **Démon vivant sans battement.** `daemon start` refuse (`heartbeat_missing`)
+   au lieu d'effacer le fichier d'un pair vivant. T118.
+6. **`panic` sans configuration.** Le fichier `enabled=0` est recréé ; un échec
+   d'écriture est `config_write_failed`, distinct d'un noyau non nettoyé. T119.
+7. **Saut étranger = sale, pas illisible.** Les enregistrements `F|` sont lus et
+   comptés ; `foreign_jumps_v4=1` donne `dirty` + `residue_v4`. T120 (le test
+   attend `DETAIL_V4`, pas `PROOF_ERROR` : un verdict sale n'est pas une réponse
+   inutilisable).
+
+Côté JVM : `ApplyVerifier.deferred()` exige l'identité de la configuration
+(activée, mode, nombre exact d'UID) et une réponse complète/stable sans
+interface ; `setInterfaces` refuse une liste invalide au lieu de la rétrécir ;
+une poussée d'interfaces qui échoue conserve l'état observé ; les backends
+absents sont des défauts visibles ; une liste d'applications vide n'est jamais
+appliquée. `ApplyVerifierTest`, `EngineCoordinatorTest`, `ProtectionStateTest` et
+`RuleTransactionTest` couvrent ces règles.
+
+Harnais : **916 assertions**, `PASS: 916 FAIL: 0`. JVM : **308 tests**, 0 échec.
+
 ## 7. Ce qui n'a pas été testé et pourquoi
 
 - **Aucun APK signé 1.0.8 produit** : la clé de signature (identité

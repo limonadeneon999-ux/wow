@@ -6,6 +6,7 @@ import dev.cellguard.app.core.model.ProtectionIssue
 fun ProtectionIssue?.shortLabel(): String = when (this) {
     null -> "Protection incomplète"
     ProtectionIssue.ENGINE_UNREACHABLE -> "Moteur injoignable"
+    ProtectionIssue.APPS_UNREADABLE -> "Liste des applications illisible"
     ProtectionIssue.MODULE_MISSING -> "Module absent"
     ProtectionIssue.IPV4_BACKEND_MISSING -> "Backend IPv4 indisponible"
     ProtectionIssue.IPV6_BACKEND_MISSING -> "Backend IPv6 indisponible"
@@ -48,6 +49,9 @@ fun ProtectionIssue?.explain(): String? = when (this) {
     null -> null
     ProtectionIssue.ENGINE_UNREACHABLE ->
         "Le moteur ne répond pas (root refusé ou délai dépassé) : l'état réel des règles ne peut pas être vérifié."
+    ProtectionIssue.APPS_UNREADABLE ->
+        "La liste des applications installées n'a pas pu être lue : aucune application ne peut être associée à son UID, " +
+            "et une configuration qui bloque des applications ne peut pas être prouvée. Actualisez la liste."
     ProtectionIssue.MODULE_MISSING ->
         "Le module CELLGUARD n'est pas installé : aucune règle ne peut être appliquée."
     ProtectionIssue.IPV4_BACKEND_MISSING ->

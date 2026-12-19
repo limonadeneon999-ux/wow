@@ -39,7 +39,14 @@ internal object RootViewShell {
                 if [ "${'$'}{1:-}" = "-qa" ]; then exec $grep "${'$'}@"; fi
                 pat=${'$'}{3:-}; shift 3
                 files=""
-                for f in "${'$'}@"; do [ -O "${'$'}f" ] && files="${'$'}files ${'$'}f"; done
+                me=${'$'}(id -u)
+                # Ownership by uid, not `[ -O ]`: dash does not implement -O and
+                # treats it as a non-empty string, which would let every process
+                # of every user through and make the sweep answer UNKNOWN.
+                for f in "${'$'}@"; do
+                    owner=${'$'}(stat -c %u "${'$'}f" 2>/dev/null)
+                    [ "${'$'}owner" = "${'$'}me" ] && files="${'$'}files ${'$'}f"
+                done
                 [ -n "${'$'}files" ] || exit 1
                 # Every path is a /proc entry: no space can break this list.
                 exec $grep -la -- "${'$'}pat" ${'$'}files

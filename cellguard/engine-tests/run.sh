@@ -2959,7 +2959,7 @@ MOD_VERSION=$(sed -n 's/^version=//p' "$CELLGUARD_MODDIR/module.prop" | head -n 
 check "cellguardctl version is the module version" "$MOD_VERSION" \
     "$("$CTL" version | sed -n 's/^version=//p' | head -n 1)"
 check "the status reports the same version" "$MOD_VERSION" "$(status_field version)"
-check "and it is 1.0.16" "1.0.16" "$MOD_VERSION"
+check "and it is 1.0.17" "1.0.17" "$MOD_VERSION"
 
 # ---------------------------------------------------------------------------
 section "T113 - a PID file that exists is evidence, even when it names nothing"
@@ -3229,6 +3229,95 @@ check "1.0.16 (ctl-leading-zero-pid-valid) erases the file and claims success" "
 check "1.0.16 (ctl-leading-zero-pid-valid) leaves no PID file" "no" \
     "$([ -e "$CELLGUARD_STATE/daemon.pid" ] && echo yes || echo no)"
 rm -f "$CELLGUARD_STATE/daemon.pid" "$CELLGUARD_STATE/stop" "$CELLGUARD_STATE/daemon.heartbeat"
+
+# ---------------------------------------------------------------------------
+section "T116 - an unreadable previous chain is never emptied by a rollback"
+reset_env
+"$CTL" apply force >/dev/null
+check "two ipv4 rules before the failure" "2" "$(rules_of 4)"
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\nblocked=10155\n' > "$WORK/cand116.conf"
+# The active IPv4 chain cannot be listed, and the IPv6 candidate cannot be built:
+# the rollback would have to restore IPv4 from an empty snapshot.
+OUT=$(FAKE_FAIL="S:CELLGUARD4_A,A:CELLGUARD6_B" "$CTL" sync "$WORK/cand116.conf")
+check "sync reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the error names the unreadable previous state" "snapshot_failed" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "previous ipv4 rules are still installed" "2" "$(rules_of 4)"
+check "previous ipv4 blocking is still effective" "REJECT" "$(sim 10123 rmnet_data0)"
+check "previous ipv6 rules are still installed" "2" "$(rules_of 6)"
+check "candidate uid is not blocked" "ACCEPT" "$(sim 10155 rmnet_data0)"
+check "the configuration was not replaced" "2" "$(grep -c '^blocked=' "$CELLGUARD_STATE/rules.conf")"
+
+# ---------------------------------------------------------------------------
+section "T117 - an invalid interface list is refused, never narrowed"
+reset_env
+"$CTL" apply force >/dev/null
+before=$("$IPT" -S CELLGUARD4_A)
+OUT=$("$CTL" interfaces "rmnet_data0,bad name" 2>&1)
+check "interfaces reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the error names the invalid entry" "bad_interface" "$(echo "$OUT" | grep '^ERROR=' | cut -d= -f2)"
+check "the interface list is unchanged" "rmnet_data0" "$(cat "$CELLGUARD_STATE/interfaces.conf")"
+check "the rules are unchanged" "$before" "$("$IPT" -S CELLGUARD4_A)"
+
+# ---------------------------------------------------------------------------
+section "T118 - a live daemon without a heartbeat keeps its PID file"
+reset_env
+"$CTL" daemon start >/dev/null 2>&1
+i=0
+while [ "$(status_field daemon)" != "1" ] && [ "$i" -lt 150 ]; do i=$((i + 1)); sleep 0.1; done
+check "the daemon is running" "1" "$(status_field daemon)"
+dpid=$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)
+rm -f "$CELLGUARD_STATE/daemon.heartbeat"
+OUT=$("$CTL" daemon start 2>&1)
+check "start refuses an unverifiable instance" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the reason names the missing heartbeat" "heartbeat_missing" "$(echo "$OUT" | grep '^REASON=' | cut -d= -f2)"
+check "the PID file still names the live daemon" "$dpid" "$(sed -n '1p' "$CELLGUARD_STATE/daemon.pid" 2>/dev/null)"
+check "only one daemon runs" "1" "$(count_daemons)"
+"$CTL" daemon stop >/dev/null 2>&1 || kill "$dpid" 2>/dev/null
+wait_daemon_gone 15
+rm -f "$CELLGUARD_STATE/stop"
+
+# ---------------------------------------------------------------------------
+section "T119 - panic without a configuration still leaves a disabled file"
+reset_env
+"$CTL" apply force >/dev/null
+rm -f "$CELLGUARD_STATE/rules.conf"
+OUT=$("$CTL" panic 2>&1)
+check "panic reports ok" "ok" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the disabled configuration was created" "1" "$(grep -c '^enabled=0' "$CELLGUARD_STATE/rules.conf" 2>/dev/null || echo 0)"
+check "no ipv4 rules remain" "0" "$(rules_of 4)"
+check "no ipv6 rules remain" "0" "$(rules_of 6)"
+ST=$("$CTL" status)
+check "the status is complete" "ok" "$(echo "$ST" | grep '^END=' | cut -d= -f2)"
+check "the status reports no configuration error" "" "$(echo "$ST" | grep '^config_error=' | cut -d= -f2)"
+
+# ---------------------------------------------------------------------------
+section "T120 - a foreign jump is dirty, not an unreadable reply"
+reset_env
+"$CTL" apply force >/dev/null
+"$CTL" panic >/dev/null
+# The engine reports a jump from a chain it does not own into a CELLGUARD chain.
+# The record is part of the protocol (F|) and must be read, not rejected as an
+# unknown line: a residue that is visible is dirty, not unverified.
+PC=$(proof_ctl "sed -e 's/^foreign_jumps_v4=0/foreign_jumps_v4=1/' -e 's/^E|4|0\$/E|4|1/' -e '/^E|4|/i F|4|fw_OUTPUT|CELLGUARD4_A|1|jump|0'")
+OUT=$(run_proof "$PC")
+check "a foreign jump is dirty" "dirty" "$(echo "$OUT" | grep '^CLEAN_V4=' | cut -d= -f2)"
+check "the residue is named" "residue_v4" "$(echo "$OUT" | grep '^DETAIL_V4=' | cut -d= -f2)"
+"$CTL" daemon stop >/dev/null 2>&1
+
+# ---------------------------------------------------------------------------
+section "T121 - a rollback without a validated configuration proves the cleanup"
+reset_env
+"$CTL" apply force >/dev/null
+# A residue the engine does not own: remove_family leaves it, and the rollback
+# must not claim a cleanup it did not prove.
+"$IPT" -N CELLGUARD4_C
+"$IPT" -A CELLGUARD4_C -m owner --uid-owner 10199 -o rmnet_data0 -j REJECT
+rm -f "$CELLGUARD_STATE/rules.conf"
+printf 'CELLGUARD 1\nenabled=1\nmode=reject\nblocked=10123\nblocked=10145\nblocked=10155\n' > "$WORK/cand121.conf"
+OUT=$(FAKE_FAIL="A:CELLGUARD6_B" "$CTL" sync "$WORK/cand121.conf")
+check "sync reports error" "error" "$(echo "$OUT" | grep '^RESULT=' | cut -d= -f2)"
+check "the rollback is not claimed" "failed" "$(echo "$OUT" | grep '^ROLLBACK=' | cut -d= -f2)"
+check "the residue that could not be removed is still visible" "1" "$("$IPT" -S CELLGUARD4_C | grep -c '^-A')"
 
 # ---------------------------------------------------------------------------
 printf '\n==========================================\n'
