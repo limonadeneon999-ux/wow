@@ -85,6 +85,7 @@ fun SettingsScreen(
     onSetStride: (Double) -> Unit,
     onSetPaused: (Boolean) -> Unit,
     onExport: () -> Unit,
+    onExportWalks: () -> Unit = {},
     onDeleteAll: () -> Unit,
     onSetMapMode: (MapMode) -> Unit = {},
     onSetRetention: (Int) -> Unit = {},
@@ -382,6 +383,14 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_export_hint),
                 tint = palette.cyan,
                 onClick = onExport,
+            )
+            Divider()
+            ActionRow(
+                glyph = Glyph.ROUTE,
+                title = stringResource(R.string.settings_export_walks),
+                subtitle = stringResource(R.string.settings_export_walks_hint),
+                tint = palette.violet,
+                onClick = onExportWalks,
             )
             Divider()
             ActionRow(

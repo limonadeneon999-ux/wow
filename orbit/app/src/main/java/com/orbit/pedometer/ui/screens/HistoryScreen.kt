@@ -47,6 +47,8 @@ import com.orbit.pedometer.ui.components.MonthCalendar
 import com.orbit.pedometer.ui.components.OrbitIconButton
 import androidx.compose.foundation.layout.width
 import com.orbit.pedometer.ui.components.OrbitButton
+import com.orbit.pedometer.domain.DateSearch
+import com.orbit.pedometer.ui.components.OrbitTextField
 import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
@@ -59,6 +61,8 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
     val currentMonth = YearMonth.from(state.today)
     var month by remember { mutableStateOf(currentMonth) }
     var selected by remember { mutableStateOf<LocalDate?>(state.today) }
+    var query by remember { mutableStateOf("") }
+    var searchFailed by remember { mutableStateOf(false) }
 
     val daysMap = remember(state.stats.days) { state.stats.days.associateBy { it.date } }
     val maxSteps = remember(state.stats.days, state.goal) {
@@ -86,7 +90,45 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             color = palette.textMuted,
         )
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OrbitTextField(
+                value = query,
+                onValueChange = {
+                    query = it
+                    searchFailed = false
+                },
+                label = stringResource(R.string.history_search_label),
+                isError = searchFailed,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(10.dp))
+            OrbitButton(
+                text = stringResource(R.string.history_search_action),
+                onClick = {
+                    val found = DateSearch.parse(query, state.today)
+                    if (found == null) {
+                        searchFailed = true
+                    } else {
+                        month = YearMonth.from(found)
+                        selected = found
+                        searchFailed = false
+                    }
+                },
+                filled = false,
+            )
+        }
+        if (searchFailed) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.history_search_error),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.warning,
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
 
         OrbitCard(contentPadding = PaddingValues(horizontal = 15.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -155,7 +155,7 @@ gradle :app:assembleDebug
 Tests :
 
 ```bash
-gradle :app:testDebugUnitTest --rerun   # 320 tests JVM / Robolectric
+gradle :app:testDebugUnitTest --rerun   # 329 tests JVM / Robolectric
 ```
 
 L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
@@ -169,7 +169,7 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 
 ## 5. Tests
 
-320 tests automatisés (32 classes), tous verts :
+329 tests automatisés (32 classes), tous verts :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
@@ -270,6 +270,6 @@ L'audit complet, avec les commandes et les sorties, est dans
 
 ## 8. Version
 
-- Version : 1.9.3 (code 14) — audits statiques, taille du stockage, rétention configurable, accessibilité de l'anneau et des graphiques
+- Version : 1.9.4 (code 15) — recherche de date dans l'historique, export CSV des marches, champ de saisie accessible
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)

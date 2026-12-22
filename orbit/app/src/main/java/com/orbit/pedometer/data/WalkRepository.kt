@@ -7,6 +7,7 @@ import com.orbit.pedometer.domain.walk.WalkRecord
 import com.orbit.pedometer.domain.walk.WalkSnapshot
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** Historique local des marches. Aucun envoi réseau, aucun compte. */
@@ -42,6 +43,9 @@ class WalkRepository(private val database: OrbitDatabase) {
             database.walkSessionDao().deleteByStartedAt(snapshot.startedAtMillis)
             save(snapshot, endedAtMillis)
         }
+
+    /** Toutes les marches enregistrées, pour l'export CSV. */
+    suspend fun snapshot(): List<WalkRecord> = observeRecent(Int.MAX_VALUE).first()
 
     suspend fun find(id: Long): WalkRecord? =
         database.walkSessionDao().getById(id)?.toDomain()

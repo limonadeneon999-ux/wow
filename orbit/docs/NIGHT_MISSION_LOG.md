@@ -490,3 +490,20 @@ signature v2 et alignement vérifiés.
   total maintenu à 300.
 - Suite : **320 tests / 36 classes, 0 échec** ; lint 0 erreur, 133 avertissements.
 - APK 1.9.3 : 38 552 076 octets, SHA-256 `41ae50f2f8d3f310a633894a9b428875640cf7b23ba5803f868090baa6c0db52`.
+
+### V1.9.4 — recherche de date, export des marches, doublon retiré (154/300)
+
+- `DateSearch` : ISO, canadien-français, compact ; refuse futur, antérieur à
+  1970 et dates impossibles (6 tests). Champ + bouton « Aller » dans l'historique,
+  erreur explicite si la saisie est invalide (test Compose).
+- `CsvExporter.buildWalks` : second CSV (début, fin, pas, distance, durées,
+  vitesses, GPS) + second lanceur SAF et entrée dans les paramètres (2 tests).
+- `OrbitTextField` : composant de saisie cohérent avec l'identité, focus cyan,
+  description d'accessibilité.
+- Doublon détecté et retiré : le partage du résumé existait déjà
+  (`Insights.dailySummaryText` + boutons Partager/Copier) ; mon ajout a été
+  supprimé plutôt que dupliqué. Le test existant `InsightsUiTest` repasse vert.
+- Registre : 4 éléments planifiés retirés (1 livré, 3 fusionnés avec leurs
+  voisins) ; planification renumérotée 155 à 300.
+- Suite : **329 tests / 37 classes, 0 échec** ; lint 0 erreur, 135 avertissements.
+- APK 1.9.4 : 38 569 024 octets, SHA-256 `510cb517bcb80e7df3e2ff768fd79da549e0ac5db620595e4c62fd328f0d8e8c`.

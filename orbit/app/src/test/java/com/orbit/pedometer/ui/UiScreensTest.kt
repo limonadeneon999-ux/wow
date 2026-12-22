@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.orbit.pedometer.ui.screens.HistoryScreen
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.orbit.pedometer.R
 import com.orbit.pedometer.data.prefs.ThemeMode
@@ -199,5 +201,24 @@ class UiScreensTest {
         composeRule.onNodeWithText(
             context.getString(R.string.achievements_count, unlocked, total),
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `la recherche de date ouvre le mois demande`() {
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                HistoryScreen(state = sampleState())
+            }
+        }
+
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.history_search_label))
+            .performTextInput("21/12/2026")
+        composeRule.onNodeWithText(context.getString(R.string.history_search_action)).performClick()
+
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText(Fr.monthYear(java.time.YearMonth.of(2026, 12)))
+            .onFirst()
+            .assertIsDisplayed()
     }
 }

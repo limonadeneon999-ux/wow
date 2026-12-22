@@ -206,6 +206,11 @@ private fun OrbitApp(
         ActivityResultContracts.CreateDocument("text/csv"),
     ) { uri -> uri?.let { viewModel.exportCsv(context.contentResolver, it) } }
 
+    val exportWalksLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri -> uri?.let { viewModel.exportWalksCsv(context.contentResolver, it) } }
+
+
     val requestTracking: () -> Unit = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             trackingLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
@@ -405,6 +410,7 @@ private fun OrbitApp(
                         onSetStride = viewModel::setStride,
                         onSetPaused = viewModel::setPaused,
                         onExport = { exportLauncher.launch(viewModel.csvFileName()) },
+                        onExportWalks = { exportWalksLauncher.launch(viewModel.walksCsvFileName()) },
                         onDeleteAll = viewModel::deleteAllData,
                         onSetMapMode = viewModel::setMapMode,
                         onSetRetention = viewModel::setRetentionYears,

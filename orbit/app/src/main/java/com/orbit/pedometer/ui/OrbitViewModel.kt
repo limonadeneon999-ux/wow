@@ -288,6 +288,21 @@ class OrbitViewModel(
         }
     }
 
+    fun exportWalksCsv(resolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            val result = container.csvExporter.exportWalks(resolver, uri)
+            _events.tryEmit(
+                OrbitEvent.ExportFinished(
+                    success = result.isSuccess,
+                    days = result.getOrDefault(0),
+                ),
+            )
+        }
+    }
+
+    fun walksCsvFileName(): String =
+        container.csvExporter.suggestedWalksName(container.clock.today().toString())
+
     /** Enregistre une marche interrompue par la mort du processus. */
     /** Applique la politique de rétention choisie, une fois par démarrage. */
     private fun applyRetention() {

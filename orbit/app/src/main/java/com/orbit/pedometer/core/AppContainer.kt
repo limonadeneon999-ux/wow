@@ -35,5 +35,8 @@ class AppContainer(context: Context) {
     val achievementsRepository = AchievementsRepository(database.achievementUnlockDao(), clock)
     val walkRepository = WalkRepository(database)
     val walkDraftStore = WalkDraftStore(appContext)
-    val csvExporter = CsvExporter(stepsRepository)
+    val csvExporter = CsvExporter(
+        stepsRepository,
+        walks = { walkRepository.snapshot() },
+    )
 }

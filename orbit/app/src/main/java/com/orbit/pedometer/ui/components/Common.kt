@@ -41,6 +41,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 
 /** Carte « verre » : dégradé sombre, liseré lumineux, coins généreux. */
@@ -425,4 +430,39 @@ fun OrbitIconButton(
             },
         )
     }
+}
+
+/** Champ de saisie ORBIT : même langage visuel que les cartes, focus cyan. */
+@Composable
+fun OrbitTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Number,
+    isError: Boolean = false,
+) {
+    val palette = LocalOrbitPalette.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, style = MaterialTheme.typography.bodySmall) },
+        singleLine = true,
+        isError = isError,
+        shape = RoundedCornerShape(18.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Search),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = palette.cyan,
+            unfocusedBorderColor = palette.outline,
+            focusedLabelColor = palette.cyan,
+            unfocusedLabelColor = palette.textMuted,
+            cursorColor = palette.cyan,
+            focusedTextColor = palette.textPrimary,
+            unfocusedTextColor = palette.textPrimary,
+            errorBorderColor = palette.warning,
+            errorLabelColor = palette.warning,
+        ),
+        modifier = modifier.semantics { contentDescription = label },
+    )
 }

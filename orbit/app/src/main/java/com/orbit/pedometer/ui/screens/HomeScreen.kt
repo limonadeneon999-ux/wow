@@ -271,6 +271,7 @@ fun HomeScreen(
             )
         }
 
+
         Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.estimation_footer),
