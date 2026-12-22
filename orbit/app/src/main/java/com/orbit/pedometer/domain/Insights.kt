@@ -121,6 +121,99 @@ object Insights {
             )
         }
 
+    /** Écart d'un jour de la semaine par rapport à la moyenne générale, en %. */
+    data class WeekdayDelta(val dayOfWeek: DayOfWeek, val percent: Int)
+
+    /**
+     * Écarts par jour de la semaine sur les [weeks] dernières semaines. Seuls les
+     * jours réellement mesurés comptent ; un jour sans mesure est omis.
+     */
+    fun weekdayDeltas(
+        days: List<DaySteps>,
+        today: LocalDate,
+        weeks: Int = 8,
+    ): List<WeekdayDelta> {
+        val from = today.minusWeeks(weeks.toLong()).plusDays(1)
+        val window = days.filter { it.date in from..today && it.steps > 0L }
+        if (window.isEmpty()) return emptyList()
+        val overall = window.sumOf { it.steps }.toDouble() / window.size
+        if (overall <= 0.0) return emptyList()
+        return DayOfWeek.entries.mapNotNull { dayOfWeek ->
+            val matching = window.filter { it.date.dayOfWeek == dayOfWeek }
+            if (matching.isEmpty()) return@mapNotNull null
+            val average = matching.sumOf { it.steps }.toDouble() / matching.size
+            WeekdayDelta(dayOfWeek, ((average - overall) / overall * 100).toInt())
+        }
+    }
+
+    /** Moyenne mobile sur sept jours se terminant à [date], jours mesurés seulement. */
+    fun movingAverage7(days: List<DaySteps>, date: LocalDate): Long? {
+        val window = days.filter { it.date in date.minusDays(6)..date && it.steps > 0L }
+        if (window.isEmpty()) return null
+        return window.sumOf { it.steps } / window.size
+    }
+
+    /** Tendance entre les sept jours précédents et les sept derniers, en %. */
+    fun trend7(days: List<DaySteps>, today: LocalDate): Int? {
+        val current = movingAverage7(days, today) ?: return null
+        val previous = movingAverage7(days, today.minusDays(7)) ?: return null
+        return trendPercent(current, previous)
+    }
+
+    /** Médiane mobile sur sept jours se terminant à [date]. */
+    fun rollingMedian7(days: List<DaySteps>, date: LocalDate): Long? {
+        val window = days.filter { it.date in date.minusDays(6)..date && it.steps > 0L }
+        if (window.isEmpty()) return null
+        val sorted = window.map { it.steps }.sorted()
+        val middle = sorted.size / 2
+        return if (sorted.size % 2 == 1) sorted[middle]
+        else (sorted[middle - 1] + sorted[middle]) / 2
+    }
+
+    /** Meilleur mois mesuré, en total de pas. */
+    fun bestMonthMonth(stats: HistoryStats): YearMonth? =
+        stats.days
+            .filter { it.steps > 0L }
+            .groupBy { YearMonth.from(it.date) }
+            .maxByOrNull { (_, values) -> values.sumOf { it.steps } }
+            ?.key
+
+    /** Trimestre le plus actif, avec son premier mois. */
+    data class QuarterTotal(val firstMonth: YearMonth, val totalSteps: Long)
+
+    fun bestQuarter(days: List<DaySteps>): QuarterTotal? =
+        days.filter { it.steps > 0L }
+            .groupBy { (it.date.year to (it.date.monthValue - 1) / 3) }
+            .map { (key, values) ->
+                QuarterTotal(
+                    firstMonth = YearMonth.of(key.first, key.second * 3 + 1),
+                    totalSteps = values.sumOf { it.steps },
+                )
+            }
+            .maxByOrNull { it.totalSteps }
+
+    /** Comparaison avec le même mois de l'année précédente, en %. */
+    fun yearOverYear(stats: HistoryStats, month: YearMonth): Int? {
+        val current = monthSummary(stats, month).totalSteps
+        val previous = monthSummary(stats, month.minusYears(1)).totalSteps
+        return trendPercent(current, previous)
+    }
+
+    /** Jour de la semaine le moins actif, calculé sur les jours mesurés. */
+    fun leastActiveWeekday(days: List<DaySteps>, today: LocalDate): WeekdayStat? =
+        weekdayProfile(days, today)
+            .filter { it.hasData }
+            .minByOrNull { it.averageSteps }
+
+    /** Part des jours mesurés qui atteignent l'objectif, sur [lastDays] jours. */
+    fun goalHitRate(days: List<DaySteps>, today: LocalDate, goal: Int, lastDays: Int = 30): Int {
+        if (goal <= 0) return 0
+        val from = today.minusDays(lastDays.toLong() - 1)
+        val window = days.filter { it.date in from..today && it.steps > 0L }
+        if (window.isEmpty()) return 0
+        return ((window.count { it.steps >= goal } * 100.0) / window.size).toInt()
+    }
+
     /** Pas restants avant l'objectif (0 si atteint ou dépassé). */
     fun remainingToGoal(steps: Long, goal: Int): Long =
         if (goal <= 0) 0L else (goal.toLong() - steps).coerceAtLeast(0L)

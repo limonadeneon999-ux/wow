@@ -5,7 +5,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import android.os.Build
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import android.provider.Settings
@@ -14,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.ui.components.LocalReduceMotion
 import androidx.core.view.WindowCompat
@@ -30,14 +34,22 @@ private val OrbitShapes = Shapes(
 fun OrbitTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     highContrast: Boolean = false,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val palette = when {
-        highContrast && darkTheme -> HighContrastDarkOrbitPalette
-        highContrast -> HighContrastLightOrbitPalette
-        darkTheme -> DarkOrbitPalette
-        else -> LightOrbitPalette
+    val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val systemScheme = if (supportsDynamic && dynamicColor) {
+        if (darkTheme) dynamicDarkColorScheme(LocalContext.current)
+        else dynamicLightColorScheme(LocalContext.current)
+    } else {
+        null
     }
+    val basePalette = resolvePalette(darkTheme, highContrast)
+    val palette = if (systemScheme == null) basePalette else basePalette.withDynamicAccents(
+        cyan = systemScheme.primary,
+        violet = systemScheme.secondary,
+        turquoise = systemScheme.tertiary,
+    )
 
     val scheme = if (darkTheme) {
         darkColorScheme(
@@ -109,3 +121,22 @@ fun OrbitTheme(
         )
     }
 }
+
+/** Palette ORBIT pour un thème donné : contraste élevé prioritaire. */
+fun resolvePalette(darkTheme: Boolean, highContrast: Boolean): OrbitPalette = when {
+    highContrast && darkTheme -> HighContrastDarkOrbitPalette
+    highContrast -> HighContrastLightOrbitPalette
+    darkTheme -> DarkOrbitPalette
+    else -> LightOrbitPalette
+}
+
+/**
+ * Remplace seulement les accents par ceux du système (Matériau You) : les fonds,
+ * textes et contours ORBIT restent inchangés pour préserver l'identité et les
+ * contrastes mesurés.
+ */
+fun OrbitPalette.withDynamicAccents(
+    cyan: Color,
+    violet: Color,
+    turquoise: Color,
+): OrbitPalette = copy(cyan = cyan, violet = violet, turquoise = turquoise)

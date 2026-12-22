@@ -1,5 +1,7 @@
 package com.orbit.pedometer.ui.screens
 
+import android.os.Build
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
@@ -77,6 +79,7 @@ fun SettingsScreen(
     onSetTheme: (ThemeMode) -> Unit,
     onSetNotifications: (Boolean) -> Unit,
     onSetHighContrast: (Boolean) -> Unit = {},
+    onSetDynamicColor: (Boolean) -> Unit = {},
     onSetStride: (Double) -> Unit,
     onSetPaused: (Boolean) -> Unit,
     onExport: () -> Unit,
@@ -277,6 +280,15 @@ fun SettingsScreen(
                 checked = settings.notificationsEnabled,
                 onCheckedChange = onSetNotifications,
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Divider()
+                ToggleRow(
+                    title = stringResource(R.string.settings_dynamic_color),
+                    subtitle = stringResource(R.string.settings_dynamic_color_hint),
+                    checked = settings.dynamicColor,
+                    onCheckedChange = onSetDynamicColor,
+                )
+            }
             Divider()
             ToggleRow(
                 title = stringResource(R.string.settings_high_contrast),

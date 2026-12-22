@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.orbit.pedometer.data.prefs.UserSettings
@@ -326,7 +327,9 @@ class InsightsUiTest {
         assertEquals(53_500, weekly)
 
         composeRule.onNodeWithText("Contraste élevé", substring = true).assertExists()
-        composeRule.onNode(hasText("Contraste élevé", substring = true)).performClick()
+        composeRule.onNode(hasText("Contraste élevé", substring = true))
+            .performScrollTo()
+            .performClick()
         assertEquals(true, contrast)
     }
 
@@ -381,5 +384,52 @@ class InsightsUiTest {
         composeRule.onNodeWithText("Comment sauvegarder mes données ?").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Exporter en CSV", substring = true).assertExists()
+    }
+
+    @Test
+    fun `les reperes affichent meilleur mois trimestre et annee precedente`() {
+        val days = listOf(
+            DaySteps(LocalDate.of(2025, 12, 10), 11_000, 10_000, 0L),
+            day(3, 9_000),
+            day(2, 12_000),
+            day(1, 7_000),
+        )
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) { StatsScreen(state = state(days)) }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Meilleur mois", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("Meilleur trimestre", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("Même mois l'an dernier", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("Écart à votre moyenne", substring = true, ignoreCase = true).assertExists()
+    }
+
+    @Test
+    fun `les parametres proposent les couleurs du systeme`() {
+        var dynamic: Boolean? = null
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                SettingsScreen(
+                    state = state(listOf(day(1, 8_000))),
+                    onBack = {},
+                    onSetGoal = {},
+                    onSetDynamicColor = { dynamic = it },
+                    onSetTheme = {},
+                    onSetNotifications = {},
+                    onSetStride = {},
+                    onSetPaused = {},
+                    onExport = {},
+                    onDeleteAll = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Couleurs du système", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNode(hasText("Couleurs du système", substring = true))
+            .performScrollTo()
+            .performClick()
+        assertEquals(true, dynamic)
     }
 }

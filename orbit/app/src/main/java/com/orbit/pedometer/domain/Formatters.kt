@@ -1,8 +1,10 @@
 package com.orbit.pedometer.domain
 
 import java.time.LocalDate
+import java.time.Month
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -81,6 +83,10 @@ object Fr {
     fun shortDate(date: LocalDate): String = capitalize(shortDate.format(date))
 
     fun monthYear(month: YearMonth): String = capitalize(monthYear.format(month))
+
+    /** Nom du mois seul, capitalisé (« Décembre »). */
+    fun monthName(month: Int): String =
+        capitalize(Month.of(month.coerceIn(1, 12)).getDisplayName(TextStyle.FULL, Locale.CANADA_FRENCH))
 
     fun weekday(date: LocalDate): String = capitalize(weekdayFormatter.format(date))
 

@@ -421,3 +421,23 @@ Version **1.8.0 (code 10)** ; APK 38 531 884 octets ; SHA-256
 `c24ef957d804edf4824769702f02e90d12d00b7dbd128c703d9a3082c1552157` ;
 signature v2 et alignement vérifiés.
 
+
+## V1.9 « Raccourcis et preuves » — 22 décembre 2026
+
+- Livraison de 28 améliorations supplémentaires (registre : 115 / 300).
+- `OrbitShortcuts` : trois raccourcis d'application construits à l'exécution
+  (Statistiques, Historique, Suspendre/Reprendre), signalés à
+  `ShortcutManagerCompat.reportShortcutUsed`.
+- `PauseTileService` : tuile de réglages rapides, permission
+  `BIND_QUICK_SETTINGS_TILE` vérifiée par test et dans l'APK (`aapt2 dump xmltree`).
+- Matériau You optionnel : accents système, fonds ORBIT inchangés.
+- Neuf analyses : écarts par jour, moyenne mobile 7 j, tendance 7 j, médiane 7 j,
+  meilleur mois, meilleur trimestre, comparaison annuelle, jour le plus calme,
+  fréquence d'atteinte sur 30 jours.
+- Tests : **292 / 32 classes, 0 échec, 0 ignoré** ; `lintDebug` : 0 erreur.
+- Mesures JVM : 10 000 journées agrégées en 32 ms ; 5 000 insertions groupées en 363 ms.
+- APK : 38 648 206 octets, SHA-256
+  `8ca575aecc23c24150afbc0b29627037979062035ace0d79f59eea0edefc4320`,
+  `zipalign -c 4` OK, `apksigner verify` v2 OK.
+- Limite inchangée : aucun appareil Pixel 8 connecté, donc pas de mesure batterie
+  ni de test matériel ; tout est vérifié par tests JVM/Robolectric et inspection de l'APK.

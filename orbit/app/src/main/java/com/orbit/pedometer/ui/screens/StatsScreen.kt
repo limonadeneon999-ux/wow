@@ -58,6 +58,10 @@ import kotlin.math.roundToInt
 fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
     val palette = LocalOrbitPalette.current
     val stats = state.stats
+    val trend7 = remember(stats.days, state.today) { Insights.trend7(stats.days, state.today) }
+    val rollingMedian = remember(stats.days, state.today) {
+        Insights.rollingMedian7(stats.days, state.today)
+    }
     val reached = stats.goalReachedDays.toFloat()
     val missed = (stats.daysTracked - stats.goalReachedDays).coerceAtLeast(0).toFloat()
     val ratio = if (stats.daysTracked == 0) 0f else reached / stats.daysTracked
@@ -322,7 +326,40 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             val profile = remember(stats.days, state.today) {
                 Insights.weekdayProfile(stats.days, state.today)
             }
+            val deltas = remember(stats.days, state.today) {
+                Insights.weekdayDeltas(stats.days, state.today)
+            }
             WeekdayProfileChart(profile = profile)
+            if (deltas.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.stats_weekday_delta),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = deltas.joinToString(" · ") {
+                        "${Fr.weekdayName(it.dayOfWeek).take(3)} ${Fr.signedPercent(it.percent)}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                )
+            }
+            rollingMedian?.let { median ->
+                Spacer(Modifier.height(8.dp))
+                KeyValueRow(
+                    label = stringResource(R.string.stats_rolling_median),
+                    value = Fr.number(median),
+                )
+            }
+            trend7?.let { percent ->
+                Spacer(Modifier.height(8.dp))
+                KeyValueRow(
+                    label = stringResource(R.string.stats_trend7),
+                    value = Fr.signedPercent(percent),
+                )
+            }
         }
 
         Spacer(Modifier.height(14.dp))
@@ -377,6 +414,17 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             Insights.monthProjection(stats, YearMonth.from(state.today), state.today)
         }
         val variability = remember(stats.days) { Insights.stepVariability(stats.days) }
+        val bestMonth = remember(stats.days) { Insights.bestMonthMonth(stats) }
+        val bestQuarter = remember(stats.days) { Insights.bestQuarter(stats.days) }
+        val yearOverYear = remember(stats.days, state.today) {
+            Insights.yearOverYear(stats, YearMonth.from(state.today))
+        }
+        val leastActive = remember(stats.days, state.today) {
+            Insights.leastActiveWeekday(stats.days, state.today)
+        }
+        val goalHitRate = remember(stats.days, state.today, state.goal) {
+            Insights.goalHitRate(stats.days, state.today, state.goal)
+        }
         val recordsThisMonth = remember(stats.days, state.today) {
             Insights.newRecordsIn(stats.days, YearMonth.from(state.today))
         }
@@ -424,6 +472,50 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                     KeyValueRow(
                         label = stringResource(R.string.markers_total),
                         value = Fr.compactNumber(stats.totalSteps),
+                    )
+                }
+                bestMonth?.let { month ->
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_best_month),
+                        value = stringResource(
+                            R.string.markers_month_value,
+                            Fr.monthName(month.monthValue),
+                            Fr.compactNumber(Insights.monthSummary(stats, month).totalSteps),
+                        ),
+                    )
+                }
+                bestQuarter?.let { quarter ->
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_best_quarter),
+                        value = stringResource(
+                            R.string.markers_quarter_value,
+                            Fr.monthName(quarter.firstMonth.monthValue),
+                            // dernier mois du trimestre : premier + 2
+                            Fr.monthName(((quarter.firstMonth.monthValue + 1) % 12) + 1),
+                        ),
+                    )
+                }
+                yearOverYear?.let { percent ->
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_year_over_year),
+                        value = Fr.signedPercent(percent),
+                    )
+                }
+                leastActive?.let { stat ->
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_least_active_day),
+                        value = Fr.weekdayName(stat.dayOfWeek),
+                    )
+                }
+                if (goalHitRate > 0) {
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_goal_hit_rate),
+                        value = stringResource(R.string.stat_value_percent, goalHitRate),
                     )
                 }
             }

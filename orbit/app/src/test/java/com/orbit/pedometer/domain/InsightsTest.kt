@@ -1,6 +1,7 @@
 package com.orbit.pedometer.domain
 
 import com.orbit.pedometer.domain.model.DaySteps
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import org.junit.Assert.assertEquals
@@ -420,5 +421,93 @@ class InsightsTest {
         assertEquals(2, Insights.newRecordsIn(days, YearMonth.parse("2026-12")))
         assertEquals(1, Insights.newRecordsIn(days, YearMonth.parse("2026-11")))
         assertEquals(0, Insights.newRecordsIn(emptyList(), YearMonth.parse("2026-12")))
+    }
+
+    // --- Écarts par jour, tendances et repères de période ---
+
+    @Test
+    fun `les ecarts par jour de semaine sont relatifs a la moyenne mesuree`() {
+        val today = LocalDate.parse("2026-12-20") // dimanche
+        val days = (0..13).map { offset ->
+            val date = today.minusDays(offset.toLong())
+            day(date.toString(), if (date.dayOfWeek == DayOfWeek.SATURDAY) 20_000 else 10_000)
+        }
+        val deltas = Insights.weekdayDeltas(days, today)
+        val saturday = deltas.first { it.dayOfWeek == DayOfWeek.SATURDAY }
+        assertTrue("samedi doit ressortir au-dessus", saturday.percent > 40)
+        assertTrue(deltas.filter { it.dayOfWeek != DayOfWeek.SATURDAY }.all { it.percent <= 0 })
+        assertEquals(7, deltas.size)
+        assertTrue(Insights.weekdayDeltas(emptyList(), today).isEmpty())
+    }
+
+    @Test
+    fun `moyenne mobile et mediane sur sept jours reelles`() {
+        val today = LocalDate.parse("2026-12-20")
+        val days = listOf(
+            day("2026-12-14", 10_000),
+            day("2026-12-15", 0), // journée non mesurée : ignorée
+            day("2026-12-16", 20_000),
+            day("2026-12-20", 30_000),
+        )
+        assertEquals(20_000L, Insights.movingAverage7(days, today))
+        assertEquals(20_000L, Insights.rollingMedian7(days, today))
+        assertNull(Insights.movingAverage7(days, LocalDate.parse("2026-11-01")))
+        assertNull(Insights.rollingMedian7(emptyList(), today))
+    }
+
+    @Test
+    fun `la tendance sept jours compare deux fenetres`() {
+        val today = LocalDate.parse("2026-12-20")
+        val days = (0..13).map { offset ->
+            val date = today.minusDays(offset.toLong())
+            day(date.toString(), if (offset < 7) 12_000 else 8_000)
+        }
+        assertEquals(50, Insights.trend7(days, today))
+        assertNull(Insights.trend7(days.take(3), today))
+    }
+
+    @Test
+    fun `meilleur mois et meilleur trimestre`() {
+        val days = listOf(
+            day("2026-01-10", 5_000),
+            day("2026-02-10", 5_000),
+            day("2026-03-10", 5_000), // T1 : 15 000
+            day("2026-10-10", 9_000),
+            day("2026-11-10", 9_000),
+            day("2026-12-10", 12_000), // T4 : 30 000, meilleur mois
+            day("2027-01-05", 1_000), // nouveau T1, ne doit pas fusionner avec 2026
+        )
+        val stats = HistoryStats(days, LocalDate.parse("2027-01-06"))
+        assertEquals(YearMonth.parse("2026-12"), Insights.bestMonthMonth(stats))
+        val quarter = Insights.bestQuarter(days)!!
+        assertEquals(YearMonth.parse("2026-10"), quarter.firstMonth)
+        assertEquals(30_000L, quarter.totalSteps)
+        assertNull(Insights.bestQuarter(emptyList()))
+    }
+
+    @Test
+    fun `comparaison avec l annee precedente`() {
+        val days = listOf(
+            day("2025-12-10", 10_000),
+            day("2026-12-10", 12_000),
+        )
+        val stats = HistoryStats(days, LocalDate.parse("2026-12-22"))
+        assertEquals(20, Insights.yearOverYear(stats, YearMonth.parse("2026-12")))
+        assertNull(Insights.yearOverYear(stats, YearMonth.parse("2024-12")))
+    }
+
+    @Test
+    fun `jour le moins actif et frequence d atteinte`() {
+        val today = LocalDate.parse("2026-12-20")
+        val days = listOf(
+            day("2026-12-14", 12_000), // lundi
+            day("2026-12-15", 3_000), // mardi, le plus faible
+            day("2026-12-16", 11_000), // mercredi
+        )
+        assertEquals(DayOfWeek.TUESDAY, Insights.leastActiveWeekday(days, today)?.dayOfWeek)
+        assertNull(Insights.leastActiveWeekday(emptyList(), today))
+        assertEquals(66, Insights.goalHitRate(days, today, 10_000))
+        assertEquals(0, Insights.goalHitRate(days, today, 0))
+        assertEquals(0, Insights.goalHitRate(emptyList(), today, 10_000))
     }
 }

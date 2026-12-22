@@ -222,6 +222,10 @@ class OrbitViewModel(
         viewModelScope.launch { container.settingsRepository.setWeeklyGoal(goal) }
     }
 
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch { container.settingsRepository.setDynamicColor(enabled) }
+    }
+
     fun setHighContrast(enabled: Boolean) {
         viewModelScope.launch { container.settingsRepository.setHighContrast(enabled) }
     }

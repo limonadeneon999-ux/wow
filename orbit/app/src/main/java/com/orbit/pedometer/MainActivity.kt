@@ -7,6 +7,7 @@ import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -60,6 +61,7 @@ import com.orbit.pedometer.ui.OrbitViewModel
 import com.orbit.pedometer.ui.components.OrbitBackground
 import com.orbit.pedometer.ui.navigation.OrbitBottomBar
 import com.orbit.pedometer.ui.navigation.OrbitDestination
+import com.orbit.pedometer.ui.shortcuts.OrbitShortcuts
 import com.orbit.pedometer.ui.navigation.SETTINGS_ROUTE
 import com.orbit.pedometer.ui.navigation.WALK_DETAIL_ROUTE
 import com.orbit.pedometer.ui.navigation.WALK_ROUTE
@@ -87,19 +89,40 @@ class MainActivity : ComponentActivity() {
         OrbitViewModel.factory(container, applicationContext)
     }
 
+    /** Dernier intent reçu (lancement ou raccourci) en attente de traitement. */
+    private val incomingIntent = MutableStateFlow<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incomingIntent.value = intent
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        incomingIntent.value = intent
+        OrbitShortcuts.publish(this)
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val pendingIntent by incomingIntent.collectAsStateWithLifecycle()
             val darkTheme = when (state.settings.theme) {
                 com.orbit.pedometer.data.prefs.ThemeMode.DARK -> true
                 com.orbit.pedometer.data.prefs.ThemeMode.LIGHT -> false
                 com.orbit.pedometer.data.prefs.ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
-            OrbitTheme(darkTheme = darkTheme, highContrast = state.settings.highContrast) {
-                OrbitApp(viewModel = viewModel, state = state)
+            OrbitTheme(
+                    darkTheme = darkTheme,
+                    highContrast = state.settings.highContrast,
+                    dynamicColor = state.settings.dynamicColor,
+                ) {
+                OrbitApp(
+                    viewModel = viewModel,
+                    state = state,
+                    pendingIntent = pendingIntent,
+                    onIntentConsumed = { incomingIntent.value = null },
+                )
             }
         }
     }
@@ -109,6 +132,8 @@ class MainActivity : ComponentActivity() {
 private fun OrbitApp(
     viewModel: OrbitViewModel,
     state: com.orbit.pedometer.ui.OrbitUiState,
+    pendingIntent: Intent?,
+    onIntentConsumed: () -> Unit,
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
@@ -122,6 +147,22 @@ private fun OrbitApp(
     val online by rememberOnlineState(context)
     val scope = rememberCoroutineScope()
     var pendingWalkStart by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pendingIntent, state.loading) {
+        val intent = pendingIntent ?: return@LaunchedEffect
+        if (state.loading) return@LaunchedEffect
+        OrbitShortcuts.tabFrom(intent)?.let { route ->
+            navController.navigate(route) {
+                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+        if (OrbitShortcuts.togglesPause(intent)) {
+            viewModel.setPaused(!state.settings.trackingPaused)
+        }
+        OrbitShortcuts.reportUsage(context, intent)
+        onIntentConsumed()
+    }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -356,6 +397,7 @@ private fun OrbitApp(
                         onSetGoal = viewModel::setGoal,
                         onSetWeeklyGoal = viewModel::setWeeklyGoal,
                         onSetHighContrast = viewModel::setHighContrast,
+                        onSetDynamicColor = viewModel::setDynamicColor,
                         onSetTheme = viewModel::setTheme,
                         onSetNotifications = viewModel::setNotifications,
                         onSetStride = viewModel::setStride,

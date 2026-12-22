@@ -503,3 +503,50 @@ plus deux passes d'audit d'interface à police 1,3× et 2,0×.
 - FAQ : composant privé `FaqRow`, état local, aucune persistance ; le texte des
   réponses est identique à celui de la documentation utilisateur.
 
+## 16. Raccourcis, tuile et couleurs du système (V1.9)
+
+### 16.1 Raccourcis construits à l'exécution
+
+Les raccourcis sont publiés par `ui/shortcuts/OrbitShortcuts` au démarrage, et non
+par un fichier `shortcuts.xml` : une variante de build suffixée (`.debug`) rendrait
+un `targetPackage` statique faux, et le raccourci ne lancerait rien. Chaque intent
+est explicite (`ComponentName` de `MainActivity`), porte le paquet réel et un extra :
+
+- `orbit.tab=statistiques` ou `orbit.tab=historique` : ouvre l'onglet demandé ;
+- `orbit.action=toggle_pause` : inverse l'état de suivi.
+
+`MainActivity` reçoit l'intent au lancement **et** dans `onNewIntent`, le publie
+dans `incomingIntent`, et un `LaunchedEffect` le traite une seule fois puis le
+consomme. Chaque usage reconnu est signalé à `ShortcutManagerCompat.reportShortcutUsed`,
+ce qui permet au lanceur de classer les raccourcis par fréquence réelle. Un extra
+inconnu est ignoré (`tabFrom` ne reconnaît que les routes
+réelles) : aucune navigation improvisée.
+
+### 16.2 Tuile de réglages rapides
+
+`PauseTileService` lit la préférence réelle à chaque `onStartListening` et écrit
+`trackingPaused` au clic : aucun état dupliqué, la tuile ne peut donc pas mentir.
+Elle est déclarée avec `android.permission.BIND_QUICK_SETTINGS_TILE`, ce que
+`OrbitShortcutsTest` vérifie en interrogeant le `PackageManager`, et l'APK livré a
+été contrôlé avec `aapt2 dump xmltree` (service, permission et action `QS_TILE`).
+
+### 16.3 Matériau You sans perdre l'identité
+
+`OrbitTheme(dynamicColor = true)` (Android 12+) ne remplace **que** les trois
+accents par `primary`, `secondary` et `tertiary` du système ; les fonds, surfaces,
+textes et contours restent ceux de la palette ORBIT, dont les contrastes sont
+mesurés par `PaletteContrastTest`. `resolvePalette` et `withDynamicAccents` sont
+des fonctions pures couvertes par `ThemeResolutionTest`.
+
+### 16.4 Mesures consignées (JVM, pas un appareil)
+
+| Mesure | Valeur | Où |
+|---|---|---|
+| Agrégats sur 10 000 journées | **32 ms** (seuil du test : 400 ms) | `RobustnessTest` |
+| Insertion groupée de 5 000 journées Room | **363 ms** | `SchemaIntegrityTest` |
+| Suite complète | **292 tests / 32 classes, 0 échec, 0 ignoré** | `testDebugUnitTest --rerun` |
+
+Ces durées viennent d'une JVM de bureau sous Robolectric : elles prouvent l'ordre
+de grandeur des algorithmes, pas la fluidité sur un Pixel 8. Aucune mesure
+`batterystats`, `gfxinfo` ou Macrobenchmark n'a été exécutée, faute d'appareil
+connecté dans cet environnement.

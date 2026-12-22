@@ -38,6 +38,15 @@ Application native Kotlin + Jetpack Compose + Material 3, **hors ligne**,
 - **TalkBack** : le graphique hebdomadaire et la carte de constance s'annoncent avec un résumé chiffré.
 - **Horloge vivante** : l'heure affichée et la bascule de journée à minuit se mettent à jour chaque minute, même sans nouveau pas.
 
+## 1 octies. Nouveautés de la V1.9 « Raccourcis et preuves »
+
+- **Raccourcis d'application** (appui long sur l'icône) : Statistiques, Historique et « Suspendre ou reprendre le suivi ».
+- **Tuile de réglages rapides** : suspend ou reprend le suivi depuis le volet Android, sans ouvrir l'application.
+- **Couleurs du système (Matériau You)** en option : seuls les accents changent, les fonds et textes ORBIT restent mesurés à l'identique.
+- **Écart à votre moyenne** par jour de la semaine, **médiane sur 7 jours** et **tendance 7 jours**, calculés uniquement sur les journées mesurées.
+- **Repères de période** : meilleur mois, meilleur trimestre (années jamais fusionnées), comparaison avec le même mois l'an dernier, jour le plus calme, fréquence d'atteinte de l'objectif sur 30 jours.
+- **Preuves de robustesse** ajoutées : intégrité SQLite, index de la date prouvé par `EXPLAIN QUERY PLAN`, 29 février, changement d'heure, semaine à cheval sur deux mois, bornes de foulée, préférences corrompues, anneau à 0 et 1 000 000 de pas, 10 000 journées agrégées en 32 ms.
+
 ## 1 septies. Nouveautés de la V1.8 « Repères du mois »
 
 - **Records battus ce mois** : comptés chronologiquement (`Insights.newRecordsIn`), affichés dans les repères.
@@ -146,7 +155,7 @@ gradle :app:assembleDebug
 Tests :
 
 ```bash
-gradle :app:testDebugUnitTest --rerun   # 267 tests JVM / Robolectric
+gradle :app:testDebugUnitTest --rerun   # 292 tests JVM / Robolectric
 ```
 
 L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
@@ -160,7 +169,7 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 
 ## 5. Tests
 
-267 tests automatisés, tous verts :
+292 tests automatisés (32 classes), tous verts :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
@@ -174,6 +183,10 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 | `WalkMathTest` | 10 | haversine, formatage, encodage/décodage du tracé, projection et échelle |
 | `HistoryStatsTest` | 10 | agrégats, séries, objectifs, séries de jours |
 | `AchievementsTest` | 6 | déblocage, progression, jalons |
+| `RobustnessTest` | 7 | 29 février, changement d'heure, semaine à cheval, bornes de foulée, préférences corrompues, anneau 0 / 1 M, 10 000 journées (32 ms) |
+| `SchemaIntegrityTest` | 4 | `integrity_check`, index unique de la date, `EXPLAIN QUERY PLAN`, réouverture, 5 000 lignes groupées (363 ms) |
+| `OrbitShortcutsTest` | 3 | trois raccourcis vers l'activité réelle, extras stricts, tuile déclarée et protégée |
+| `ThemeResolutionTest` | 2 | palettes clair/sombre/contraste, accents dynamiques sans toucher aux fonds |
 | `DistanceTest` / `FormattersTest` | 10 | estimations et formatage fr-CA |
 | `StepsRepositoryTest` | 11 | persistance Room, reprise après mort du processus, minuit, suppression, export CSV |
 | `WalkRepositoryTest` | 6 | enregistrement des marches, tri, limite, suppression, récupération idempotente (pas de doublon) |
@@ -257,6 +270,6 @@ L'audit complet, avec les commandes et les sorties, est dans
 
 ## 8. Version
 
-- Version : 1.8.0 (code 10) — records du mois, total cumulé, FAQ, retour à aujourd'hui
+- Version : 1.9.0 (code 11) — raccourcis, tuile de suivi, Matériau You, repères de période
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)
