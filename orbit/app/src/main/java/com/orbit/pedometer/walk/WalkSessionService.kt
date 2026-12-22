@@ -204,9 +204,9 @@ class WalkSessionService : Service() {
             return
         }
         val endedAt = System.currentTimeMillis()
-        container.walkDraftStore.clear()
         container.applicationScope.launch {
             runCatching { container.walkRepository.save(snapshot, endedAt) }
+                .onSuccess { container.walkDraftStore.clear() }
                 .onFailure { Log.e(TAG, "Enregistrement de la marche impossible", it) }
         }
     }

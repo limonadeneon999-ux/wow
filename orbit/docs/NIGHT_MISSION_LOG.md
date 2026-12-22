@@ -106,7 +106,7 @@ Nouveaux tests :
 - Version : 1.1.0 (code 2), `minSdk` 26, `targetSdk` 35
 - Taille : 37 Mo, ABIs `arm64-v8a` + `x86_64`, `libmaplibre.so` présent
 - Signature : clé de debug Android (`apksigner verify` : OK)
-- SHA-256 : `29d8cc06cbea90e5f42c0379ab44a1459f14802fee1e97668e27d4c4964c0bc9`
+- SHA-256 : `bca81323cd44ee86917a213cb7f2f826e60fffc74b94865ea2fb79275536142d`
 - Permissions : ACTIVITY_RECOGNITION, localisation, services de premier plan
   (health/location), notifications, boot, INTERNET et ACCESS_NETWORK_STATE
   (tuiles), `usesCleartextTraffic=false`.

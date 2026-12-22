@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -283,6 +284,12 @@ class OrbitViewModel(
     fun stopWalk() {
         waitingForSummary = true
         WalkSessionService.stop(appContext)
+        // Une marche trop courte n'est pas enregistrée : on ne reste pas en
+        // attente d'un résumé qui n'arrivera jamais.
+        viewModelScope.launch {
+            delay(SUMMARY_TIMEOUT_MS)
+            waitingForSummary = false
+        }
     }
 
     fun deleteAllData() {
@@ -302,6 +309,8 @@ class OrbitViewModel(
     )
 
     companion object {
+        private const val SUMMARY_TIMEOUT_MS = 8_000L
+
         fun factory(container: AppContainer, context: Context): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer { OrbitViewModel(container, context.applicationContext) }
