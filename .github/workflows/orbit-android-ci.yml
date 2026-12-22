@@ -31,8 +31,22 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Installer le SDK Android
-        uses: android-actions/setup-android@v3
+      # L'action android-actions/setup-android@v3 échoue depuis décembre 2026 :
+      # elle tente d'installer le paquet « tools », supprimé du dépôt Google.
+      # Les images GitHub hébergent déjà le SDK ; on se contente d'accepter les
+      # licences pour que Gradle télécharge la plateforme 35 dont il a besoin.
+      - name: Préparer le SDK Android
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          OUTILS="$(ls -d "$SDK"/cmdline-tools/*/bin 2>/dev/null | head -1)"
+          if [ -z "$OUTILS" ]; then
+            echo "Aucun cmdline-tools dans $SDK" >&2
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          yes | "$OUTILS/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$OUTILS/sdkmanager" --list_installed | sed -n '1,15p'
 
       - name: Cache Gradle
         uses: actions/cache@v4
@@ -88,8 +102,22 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Installer le SDK Android
-        uses: android-actions/setup-android@v3
+      # L'action android-actions/setup-android@v3 échoue depuis décembre 2026 :
+      # elle tente d'installer le paquet « tools », supprimé du dépôt Google.
+      # Les images GitHub hébergent déjà le SDK ; on se contente d'accepter les
+      # licences pour que Gradle télécharge la plateforme 35 dont il a besoin.
+      - name: Préparer le SDK Android
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          OUTILS="$(ls -d "$SDK"/cmdline-tools/*/bin 2>/dev/null | head -1)"
+          if [ -z "$OUTILS" ]; then
+            echo "Aucun cmdline-tools dans $SDK" >&2
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          yes | "$OUTILS/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$OUTILS/sdkmanager" --list_installed | sed -n '1,15p'
 
       - name: Cache Gradle
         uses: actions/cache@v4
