@@ -35,6 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.orbit.pedometer.R
+import com.orbit.pedometer.domain.Fr
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -48,7 +53,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orbit.pedometer.domain.DayPoint
-import com.orbit.pedometer.domain.Fr
 import com.orbit.pedometer.domain.model.DaySteps
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import java.time.LocalDate
@@ -76,11 +80,16 @@ fun WeekBarChart(
         goal.toLong(),
     ).coerceAtLeast(1L)
 
+    val description = stringResource(
+        R.string.week_chart_description,
+        Fr.number(points.sumOf { it.steps }),
+    )
     Column(modifier = modifier) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(132.dp),
+                .height(132.dp)
+                .semantics { contentDescription = description },
         ) {
             val slot = size.width / points.size.coerceAtLeast(1)
             val barWidth = slot * 0.44f

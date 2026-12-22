@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.R
 import com.orbit.pedometer.domain.Distance
 import com.orbit.pedometer.domain.Fr
+import com.orbit.pedometer.domain.Insights
 import com.orbit.pedometer.ui.OrbitUiState
 import com.orbit.pedometer.ui.components.Divider
 import com.orbit.pedometer.ui.components.EmptyState
@@ -112,7 +113,26 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                     tint = palette.textSecondary,
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
+            val summary = remember(state.stats.days, month) { Insights.monthSummary(state.stats, month) }
+            Row(modifier = Modifier.fillMaxWidth()) {
+                MonthMetric(
+                    value = Fr.number(summary.totalSteps),
+                    label = stringResource(R.string.month_total),
+                    modifier = Modifier.weight(1f),
+                )
+                MonthMetric(
+                    value = if (summary.trackedDays == 0) "—" else Fr.number(summary.averageSteps),
+                    label = stringResource(R.string.month_average),
+                    modifier = Modifier.weight(1f),
+                )
+                MonthMetric(
+                    value = if (summary.trackedDays == 0) "—" else "${summary.goalDays}/${summary.trackedDays}",
+                    label = stringResource(R.string.month_goals),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
             MonthCalendar(
                 month = month,
                 days = daysMap,
@@ -226,5 +246,22 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
         }
 
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+@Composable
+private fun MonthMetric(value: String, label: String, modifier: Modifier = Modifier) {
+    val palette = LocalOrbitPalette.current
+    Column(modifier) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            color = palette.textPrimary,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted,
+        )
     }
 }

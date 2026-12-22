@@ -1,0 +1,149 @@
+package com.orbit.pedometer.domain
+
+import com.orbit.pedometer.domain.model.DaySteps
+import java.time.LocalDate
+import java.time.YearMonth
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class InsightsTest {
+
+    @Test
+    fun `les salutations couvrent toute la journee`() {
+        assertEquals("Bonne nuit", Insights.greeting(0))
+        assertEquals("Bonne nuit", Insights.greeting(4))
+        assertEquals("Bonjour", Insights.greeting(5))
+        assertEquals("Bonjour", Insights.greeting(11))
+        assertEquals("Bon après-midi", Insights.greeting(12))
+        assertEquals("Bon après-midi", Insights.greeting(17))
+        assertEquals("Bonsoir", Insights.greeting(18))
+        assertEquals("Bonsoir", Insights.greeting(22))
+        assertEquals("Bonne nuit", Insights.greeting(23))
+    }
+
+    @Test
+    fun `une heure hors bornes est ramenee dans la plage`() {
+        assertEquals("Bonne nuit", Insights.greeting(-3))
+        assertEquals("Bonne nuit", Insights.greeting(42))
+    }
+
+    @Test
+    fun `la tendance est nulle sans reference`() {
+        assertNull(Insights.trendPercent(current = 500, previous = 0))
+        assertNull(Insights.trendPercent(current = 0, previous = 0))
+    }
+
+    @Test
+    fun `la tendance se calcule en pourcentage signe`() {
+        assertEquals(50, Insights.trendPercent(1_500, 1_000))
+        assertEquals(-25, Insights.trendPercent(750, 1_000))
+        assertEquals(0, Insights.trendPercent(1_000, 1_000))
+    }
+
+    @Test
+    fun `les niveaux de constance suivent l objectif`() {
+        assertEquals(0, Insights.level(0, 10_000))
+        assertEquals(1, Insights.level(1, 10_000))
+        assertEquals(1, Insights.level(2_499, 10_000))
+        assertEquals(2, Insights.level(2_500, 10_000))
+        assertEquals(3, Insights.level(5_000, 10_000))
+        assertEquals(4, Insights.level(8_000, 10_000))
+        assertEquals(4, Insights.level(20_000, 10_000))
+    }
+
+    @Test
+    fun `un objectif absent ne bloque pas le niveau`() {
+        assertEquals(1, Insights.level(500, 0))
+        assertEquals(0, Insights.level(0, 0))
+    }
+
+    private fun day(date: String, steps: Long, goal: Int = 10_000) =
+        DaySteps(LocalDate.parse(date), steps, goal, activeMillis = steps * 400)
+
+    @Test
+    fun `la grille couvre douze semaines et se termine aujourd hui`() {
+        val today = LocalDate.parse("2026-12-22") // mardi
+        val grid = Insights.constancy(emptyList(), today, weeks = 12)
+
+        assertEquals(12, grid.size)
+        assertTrue(grid.dropLast(1).all { it.size == 7 })
+        val last = grid.last()
+        assertEquals(today, last.last().date)
+        assertEquals(LocalDate.parse("2026-12-21"), last.first().date)
+    }
+
+    @Test
+    fun `les jours a venir sont omis`() {
+        val today = LocalDate.parse("2026-12-23") // mercredi
+        val grid = Insights.constancy(emptyList(), today, weeks = 4)
+
+        val last = grid.last()
+        assertEquals(3, last.size)
+        assertTrue(last.none { it.date.isAfter(today) })
+    }
+
+    @Test
+    fun `les valeurs mesurees alimentent les niveaux`() {
+        val today = LocalDate.parse("2026-12-22")
+        val days = listOf(
+            day("2026-12-20", 0),
+            day("2026-12-21", 9_000),
+            day("2026-12-22", 12_000),
+        )
+        val grid = Insights.constancy(days, today, weeks = 2)
+
+        val cells = grid.flatten().associateBy { it.date }
+        assertEquals(0, cells.getValue(LocalDate.parse("2026-12-20")).level)
+        assertTrue(cells.getValue(LocalDate.parse("2026-12-20")).hasData)
+        assertEquals(4, cells.getValue(LocalDate.parse("2026-12-21")).level)
+        assertEquals(4, cells.getValue(LocalDate.parse("2026-12-22")).level)
+        assertEquals(3, Insights.trackedIn(grid))
+        assertEquals(2, Insights.goalsIn(grid))
+    }
+
+    @Test
+    fun `une journee sans mesure reste vide`() {
+        val today = LocalDate.parse("2026-12-22")
+        val grid = Insights.constancy(listOf(day("2026-12-22", 1_000)), today, weeks = 1)
+
+        val cell = grid.flatten().first { it.date == LocalDate.parse("2026-12-21") }
+        assertFalse(cell.hasData)
+        assertEquals(0, cell.level)
+        assertEquals(1, Insights.trackedIn(grid))
+    }
+
+    @Test
+    fun `un mois vide ne produit aucun chiffre invente`() {
+        val stats = HistoryStats(listOf(day("2026-11-30", 4_000)), LocalDate.parse("2026-12-22"))
+        val summary = Insights.monthSummary(stats, YearMonth.parse("2026-12"))
+
+        assertEquals(0, summary.trackedDays)
+        assertEquals(0L, summary.totalSteps)
+        assertEquals(0L, summary.averageSteps)
+        assertNull(summary.bestDay)
+        assertEquals(0, summary.goalDays)
+    }
+
+    @Test
+    fun `le resume mensuel agrege les journees du mois`() {
+        val stats = HistoryStats(
+            listOf(
+                day("2026-11-30", 9_000),
+                day("2026-12-01", 4_000),
+                day("2026-12-02", 11_000),
+                day("2026-12-03", 6_000),
+            ),
+            LocalDate.parse("2026-12-22"),
+        )
+        val summary = Insights.monthSummary(stats, YearMonth.parse("2026-12"))
+
+        assertEquals(3, summary.trackedDays)
+        assertEquals(21_000L, summary.totalSteps)
+        assertEquals(7_000L, summary.averageSteps)
+        assertEquals(LocalDate.parse("2026-12-02"), summary.bestDay?.date)
+        assertEquals(1, summary.goalDays)
+    }
+}

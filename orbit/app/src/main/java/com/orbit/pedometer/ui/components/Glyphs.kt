@@ -21,7 +21,7 @@ import kotlin.math.sin
 /** Jeu de pictogrammes dessinés à la main, cohérent avec l'identité ORBIT. */
 enum class Glyph {
     HOME, STATS, HISTORY, ACHIEVEMENTS,
-    ROUTE, CLOCK, TARGET, STAR, CALENDAR, EXPORT, TRASH, INFO, CHECK, PAUSE, PLAY,
+    ROUTE, CLOCK, TARGET, STAR, CALENDAR, EXPORT, TRASH, INFO, CHECK, PAUSE, PLAY, FLAME,
 }
 
 @Composable
@@ -35,6 +35,19 @@ fun GlyphIcon(
         val unit = size.minDimension / 24f
         val stroke = Stroke(width = strokeWidth * unit, cap = StrokeCap.Round)
         when (glyph) {
+            Glyph.FLAME -> {
+                val flame = Path().apply {
+                    moveTo(12f * unit, 3.2f * unit)
+                    cubicTo(15.2f * unit, 7.6f * unit, 17.6f * unit, 10.6f * unit, 17.6f * unit, 14f * unit)
+                    cubicTo(17.6f * unit, 18.2f * unit, 15f * unit, 20.6f * unit, 12f * unit, 20.6f * unit)
+                    cubicTo(9f * unit, 20.6f * unit, 6.4f * unit, 18.2f * unit, 6.4f * unit, 14f * unit)
+                    cubicTo(6.4f * unit, 11.4f * unit, 7.9f * unit, 9.4f * unit, 9.4f * unit, 7.9f * unit)
+                    cubicTo(9.7f * unit, 10.1f * unit, 10.7f * unit, 11.2f * unit, 11.9f * unit, 11.6f * unit)
+                    cubicTo(11.5f * unit, 8.9f * unit, 11.5f * unit, 5.8f * unit, 12f * unit, 3.2f * unit)
+                    close()
+                }
+                drawPath(flame, tint)
+            }
             Glyph.HOME -> {
                 drawCircle(tint, radius = 8f * unit, center = center, style = stroke)
                 drawCircle(tint, radius = 2.6f * unit, center = center)

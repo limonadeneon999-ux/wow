@@ -2,7 +2,10 @@ package com.orbit.pedometer.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -95,12 +98,20 @@ class UiAuditTest {
         )
     }
 
-    private fun renderScreen(name: String, dark: Boolean = true, content: @androidx.compose.runtime.Composable () -> Unit) {
+    private fun renderScreen(
+        name: String,
+        dark: Boolean = true,
+        fontScale: Float = 1f,
+        content: @androidx.compose.runtime.Composable () -> Unit,
+    ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            OrbitTheme(darkTheme = dark) {
-                OrbitBackground {
-                    content()
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
+                OrbitTheme(darkTheme = dark) {
+                    OrbitBackground {
+                        content()
+                    }
                 }
             }
         }
@@ -123,7 +134,7 @@ class UiAuditTest {
         val widthDp = with(density) { rootRect.width.toDp() }
         val heightDp = with(density) { rootRect.height.toDp() }
 
-        report.appendLine("=== $name (${if (dark) "sombre" else "clair"}) ===")
+        report.appendLine("=== $name (${if (dark) "sombre" else "clair"}, police x$fontScale) ===")
         report.appendLine("  racine: ${widthDp.value.toInt()} x ${heightDp.value.toInt()} dp, ${nodes.size} nœuds")
         report.appendLine("  débordements horizontaux: ${overflowing.size}")
 
@@ -184,8 +195,8 @@ class UiAuditTest {
         report.clear()
     }
 
-    private fun home(dark: Boolean) {
-        renderScreen("Accueil", dark) {
+    private fun home(dark: Boolean, fontScale: Float = 1f) {
+        renderScreen("Accueil", dark, fontScale) {
             HomeScreen(
                 state = sampleState(),
                 onOpenSettings = {},
@@ -392,4 +403,15 @@ class UiAuditTest {
         dumpReport()
     }
 
+    @Test
+    fun `audit accueil police 1_3`() {
+        home(dark = true, fontScale = 1.3f)
+        dumpReport()
+    }
+
+    @Test
+    fun `audit accueil police 2_0`() {
+        home(dark = false, fontScale = 2f)
+        dumpReport()
+    }
 }

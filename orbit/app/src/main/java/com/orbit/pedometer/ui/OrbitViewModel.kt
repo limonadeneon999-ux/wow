@@ -34,10 +34,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 data class OrbitUiState(
     val loading: Boolean = true,
@@ -50,6 +53,8 @@ data class OrbitUiState(
     val unlockDates: Map<String, Long> = emptyMap(),
     val trackingStatus: TrackingStatus = TrackingStatus.ACTIVE,
     val walkStats: WalkStats = WalkStats.empty(),
+    /** Heure locale (0–23) : sert à la salutation et se rafraîchit chaque minute. */
+    val hour: Int = 12,
 ) {
     val progress: Float
         get() = if (goal <= 0) 0f else (todaySteps.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
@@ -79,6 +84,7 @@ private data class PermissionSnapshot(
 class OrbitViewModel(
     private val container: AppContainer,
     private val appContext: Context,
+    private val clockTickMillis: Long = 60_000L,
 ) : ViewModel() {
 
     private val permissions = MutableStateFlow(permissionSnapshot())
@@ -102,6 +108,14 @@ class OrbitViewModel(
 
     private var waitingForSummary = false
     private var lastTopWalkId: Long? = null
+
+    /** Une impulsion par minute : rafraîchit l'heure et la bascule de journée. */
+    private val minuteTicks = flow {
+        while (true) {
+            emit(Unit)
+            delay(clockTickMillis)
+        }
+    }
 
     val uiState: StateFlow<OrbitUiState> = combine(
         container.stepsRepository.history,
@@ -128,11 +142,12 @@ class OrbitViewModel(
             ),
             walkStats = WalkStats(walks),
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = OrbitUiState(),
-    )
+    }.combine(minuteTicks) { state, _ -> state.refreshedAt(container.clock) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = OrbitUiState(),
+        )
 
     init {
         recoverDraft()
@@ -321,4 +336,21 @@ class OrbitViewModel(
                 initializer { OrbitViewModel(container, context.applicationContext) }
             }
     }
+}
+
+/**
+ * Recalcule l'heure et la journée courante sans relire la base. Retourne
+ * l'instance d'origine quand rien n'a changé, pour ne pas recomposer l'écran.
+ */
+internal fun OrbitUiState.refreshedAt(clock: com.orbit.pedometer.core.Clock): OrbitUiState {
+    val now = LocalDateTime.ofInstant(Instant.ofEpochMilli(clock.nowMillis()), clock.zone())
+    val freshToday = now.toLocalDate()
+    if (freshToday == today && now.hour == hour) return this
+    val freshStats = if (freshToday == today) stats else HistoryStats(stats.days, freshToday)
+    return copy(
+        today = freshToday,
+        hour = now.hour,
+        stats = freshStats,
+        todaySteps = freshStats.todaySteps,
+    )
 }

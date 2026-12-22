@@ -26,6 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -42,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orbit.pedometer.domain.DayPoint
 import com.orbit.pedometer.domain.Fr
+import com.orbit.pedometer.R
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import java.time.LocalDate
 import kotlin.math.PI
@@ -286,11 +290,16 @@ fun HeatmapConstellation(
     val palette = LocalOrbitPalette.current
     val lastMonday = today.minusDays((today.dayOfWeek.value - 1).toLong())
     val firstMonday = lastMonday.minusDays(((weeks - 1) * 7).toLong())
+    val description = stringResource(
+        R.string.heatmap_description,
+        Fr.number(days.values.sum()),
+    )
 
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(112.dp),
+            .height(112.dp)
+            .semantics { contentDescription = description },
     ) {
         val gap = 3.dp.toPx()
         val cell = ((size.width - gap * (weeks - 1)) / weeks).coerceAtMost((size.height - gap * 6) / 7f)

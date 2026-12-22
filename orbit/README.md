@@ -27,6 +27,17 @@ Application native Kotlin + Jetpack Compose + Material 3, **hors ligne**,
 
 ---
 
+## 1 bis. Nouveautés de la V1.3 « Aurore »
+
+- **Salutation horaire** en haut de l'accueil (« Bonjour », « Bon après-midi », « Bonsoir », « Bonne nuit ») avec la date complète.
+- **Pastille de série** : le nombre de jours consécutifs mesurés apparaît dès deux jours.
+- **Carte Constance** : douze semaines de pas en un coup d'œil, une case par jour, échelle à cinq niveaux, légende et état vide explicite.
+- **Barre de jalon** : progression animée vers le prochain seuil de pas (2 500, 5 000, 7 500…).
+- **Historique** : bandeau du mois affiché (total, moyenne, objectifs atteints / jours mesurés).
+- **Vibration légère** au changement d'onglet, jamais ailleurs sans raison.
+- **TalkBack** : le graphique hebdomadaire et la carte de constance s'annoncent avec un résumé chiffré.
+- **Horloge vivante** : l'heure affichée et la bascule de journée à minuit se mettent à jour chaque minute, même sans nouveau pas.
+
 ## 2. Identité visuelle
 
 - Fond sombre bleu nuit avec nébuleuses qui dérivent, arcs orbitaux et
@@ -92,7 +103,7 @@ gradle :app:assembleDebug
 Tests :
 
 ```bash
-gradle :app:testDebugUnitTest          # 179 tests JVM / Robolectric
+gradle :app:testDebugUnitTest --rerun   # 202 tests JVM / Robolectric
 ```
 
 L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
@@ -106,7 +117,7 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 
 ## 5. Tests
 
-179 tests automatisés, tous verts :
+202 tests automatisés, tous verts :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
@@ -129,7 +140,10 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 | `OrbitWidgetProviderTest` | 5 | widget gonflé pour de vrai : pas, objectif, progression plafonnée, clic, distance |
 | `TrackingStatusResolverTest` | 4 | permissions refusées, capteur absent, pause |
 | `UiScreensTest` / `WalkScreenTest` | 15 | rendu des écrans, valeurs affichées, actions remontées |
-| `UiAuditTest` | 14 | rendu au format Pixel 8 (410 × 913 dp) : aucun débordement, zones tactiles ≥ 48 dp, aucune action muette pour TalkBack, sur 7 écrans en clair et en sombre |
+| `InsightsTest` | 12 | salutation horaire, tendance bornée, niveaux de constance, grille de 12 semaines, jours à venir exclus, résumé mensuel |
+| `UiStateRefreshTest` | 3 | heure locale exposée, passage d'heure, bascule de journée à minuit |
+| `InsightsUiTest` | 6 | salutation affichée (matin/soir), pastille de série (≥ 2 jours), résumé de constance annoncé, bandeau mensuel de l'historique |
+| `UiAuditTest` | 16 | rendu au format Pixel 8 (410 × 913 dp) : aucun débordement, zones tactiles ≥ 48 dp, aucune action muette pour TalkBack, sur 7 écrans en clair et en sombre + accueil à police 1,3× et 2,0× |
 
 L'audit d'interface écrit un rapport dans `app/build/reports/ui-audit.txt`.
 
@@ -200,6 +214,6 @@ L'audit complet, avec les commandes et les sorties, est dans
 
 ## 8. Version
 
-- Version : 1.2.1 (code 4) — durcissement fiabilité, accessibilité et sécurité
+- Version : 1.3.0 (code 5) — lecture de la journée : salutation, série, constance, jalons
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)

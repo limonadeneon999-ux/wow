@@ -258,4 +258,18 @@
     <string name="summary_channel_desc">Un seul message par jour, en soirée, si le suivi est actif.</string>
     <string name="summary_title">Votre journée ORBIT</string>
     <string name="summary_text">%1$s pas aujourd\'hui · %2$d %% de votre objectif</string>
+    <!-- V1.3 : lecture de la journée -->
+    <string name="streak_pill_day">Série de %1$d jour</string>
+    <string name="streak_pill_days">Série de %1$d jours</string>
+    <string name="constancy_title">Constance</string>
+    <string name="constancy_subtitle">Douze dernières semaines</string>
+    <string name="constancy_description">%1$d jours mesurés sur douze semaines, %2$d objectifs atteints.</string>
+    <string name="constancy_less">Moins</string>
+    <string name="constancy_more">Plus</string>
+    <string name="month_total">Total</string>
+    <string name="month_average">Moyenne</string>
+    <string name="month_goals">Objectifs</string>
+    <string name="constancy_empty">Vos journées mesurées apparaîtront ici, semaine après semaine.</string>
+    <string name="heatmap_description">Carte des pas sur douze semaines, %1$s pas au total.</string>
+    <string name="week_chart_description">Pas des sept derniers jours, %1$s au total.</string>
 </resources>

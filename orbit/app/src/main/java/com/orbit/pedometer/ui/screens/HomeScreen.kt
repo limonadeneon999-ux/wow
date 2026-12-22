@@ -35,8 +35,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.R
 import com.orbit.pedometer.domain.Fr
+import com.orbit.pedometer.domain.Insights
 import com.orbit.pedometer.sensor.TrackingStatus
 import com.orbit.pedometer.ui.OrbitUiState
+import com.orbit.pedometer.ui.components.ConstancyGrid
 import com.orbit.pedometer.ui.components.Divider
 import com.orbit.pedometer.ui.components.EmptyState
 import com.orbit.pedometer.ui.components.Glyph
@@ -50,6 +52,8 @@ import com.orbit.pedometer.ui.components.OrbitRing
 import com.orbit.pedometer.ui.components.OrbitWordmark
 import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.components.StatTile
+import com.orbit.pedometer.ui.components.StreakPill
+import com.orbit.pedometer.ui.components.ThinProgress
 import com.orbit.pedometer.ui.components.WeekBarChart
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import kotlinx.coroutines.delay
@@ -100,11 +104,15 @@ fun HomeScreen(
         }
 
         Spacer(Modifier.height(10.dp))
-        Text(
-            text = Fr.longDate(state.today),
-            style = MaterialTheme.typography.labelMedium,
-            color = palette.textMuted,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "${Insights.greeting(state.hour)} · ${Fr.longDate(state.today)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.cyan.copy(alpha = 0.9f),
+                modifier = Modifier.weight(1f),
+            )
+            StreakPill(days = state.stats.currentStreak())
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             text = Fr.dayMessage(state.todaySteps, state.goal, state.hasRecordToday),
@@ -267,6 +275,31 @@ fun HomeScreen(
         Spacer(Modifier.height(14.dp))
 
         OrbitCard {
+            SectionHeader(title = stringResource(R.string.constancy_title))
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.constancy_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+            )
+            Spacer(Modifier.height(14.dp))
+            val grid = remember(state.stats.days, state.today) {
+                Insights.constancy(state.stats.days, state.today)
+            }
+            ConstancyGrid(grid = grid)
+            if (state.stats.daysTracked == 0) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.constancy_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        OrbitCard {
             SectionHeader(title = stringResource(R.string.records_title))
             Spacer(Modifier.height(4.dp))
             KeyValueRow(
@@ -294,6 +327,15 @@ fun HomeScreen(
                 reached = state.dailyMilestones,
                 next = state.nextMilestone,
             )
+            state.nextMilestone?.let { next ->
+                val previous = state.dailyMilestones.lastOrNull() ?: 0L
+                val span = (next - previous).coerceAtLeast(1L)
+                Spacer(Modifier.height(14.dp))
+                ThinProgress(
+                    progress = ((state.todaySteps - previous).toFloat() / span.toFloat())
+                        .coerceIn(0f, 1f),
+                )
+            }
             Spacer(Modifier.height(10.dp))
             Text(
                 text = state.nextMilestone?.let {
