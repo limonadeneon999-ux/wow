@@ -32,13 +32,7 @@ fun OrbitBackground(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = LocalOrbitPalette.current
-    val transition = rememberInfiniteTransition(label = "fond")
-    val drift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(22000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "derive",
-    )
+    val drift = rememberDecorativeMotion("derive", periodMillis = 22_000, reverse = true)
 
     Box(
         modifier = modifier.background(
@@ -48,7 +42,8 @@ fun OrbitBackground(
         ),
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val topCenter = Offset(size.width * (0.16f + 0.04f * drift), size.height * 0.06f)
+            val driftValue = drift.value
+            val topCenter = Offset(size.width * (0.16f + 0.04f * driftValue), size.height * 0.06f)
             val topRadius = size.maxDimension * 0.72f
             drawCircle(
                 brush = Brush.radialGradient(
@@ -63,7 +58,7 @@ fun OrbitBackground(
                 center = topCenter,
             )
 
-            val bottomCenter = Offset(size.width * (0.94f - 0.05f * drift), size.height * 0.78f)
+            val bottomCenter = Offset(size.width * (0.94f - 0.05f * driftValue), size.height * 0.78f)
             val bottomRadius = size.maxDimension * 0.62f
             drawCircle(
                 brush = Brush.radialGradient(

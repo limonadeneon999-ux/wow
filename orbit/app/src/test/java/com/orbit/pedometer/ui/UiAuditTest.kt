@@ -346,7 +346,7 @@ class UiAuditTest {
         }
         val tooSmall = clickable.filter { node ->
             val rect = node.boundsInRoot
-            with(composeRule.density) { rect.width.toDp() < 40.dp && rect.height.toDp() < 40.dp }
+            with(composeRule.density) { rect.width.toDp() < 48.dp && rect.height.toDp() < 48.dp }
         }
         report.appendLine("=== Zones tactiles ===")
         report.appendLine("  interactifs: ${clickable.size}, trop petits: ${tooSmall.size}")

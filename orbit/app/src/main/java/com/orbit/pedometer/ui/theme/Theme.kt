@@ -8,10 +8,14 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import com.orbit.pedometer.ui.components.LocalReduceMotion
 import androidx.core.view.WindowCompat
 
 private val OrbitShapes = Shapes(
@@ -76,7 +80,21 @@ fun OrbitTheme(
         }
     }
 
-    CompositionLocalProvider(LocalOrbitPalette provides palette) {
+    val context = LocalContext.current
+    val reduceMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
+
+    CompositionLocalProvider(
+        LocalOrbitPalette provides palette,
+        LocalReduceMotion provides reduceMotion,
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = OrbitTypography,

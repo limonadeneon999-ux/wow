@@ -358,7 +358,7 @@ private fun StepButton(
     val palette = LocalOrbitPalette.current
     Box(
         modifier = Modifier
-            .size(46.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(palette.surfaceHigh)
             .clickable(role = Role.Button, enabled = enabled, onClick = onClick)

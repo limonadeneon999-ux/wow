@@ -118,7 +118,7 @@ private fun WalkHeader(onBack: () -> Unit, snapshot: WalkSnapshot) {
         Box(
             modifier = Modifier
                 .pressScale(interaction, pressedScale = 0.9f)
-                .size(42.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(palette.surface.copy(alpha = if (palette.isDark) 0.75f else 1f))
                 .clickable(

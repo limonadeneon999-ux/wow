@@ -164,7 +164,11 @@ foulée, suivi suspendu.
   onglets ; pilule de navigation qui glisse ; retour haptique sur les actions
   importantes.
 - Accessibilité : descriptions pour TalkBack sur le compteur, les boutons
-  d'objectif et les onglets, tailles tactiles ≥ 44 dp, contrastes vérifiés.
+  d'objectif et les onglets, cibles tactiles ≥ 48 dp vérifiées par test,
+  contrastes AA en mode clair et sombre.
+- Réduction des animations : si l'utilisateur désactive les animations dans
+  Android, les animations décoratives (nébuleuses, poussière d'étoiles) sont
+  figées via `LocalReduceMotion`.
 
 ### Performance
 

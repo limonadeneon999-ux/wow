@@ -9,6 +9,9 @@ Elles ont guidé l'audit et la refonte d'ORBIT.
 | `jetpack-compose-performance/` | github.com/android/skills (Google) | stabilité, phase deferral, animations, mesure |
 | `navigation-3/` | github.com/android/skills (Google) | navigation moderne, transitions, état |
 | `testing-setup/` | github.com/android/skills (Google) | tests unitaires et tests d'interface Compose |
+| `mobile-android-design/` | github.com/wshobson/agents | Material 3, cibles tactiles 48 dp, descriptions, état hissé |
+| `accessibility-compliance/` | github.com/wshobson/agents | WCAG 2.2 AA, TalkBack, réduction des animations |
+| `design-system-patterns/` | github.com/wshobson/agents | échelles, tokens, cohérence des composants |
 
 ## Règles appliquées concrètement
 
@@ -38,6 +41,15 @@ Elles ont guidé l'audit et la refonte d'ORBIT.
 - Transitions unifiées : fondu + glissement vertical à l'entrée, fondu +
   glissement inverse à la sortie.
 - Barre inférieure flottante avec pilule animée, rôle `Tab` pour TalkBack.
+
+### Accessibilité (accessibility-compliance)
+- Cibles tactiles portées à **48 dp** (bouton paramètres, retour marche, ±
+  objectif) et vérifiées automatiquement.
+- `contentDescription` sur chaque action sans texte visible.
+- **Réduction des animations** : si l'utilisateur désactive les animations
+  dans Android (`ANIMATOR_DURATION_SCALE = 0`), les animations décoratives du
+  fond et de la poussière d'étoiles sont figées (`LocalReduceMotion`).
+- Contrastes AA en mode sombre et en mode clair (palette claire assombrie).
 
 ### Tests
 - Moteurs purs testés sur JVM (pas de mock).

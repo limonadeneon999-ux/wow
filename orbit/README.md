@@ -38,6 +38,8 @@ Application native Kotlin + Jetpack Compose + Material 3, **hors ligne**,
   à l'autre.
 - Transitions d'écran en fondu croisé + léger glissement vertical.
 - Mode clair complet, contrastes vérifiés (WCAG AA sur les textes).
+- Cibles tactiles de 48 dp, descriptions TalkBack, et respect du réglage
+  Android « supprimer les animations ».
 
 Toutes les animations sont peintes par Compose pendant que l'écran est allumé :
 aucune animation ne réveille le processeur en arrière-plan.

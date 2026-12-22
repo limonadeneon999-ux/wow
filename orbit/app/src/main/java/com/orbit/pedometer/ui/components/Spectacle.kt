@@ -43,6 +43,9 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -96,17 +99,12 @@ fun Starfield(modifier: Modifier = Modifier, count: Int = 46) {
     val palette = LocalOrbitPalette.current
     val starColor = if (palette.isDark) Color.White else palette.violet
     val alphaScale = if (palette.isDark) 1f else 0.45f
-    val transition = rememberInfiniteTransition(label = "etoiles")
-    val time by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(40000, easing = LinearEasing), RepeatMode.Restart),
-        label = "temps",
-    )
+    val time = rememberDecorativeMotion("temps", periodMillis = 40_000, restingValue = 0f)
     Canvas(modifier) {
+        val timeValue = time.value
         stars.forEach { star ->
-            val twinkle = 0.55f + 0.45f * sin(time * 6.28f * 2f * star.speed + star.phase)
-            val y = (star.y + time * star.speed * 0.05f) % 1f
+            val twinkle = 0.55f + 0.45f * sin(timeValue * 6.28f * 2f * star.speed + star.phase)
+            val y = (star.y + timeValue * star.speed * 0.05f) % 1f
             drawCircle(
                 color = starColor.copy(alpha = (star.alpha * twinkle * alphaScale).coerceIn(0f, 1f)),
                 radius = star.radiusDp.dp.toPx(),
@@ -414,4 +412,32 @@ fun PrimaryActionButton(
             )
         }
     }
+}
+
+/** Vrai si l'utilisateur a demandé la suppression des animations dans Android. */
+val LocalReduceMotion = staticCompositionLocalOf { false }
+
+/**
+ * Animation décorative en boucle (0..1). Figée quand les animations système
+ * sont désactivées : plus aucun cycle d'animation, donc aucune batterie
+ * consommée pour du décor.
+ */
+@Composable
+fun rememberDecorativeMotion(
+    label: String,
+    periodMillis: Int,
+    reverse: Boolean = false,
+    restingValue: Float = 0.5f,
+): State<Float> {
+    if (LocalReduceMotion.current) return remember { mutableStateOf(restingValue) }
+    val transition = rememberInfiniteTransition(label = label)
+    return transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(periodMillis, easing = LinearEasing),
+            repeatMode = if (reverse) RepeatMode.Reverse else RepeatMode.Restart,
+        ),
+        label = label,
+    )
 }
