@@ -423,3 +423,20 @@ pendant que l'interface collecte (`WhileSubscribed(5_000)`).
 Tests : `InsightsTest` (12), `UiStateRefreshTest` (3), `InsightsUiTest` (6),
 plus deux passes d'audit d'interface à police 1,3× et 2,0×.
 
+## 11. Profil de la semaine et repères (V1.4)
+
+- `Insights.medianSteps(days)` : médiane, insensible à une journée
+  exceptionnelle ; `null` sans mesure (l'écran affiche alors « Aucune donnée »).
+- `Insights.weekdayProfile(days, today)` : sept entrées lundi → dimanche avec
+  moyenne des seules journées mesurées, nombre de jours et indicateur
+  « aujourd'hui ». Les jours vides restent à zéro avec `hasData = false`.
+- `Insights.remainingToGoal` / `goalPercent` : jamais négatifs, jamais plafonnés.
+- `Fr.signedPercent` : « +12 % », « −8 % » (moins typographique), « — » si non
+  comparable.
+- Interface : `WeekdayProfileChart` (7 barres, hauteur relative, aujourd'hui en
+  cyan, jours sans mesure en tiret de 3 dp) ; légende « Encore N pas » +
+  « vs hier » ; pastille « Objectif atteint » ; ligne « Meilleur jour du mois » ;
+  pastille « Presque » ; bouton « Rétablir 0,72 m ».
+- Accessibilité : `heading()` sur les titres des cinq écrans, description
+  fusionnée par carte de réussite.
+

@@ -262,3 +262,43 @@ build/reports/ui-audit.txt
 - `apksigner verify` → OK (schéma v2, clé de debug) ; `zipalign -c 4` → OK ;
   `sha256sum -c dist/SHA256SUMS` → OK.
 
+---
+
+# Journal — V1.4 « Profil »
+
+Suite de la campagne de 300 améliorations (registre : `docs/AMELIORATIONS-REGISTRE.md`).
+
+## Livré (améliorations 23 à 40)
+
+- Domaine : médiane robuste (`medianSteps`), profil de la semaine
+  (`weekdayProfile` + `WeekdayStat`), pas restants (`remainingToGoal`),
+  pourcentage non plafonné (`goalPercent`), pourcentage signé typographique
+  (`Fr.signedPercent`), nom de jour (`Fr.weekdayName`).
+- Statistiques : carte « Journée type » (médiane réelle + 7 barres, aujourd'hui
+  en cyan, jours sans mesure en tiret) avec description TalkBack.
+- Accueil : « Encore N pas » + tendance « vs hier » sous le cercle, ou pastille
+  « Objectif atteint » en turquoise avec coche.
+- Historique : ligne « Meilleur jour du mois » avec la date.
+- Réussites : pastille « Presque » à partir de 80 %, description vocale par carte.
+- Réglages : « Rétablir 0,72 m » quand la foulée a été modifiée.
+- TalkBack : titres d'écran en `heading()` (accueil, statistiques, historique,
+  réussites, paramètres).
+- Tests : 6 tests domaine/formateurs + 6 tests d'interface supplémentaires.
+
+## Résultats réels
+
+```
+./gradlew :app:testDebugUnitTest --rerun
+214 tests, 26 classes, 0 échec, 0 ignoré        (202 avant)
+
+build/reports/ui-audit.txt
+16 passes, 0 débordement, 0 zone tactile < 48 dp, 0 action muette
+```
+
+## Version
+
+- **1.4.0 (code 6)**, `minSdk` 26, `targetSdk` 35.
+- APK : `dist/ORBIT-Pedometer-debug.apk`, 38 477 696 octets.
+- SHA-256 : `53ed973ae2e258077d450751b9ca6b2575b73c09e8e464e124467f1a60309c00`
+- `apksigner verify` OK (v2), `zipalign -c 4` OK, `sha256sum -c` OK.
+
