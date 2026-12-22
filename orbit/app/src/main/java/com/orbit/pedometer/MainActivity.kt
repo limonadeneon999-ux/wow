@@ -181,6 +181,8 @@ private fun OrbitApp(
     val achievementPrefix = stringResource(R.string.achievement_snackbar)
     val exportSuccess = stringResource(R.string.export_success)
     val exportFailure = stringResource(R.string.export_failure)
+    val importSuccess = stringResource(R.string.import_success)
+    val importFailure = stringResource(R.string.import_failure)
     val dataDeleted = stringResource(R.string.data_deleted)
     val walkRecovered = stringResource(R.string.walk_recovered)
     val prefsReset = stringResource(R.string.reset_prefs_done)
@@ -220,6 +222,18 @@ private fun OrbitApp(
     val exportWalksLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv"),
     ) { uri -> uri?.let { viewModel.exportWalksCsv(context.contentResolver, it) } }
+
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> uri?.let { viewModel.exportJson(context.contentResolver, it) } }
+
+    val exportGpxLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/gpx+xml"),
+    ) { uri -> uri?.let { viewModel.exportGpx(context.contentResolver, it) } }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let { viewModel.importFile(context.contentResolver, it) } }
 
 
     val requestTracking: () -> Unit = {
@@ -274,6 +288,16 @@ private fun OrbitApp(
                 OrbitEvent.DataDeleted -> snackbarHostState.showSnackbar(dataDeleted)
                 OrbitEvent.PreferencesReset -> snackbarHostState.showSnackbar(prefsReset)
                 OrbitEvent.WalkRecovered -> snackbarHostState.showSnackbar(walkRecovered)
+                is OrbitEvent.ImportFinished ->
+                    snackbarHostState.showSnackbar(
+                        if (event.success) {
+                            importSuccess.format(event.days) +
+                                if (event.rejected > 0) " · ${event.rejected} ligne(s) ignorée(s)" else ""
+                        } else {
+                            importFailure
+                        },
+                    )
+                is OrbitEvent.MaintenanceFinished -> snackbarHostState.showSnackbar(event.report)
             }
         }
     }
@@ -338,6 +362,15 @@ private fun OrbitApp(
                         onResumeTracking = { viewModel.setPaused(false) },
                         onOpenStats = { navController.navigate(OrbitDestination.STATS.route) },
                         onOpenWalk = { navController.navigate(WALK_ROUTE) },
+                        onShareDay = {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, viewModel.shareText(viewModel.dayShareText()))
+                            }
+                            context.startActivity(
+                                Intent.createChooser(send, context.getString(R.string.share_chooser)),
+                            )
+                        },
                         onOpenFocus = { navController.navigate(FOCUS_ROUTE) },
                         walkActive = walkState.active,
                         celebrationTick = celebrationTick,
@@ -429,10 +462,19 @@ private fun OrbitApp(
                         onSetPaused = viewModel::setPaused,
                         onExport = { exportLauncher.launch(viewModel.csvFileName()) },
                         onExportWalks = { exportWalksLauncher.launch(viewModel.walksCsvFileName()) },
+                        onExportJson = { exportJsonLauncher.launch(viewModel.jsonFileName()) },
+                        onExportGpx = { exportGpxLauncher.launch(viewModel.gpxFileName()) },
+                        onImport = {
+                            importLauncher.launch(
+                                arrayOf("text/csv", "text/comma-separated-values", "application/json", "text/plain"),
+                            )
+                        },
+                        onRunMaintenance = viewModel::runMaintenance,
                         onDeleteAll = viewModel::deleteAllData,
                         onResetPreferences = viewModel::resetPreferences,
                         onSetMapMode = viewModel::setMapMode,
                         onSetRetention = viewModel::setRetentionYears,
+                        onSetMaxStoredDays = viewModel::setMaxStoredDays,
                         onResetAchievements = viewModel::resetAchievements,
                         onOpenPrivacy = { navController.navigate(PRIVACY_ROUTE) },
                         onOpenChangelog = { navController.navigate(CHANGELOG_ROUTE) },

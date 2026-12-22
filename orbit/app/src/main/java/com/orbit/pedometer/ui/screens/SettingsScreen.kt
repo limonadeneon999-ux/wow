@@ -96,10 +96,15 @@ fun SettingsScreen(
     onSetPaused: (Boolean) -> Unit,
     onExport: () -> Unit,
     onExportWalks: () -> Unit = {},
+    onExportJson: () -> Unit = {},
+    onExportGpx: () -> Unit = {},
+    onImport: () -> Unit = {},
+    onRunMaintenance: () -> Unit = {},
     onDeleteAll: () -> Unit,
     onResetPreferences: () -> Unit,
     onSetMapMode: (MapMode) -> Unit = {},
     onSetRetention: (Int) -> Unit = {},
+    onSetMaxStoredDays: (Int) -> Unit = {},
     onResetAchievements: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
     onOpenChangelog: () -> Unit = {},
@@ -443,6 +448,70 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_export_walks_hint),
                 tint = palette.violet,
                 onClick = onExportWalks,
+            )
+            Divider()
+            ActionRow(
+                glyph = Glyph.EXPORT,
+                title = stringResource(R.string.settings_export_json),
+                subtitle = stringResource(R.string.settings_export_json_hint),
+                tint = palette.cyan,
+                onClick = onExportJson,
+            )
+            Divider()
+            ActionRow(
+                glyph = Glyph.ROUTE,
+                title = stringResource(R.string.settings_export_gpx),
+                subtitle = stringResource(R.string.settings_export_gpx_hint),
+                tint = palette.violet,
+                onClick = onExportGpx,
+            )
+            Divider()
+            ActionRow(
+                glyph = Glyph.IMPORT,
+                title = stringResource(R.string.settings_import),
+                subtitle = stringResource(R.string.settings_import_hint),
+                tint = palette.violet,
+                onClick = onImport,
+            )
+            Divider()
+            ActionRow(
+                glyph = Glyph.RESET,
+                title = stringResource(R.string.settings_maintenance),
+                subtitle = stringResource(R.string.settings_maintenance_hint),
+                tint = palette.textSecondary,
+                onClick = onRunMaintenance,
+            )
+            Divider()
+            ActionRow(
+                glyph = Glyph.CALENDAR,
+                title = stringResource(R.string.settings_retention_label),
+                subtitle = if (settings.retentionYears == 0) {
+                    stringResource(R.string.settings_retention_unlimited)
+                } else {
+                    stringResource(R.string.settings_retention_years, settings.retentionYears)
+                },
+                tint = palette.cyan,
+                onClick = {
+                    val options = UserSettings.RETENTION_OPTIONS
+                    val next = options[(options.indexOf(settings.retentionYears) + 1) % options.size]
+                    onSetRetention(next)
+                },
+            )
+            Divider()
+            ActionRow(
+                glyph = Glyph.CALENDAR,
+                title = stringResource(R.string.settings_storage_label),
+                subtitle = if (settings.maxStoredDays == 0) {
+                    stringResource(R.string.settings_storage_unlimited)
+                } else {
+                    stringResource(R.string.settings_storage_cap_days, settings.maxStoredDays)
+                },
+                tint = palette.cyan,
+                onClick = {
+                    val options = UserSettings.STORAGE_OPTIONS
+                    val next = options[(options.indexOf(settings.maxStoredDays) + 1) % options.size]
+                    onSetMaxStoredDays(next)
+                },
             )
             Divider()
             ActionRow(

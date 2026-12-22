@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.orbit.pedometer.data.db.OrbitDatabase
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,7 +42,7 @@ class MigrationTest {
     fun `migration 2 vers 3 conserve les marches existantes`() {
         createVersion2()
 
-        val db = openWith(OrbitDatabase.MIGRATION_2_3)
+        val db = openWith(OrbitDatabase.MIGRATION_2_3, OrbitDatabase.MIGRATION_3_4)
 
         db.openHelper.readableDatabase.query("SELECT id, steps, distanceMeters, movingMillis, maxSpeedMps FROM walk_sessions")
             .use { cursor ->
@@ -65,7 +66,7 @@ class MigrationTest {
     fun `migration 2 vers 3 garde l'etat du compteur`() {
         createVersion2()
 
-        val db = openWith(OrbitDatabase.MIGRATION_2_3)
+        val db = openWith(OrbitDatabase.MIGRATION_2_3, OrbitDatabase.MIGRATION_3_4)
 
         db.openHelper.readableDatabase.query("SELECT todaySteps, lastSensorValue FROM tracker_state").use { cursor ->
             assertEquals(1, cursor.count)
@@ -74,6 +75,83 @@ class MigrationTest {
             assertEquals(98_765.0, cursor.getDouble(1), 0.001)
         }
         db.close()
+    }
+
+
+    @Test
+    fun `migration 3 vers 4 ajoute le titre sans perdre le trace`() {
+        createVersion3()
+
+        val db = openWith(OrbitDatabase.MIGRATION_3_4)
+
+        db.openHelper.readableDatabase
+            .query("SELECT id, steps, title FROM walk_sessions")
+            .use { cursor ->
+                assertEquals(1, cursor.count)
+                cursor.moveToFirst()
+                assertEquals(1L, cursor.getLong(0))
+                assertEquals(1_200L, cursor.getLong(1))
+                assertTrue(cursor.isNull(2))
+            }
+        db.close()
+    }
+
+    @Test
+    fun `chaine 1 vers 4 conserve l historique de pas`() {
+        createVersion1()
+
+        val db = openWith(
+            OrbitDatabase.MIGRATION_1_2,
+            OrbitDatabase.MIGRATION_2_3,
+            OrbitDatabase.MIGRATION_3_4,
+        )
+
+        db.openHelper.readableDatabase.query("SELECT steps FROM day_records").use { cursor ->
+            assertEquals(1, cursor.count)
+            cursor.moveToFirst()
+            assertEquals(7_777L, cursor.getLong(0))
+        }
+        db.openHelper.readableDatabase.query("PRAGMA table_info('walk_sessions')").use { cursor ->
+            val columns = mutableListOf<String>()
+            while (cursor.moveToNext()) columns += cursor.getString(1)
+            assertTrue(columns.contains("movingMillis"))
+            assertTrue(columns.contains("maxSpeedMps"))
+            assertTrue(columns.contains("title"))
+        }
+        db.close()
+    }
+
+    /** Base de version 1 : aucune table de marches. */
+    private fun createVersion1() {
+        val file = context.getDatabasePath(DB)
+        file.parentFile?.mkdirs()
+        val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
+        VERSION_1_SCHEMA.forEach(raw::execSQL)
+        raw.execSQL(
+            "CREATE TABLE IF NOT EXISTS room_master_table " +
+                "(id INTEGER PRIMARY KEY, identity_hash TEXT)",
+        )
+        raw.execSQL(
+            "INSERT OR REPLACE INTO room_master_table (id, identity_hash) " +
+                "VALUES (42, '$VERSION_1_IDENTITY')",
+        )
+        raw.version = 1
+        raw.execSQL(
+            "INSERT INTO day_records (date, steps, goal, activeMillis, approximate, updatedAt) " +
+                "VALUES ('2026-12-19', 7777, 10000, 1800000, 0, 1700000000000)",
+        )
+        raw.close()
+    }
+
+    /** Base de version 3 : marches sans titre. */
+    private fun createVersion3() {
+        createVersion2()
+        val file = context.getDatabasePath(DB)
+        val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
+        raw.execSQL("ALTER TABLE `walk_sessions` ADD COLUMN `movingMillis` INTEGER NOT NULL DEFAULT 0")
+        raw.execSQL("ALTER TABLE `walk_sessions` ADD COLUMN `maxSpeedMps` REAL NOT NULL DEFAULT 0")
+        raw.version = 3
+        raw.close()
     }
 
     private fun openWith(vararg migrations: Migration): OrbitDatabase =
@@ -120,6 +198,21 @@ class MigrationTest {
 
     private companion object {
         const val DB = "orbit-migration-test.db"
+
+        /** Identité du schéma 1 (`app/schemas/.../1.json`). */
+        const val VERSION_1_IDENTITY = "4bb6b5ddd456adcfc94724f79c88da1f"
+
+        val VERSION_1_SCHEMA = listOf(
+            "CREATE TABLE IF NOT EXISTS `day_records` (`date` TEXT NOT NULL, `steps` INTEGER " +
+                "NOT NULL, `goal` INTEGER NOT NULL, `activeMillis` INTEGER NOT NULL, " +
+                "`approximate` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`date`))",
+            "CREATE TABLE IF NOT EXISTS `tracker_state` (`id` INTEGER NOT NULL, `day` TEXT " +
+                "NOT NULL, `todaySteps` INTEGER NOT NULL, `activeMillis` INTEGER NOT NULL, " +
+                "`lastSensorValue` REAL, `lastEventMillis` INTEGER NOT NULL, `bootMarker` " +
+                "INTEGER, `approximateToday` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `achievement_unlocks` (`id` TEXT NOT NULL, " +
+                "`unlockedAtEpochDay` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
 
         /** Identité du schéma 2 (`app/schemas/.../2.json`). */
         const val VERSION_2_IDENTITY = "5d2199427596fa25547df10910428848"

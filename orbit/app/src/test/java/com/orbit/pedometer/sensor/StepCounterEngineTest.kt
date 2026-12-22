@@ -167,6 +167,17 @@ class StepCounterEngineTest {
     }
 
     @Test
+    fun `une valeur au-dela du double du maximum quotidien est traitee comme un reset`() {
+        val first = engine.onReading(freshState(), reading(1_000f, 1_000L), day)
+        // 900 000 dépasse 2 × 200 000 : lecture impossible, traitée en remise à zéro.
+        val jump = engine.onReading(first.state, reading(900_000f, 61_000L), day)
+
+        assertTrue(jump.approximate)
+        assertTrue("le compteur du jour ne peut pas absorber la valeur brute", jump.delta <= 200_000L)
+        assertEquals(900_000f, jump.state.lastSensorValue!!, 0.001f)
+    }
+
+    @Test
     fun `temps actif calcule sur une cadence de marche normale`() {
         val first = engine.onReading(freshState(), reading(0f, 1_000L), day)
         // 60 pas en 60 secondes = 60 pas/minute.

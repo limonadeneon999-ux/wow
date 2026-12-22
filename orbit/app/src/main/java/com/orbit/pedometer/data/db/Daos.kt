@@ -37,6 +37,9 @@ interface DayRecordDao {
     suspend fun deleteAll()
 
     /** Purge de rétention : supprime les journées antérieures à [date]. */
+    @Query("DELETE FROM day_records WHERE date NOT IN (SELECT date FROM day_records ORDER BY date DESC LIMIT :maxDays)")
+    suspend fun deleteBeyond(maxDays: Int): Int
+
     @Query("DELETE FROM day_records WHERE date < :date")
     suspend fun deleteBefore(date: String): Int
 }
@@ -69,6 +72,12 @@ interface WalkSessionDao {
 
     @Query("DELETE FROM walk_sessions WHERE startedAt = :startedAt")
     suspend fun deleteByStartedAt(startedAt: Long)
+
+    @Query("UPDATE walk_sessions SET title = :title WHERE id = :id")
+    suspend fun rename(id: Long, title: String?)
+
+    @Query("DELETE FROM walk_sessions WHERE id = :id")
+    suspend fun deleteById(id: Long)
 
     @Query("DELETE FROM walk_sessions")
     suspend fun deleteAll()

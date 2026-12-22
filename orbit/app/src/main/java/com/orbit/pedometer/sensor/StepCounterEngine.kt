@@ -1,5 +1,7 @@
 package com.orbit.pedometer.sensor
 
+import com.orbit.pedometer.domain.ClockCoherence
+
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.min
@@ -89,6 +91,11 @@ class StepCounterEngine(
 ) {
     private val millisPerStepEstimate = 1_000L
 
+    companion object {
+        /** Au-delà, une valeur cumulée n'est pas crédible (protection 277). */
+        const val MAX_STEPS_PER_DAY = 200_000L
+    }
+
     fun onReading(state: TrackerState, reading: SensorReading, today: LocalDate): StepUpdate {
         if (!reading.value.isFinite() || reading.value < 0f) {
             return StepUpdate(state, 0L, emptyList(), false, false, IgnoreReason.INVALID_VALUE)
@@ -103,10 +110,19 @@ class StepCounterEngine(
             abs(reading.bootMarker - work.bootMarker!!) > bootToleranceMs
 
         val previous = work.lastSensorValue
+        // Une valeur cumulée au-delà du double du maximum quotidien ne peut pas
+        // être une lecture continue : elle est traitée comme une remise à zéro
+        // (puis plafonnée), plutôt que de gonfler le compteur du jour.
+        val impossible = ClockCoherence.isImpossibleReading(reading.value, MAX_STEPS_PER_DAY)
         var reset = false
         var rawDelta: Long = 0L
         when {
             previous == null -> rawDelta = 0L
+            impossible -> {
+                rawDelta = reading.value.roundToLong()
+                reset = true
+                approximate = true
+            }
             // Après un redémarrage, la valeur cumulée couvre une période que
             // l'on ne connaît pas : elle est comptée, mais marquée estimée.
             bootChanged -> {

@@ -21,7 +21,7 @@ import kotlin.math.sin
 /** Jeu de pictogrammes dessinés à la main, cohérent avec l'identité ORBIT. */
 enum class Glyph {
     HOME, STATS, HISTORY, ACHIEVEMENTS,
-    ROUTE, CLOCK, TARGET, STAR, CALENDAR, EXPORT, TRASH, INFO, CHECK, PAUSE, PLAY, FLAME, RESET,
+    ROUTE, CLOCK, TARGET, STAR, CALENDAR, EXPORT, IMPORT, TRASH, INFO, CHECK, PAUSE, PLAY, FLAME, RESET,
 }
 
 @Composable
@@ -177,6 +177,37 @@ fun GlyphIcon(
                     color = tint,
                     start = Offset(16f * unit, 3f * unit),
                     end = Offset(16f * unit, 6.5f * unit),
+                    strokeWidth = strokeWidth * unit,
+                    cap = StrokeCap.Round,
+                )
+            }
+            Glyph.IMPORT -> {
+                // Même flèche que l'export, retournée vers le bas : le sens se lit d'un coup d'œil.
+                drawLine(
+                    color = tint,
+                    start = Offset(12f * unit, 4f * unit),
+                    end = Offset(12f * unit, 15f * unit),
+                    strokeWidth = strokeWidth * unit,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(8f * unit, 11f * unit),
+                    end = Offset(12f * unit, 15f * unit),
+                    strokeWidth = strokeWidth * unit,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(16f * unit, 11f * unit),
+                    end = Offset(12f * unit, 15f * unit),
+                    strokeWidth = strokeWidth * unit,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(5f * unit, 19f * unit),
+                    end = Offset(19f * unit, 19f * unit),
                     strokeWidth = strokeWidth * unit,
                     cap = StrokeCap.Round,
                 )

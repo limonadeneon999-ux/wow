@@ -11,6 +11,20 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "1.9.10",
+            date = "2026-12-22",
+            items = listOf(
+                "Import d'une sauvegarde CSV ou JSON, avec lignes ignorées comptées.",
+                "Export JSON et export GPX des tracés réellement enregistrés.",
+                "Plafond de l'historique et rétention désormais réglables à l'écran.",
+                "Entretien de la base : intégrité, purge et compactage en un geste.",
+                "Objectif du jour conservé même quand le capteur envoie de nouveaux pas.",
+                "Curseur de longueur de foulée : écritures regroupées, disque épargné.",
+                "Lecture de capteur aberrante traitée en remise à zéro, jamais additionnée.",
+                "Tests : migrations Room 1→4, kill du service, Import/Export, paysage.",
+            ),
+        ),
+        ChangelogEntry(
             version = "1.9.9",
             date = "2026-12-22",
             items = listOf(

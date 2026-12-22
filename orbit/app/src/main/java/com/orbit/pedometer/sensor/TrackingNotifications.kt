@@ -82,6 +82,28 @@ object TrackingNotifications {
         manager.notify(SUMMARY_ID, notification)
     }
 
+    /** Rappel unique après plusieurs jours sans données, à la place du bilan. */
+    fun dataGap(context: Context, message: String) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val openIntent = PendingIntent.getActivity(
+            context,
+            4,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_SUMMARY)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.summary_title))
+            .setContentText(message)
+            .setContentIntent(openIntent)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        manager.notify(SUMMARY_ID, notification)
+    }
+
     fun tracking(
         context: Context,
         steps: Long,

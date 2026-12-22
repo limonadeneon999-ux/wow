@@ -58,6 +58,8 @@ data class WalkRecord(
     val movingMillis: Long = 0L,
     val maxSpeedMps: Double = 0.0,
     val usedGps: Boolean = false,
+    /** Nom donné par l'utilisateur ; vide = nom déduit de la date. */
+    val title: String? = null,
 ) {
     val distanceKm: Double get() = distanceMeters / 1000.0
     val averageSpeedKmh: Double get() = averageSpeedMps * 3.6

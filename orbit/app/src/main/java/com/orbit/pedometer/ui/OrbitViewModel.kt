@@ -11,6 +11,12 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.orbit.pedometer.core.ApkFingerprint
 import com.orbit.pedometer.core.OrbitLog
 import com.orbit.pedometer.data.db.DatabaseHealth
+import com.orbit.pedometer.data.export.CsvImporter
+import com.orbit.pedometer.data.export.ExportPeriod
+import com.orbit.pedometer.data.export.JsonCodec
+import com.orbit.pedometer.domain.DayLabel
+import com.orbit.pedometer.domain.walk.Gpx
+import com.orbit.pedometer.domain.walk.ShareSummary
 import com.orbit.pedometer.walk.OrphanDrafts
 import com.orbit.pedometer.core.AppContainer
 import com.orbit.pedometer.data.prefs.MapMode
@@ -25,6 +31,7 @@ import com.orbit.pedometer.domain.WalkStats
 import com.orbit.pedometer.domain.walk.WalkRecord
 import com.orbit.pedometer.domain.walk.WalkSnapshot
 import com.orbit.pedometer.sensor.ActivityRecognitionPermission
+import com.orbit.pedometer.sensor.SensorArbitration
 import com.orbit.pedometer.sensor.SensorLabel
 import com.orbit.pedometer.sensor.SensorSupport
 import com.orbit.pedometer.sensor.StepTrackingService
@@ -95,6 +102,8 @@ sealed interface OrbitEvent {
     data object DataDeleted : OrbitEvent
     data object PreferencesReset : OrbitEvent
     data object WalkRecovered : OrbitEvent
+    data class ImportFinished(val success: Boolean, val days: Int, val rejected: Int) : OrbitEvent
+    data class MaintenanceFinished(val report: String) : OrbitEvent
 }
 
 private data class PermissionSnapshot(
@@ -156,10 +165,11 @@ class OrbitViewModel(
             stats = stats,
             achievements = Achievements.evaluate(stats),
             unlockDates = unlocks,
-            sensorLabel = SensorLabel.detect(
-                counter = SensorSupport.hasStepCounter(appContext),
-                detector = SensorSupport.hasStepDetector(appContext),
-            ),
+            sensorLabel = when (SensorSupport.arbitration(appContext).source) {
+                SensorArbitration.Source.COUNTER -> SensorLabel.COUNTER
+                SensorArbitration.Source.DETECTOR -> SensorLabel.DETECTOR_ONLY
+                SensorArbitration.Source.NONE -> SensorLabel.NONE
+            },
             trackingStatus = TrackingStatusResolver.resolve(
                 hasSensor = perms.hasSensor,
                 hasPermission = perms.hasPermission,
@@ -311,6 +321,14 @@ class OrbitViewModel(
         }
     }
 
+    /** Plafond de conservation : appliqué tout de suite, sans attendre un redémarrage. */
+    fun setMaxStoredDays(days: Int) {
+        viewModelScope.launch {
+            container.settingsRepository.setMaxStoredDays(days)
+            container.stepsRepository.enforceSizeLimit(UserSettings.sanitizeMaxDays(days))
+        }
+    }
+
     fun setHighContrast(enabled: Boolean) {
         viewModelScope.launch { container.settingsRepository.setHighContrast(enabled) }
     }
@@ -328,7 +346,7 @@ class OrbitViewModel(
     }
 
     fun setStride(meters: Double) {
-        viewModelScope.launch { container.settingsRepository.setStrideMeters(meters) }
+        container.strideWriter.submit(meters)
     }
 
     fun setPaused(paused: Boolean) {
@@ -362,22 +380,147 @@ class OrbitViewModel(
         }
     }
 
+    /** Export JSON : même contenu que le CSV, dans un format relisible. */
+    fun exportJson(resolver: ContentResolver, uri: Uri, period: ExportPeriod = ExportPeriod.Month) {
+        viewModelScope.launch {
+            val today = container.clock.today()
+            val days = ExportPeriod.filter(container.stepsRepository.snapshot(), period, today)
+            val result = runCatching {
+                resolver.openOutputStream(uri)?.use {
+                    it.write(JsonCodec.encode(days).toByteArray(Charsets.UTF_8))
+                } ?: error("Destination indisponible")
+            }
+            _events.tryEmit(OrbitEvent.ExportFinished(result.isSuccess, days.size))
+        }
+    }
+
+    /** Export GPX des tracés réellement enregistrés (aucun tracé inventé). */
+    fun exportGpx(resolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            val walks = container.walkRepository.snapshot()
+            val result = runCatching {
+                resolver.openOutputStream(uri)?.use {
+                    it.write(Gpx.build(walks).toByteArray(Charsets.UTF_8))
+                } ?: error("Destination indisponible")
+            }
+            _events.tryEmit(OrbitEvent.ExportFinished(result.isSuccess, walks.count { it.route.size > 1 }))
+        }
+    }
+
+    fun gpxFileName(): String = "orbit-tracés-${container.clock.today()}.gpx"
+
+    fun jsonFileName(period: ExportPeriod = ExportPeriod.Month): String =
+        ExportPeriod.fileName(period, container.clock.today(), "json")
+
+    /**
+     * Import d'une sauvegarde CSV ou JSON. Le format est détecté au contenu, les
+     * lignes illisibles sont comptées et signalées : rien n'est inventé.
+     */
+    fun importFile(resolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            val content = runCatching {
+                resolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            if (content.isNullOrBlank()) {
+                _events.tryEmit(OrbitEvent.ImportFinished(false, 0, 0))
+                return@launch
+            }
+            val trimmed = content.trimStart('\uFEFF', ' ', '\n')
+            val days: List<com.orbit.pedometer.domain.model.DaySteps>
+            val rejected: Int
+            if (trimmed.startsWith("{")) {
+                val decoded = runCatching { JsonCodec.decode(content) }.getOrNull()
+                days = decoded?.days ?: emptyList()
+                rejected = decoded?.rejected ?: 1
+            } else {
+                val decoded = runCatching { CsvImporter.parse(content) }.getOrNull()
+                days = decoded?.days ?: emptyList()
+                rejected = decoded?.rejected?.size ?: 1
+            }
+            val imported = runCatching { container.stepsRepository.importDays(days) }.getOrDefault(0)
+            _events.tryEmit(OrbitEvent.ImportFinished(days.isNotEmpty(), imported, rejected))
+        }
+    }
+
+    /** Entretien manuel : intégrité, purge de rétention puis compactage. */
+    fun runMaintenance() {
+        viewModelScope.launch {
+            val health = DatabaseHealth.check(container.database)
+            val settings = container.settingsRepository.current()
+            val plan = com.orbit.pedometer.domain.MaintenancePolicy.plan(
+                daysStored = container.stepsRepository.storedDayCount(),
+                integrityOk = health == DatabaseHealth.Result.OK,
+                retentionYears = settings.retentionYears,
+            )
+            val purged = if (com.orbit.pedometer.domain.MaintenancePolicy.Action.PURGE in plan.actions) {
+                runCatching {
+                    com.orbit.pedometer.domain.Retention.cutoff(container.clock.today(), settings.retentionYears)
+                        ?.let { container.stepsRepository.purgeBefore(it) } ?: 0
+                }.getOrDefault(0)
+            } else {
+                0
+            }
+            val compacted = if (com.orbit.pedometer.domain.MaintenancePolicy.Action.VACUUM in plan.actions) runCatching {
+                container.database.openHelper.writableDatabase.query("VACUUM").close()
+                container.database.openHelper.writableDatabase.query("REINDEX").close()
+                true
+            }.getOrDefault(false) else false
+            _events.tryEmit(
+                OrbitEvent.MaintenanceFinished(
+                    "Intégrité : ${health.name.lowercase()} · journées purgées : $purged · " +
+                        if (compacted) "base compactée." else "compactage indisponible.",
+                ),
+            )
+        }
+    }
+
+    fun setDayLabel(date: java.time.LocalDate, label: DayLabel?) {
+        viewModelScope.launch { container.settingsRepository.setDayLabel(date, label) }
+    }
+
+    fun renameWalk(id: Long, title: String?) {
+        viewModelScope.launch {
+            runCatching { container.walkRepository.rename(id, title) }
+                .onFailure { OrbitLog.w("ORBIT", "Renommage de marche impossible", it) }
+        }
+    }
+
+    fun deleteWalk(id: Long) {
+        viewModelScope.launch {
+            runCatching { container.walkRepository.delete(id) }
+                .onFailure { OrbitLog.w("ORBIT", "Suppression de marche impossible", it) }
+        }
+    }
+
+    fun shareText(text: String): String = text
+
+    fun dayShareText(): String {
+        val state = uiState.value
+        return ShareSummary.forDay(
+            date = state.today,
+            steps = state.todaySteps,
+            goal = state.goal,
+            distanceKm = Distance.kilometers(state.todaySteps, state.settings.strideMeters),
+            activeMinutes = state.stats.todayRecord?.activeMinutes ?: 0,
+        )
+    }
+
     fun walksCsvFileName(): String =
         container.csvExporter.suggestedWalksName(container.clock.today().toString())
 
     /** Enregistre une marche interrompue par la mort du processus. */
-    /** Applique la politique de rétention choisie, une fois par démarrage. */
+    /**
+     * Applique la politique de rétention choisie, une fois par démarrage :
+     * purge par ancienneté puis plafond de taille si l'utilisateur en a fixé un.
+     */
     private fun applyRetention() {
         viewModelScope.launch {
-            val years = runCatching {
-                container.settingsRepository.settings.first().retentionYears
-            }.getOrDefault(0)
-            if (years > 0) {
-                runCatching {
-                    container.stepsRepository.purgeBefore(
-                        container.clock.today().minusYears(years.toLong()),
-                    )
-                }
+            val settings = runCatching { container.settingsRepository.settings.first() }.getOrNull()
+                ?: return@launch
+            runCatching {
+                com.orbit.pedometer.domain.Retention.cutoff(container.clock.today(), settings.retentionYears)
+                    ?.let { container.stepsRepository.purgeBefore(it) }
+                container.stepsRepository.enforceSizeLimit(settings.maxStoredDays)
             }
         }
     }

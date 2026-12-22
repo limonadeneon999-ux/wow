@@ -50,6 +50,15 @@ class WalkRepository(private val database: OrbitDatabase) {
     suspend fun find(id: Long): WalkRecord? =
         database.walkSessionDao().getById(id)?.toDomain()
 
+    /** Renomme une marche. Un titre vide revient au nom déduit de la date. */
+    suspend fun rename(id: Long, title: String?) {
+        val clean = title?.trim()?.take(60)?.takeIf { it.isNotEmpty() }
+        database.walkSessionDao().rename(id, clean)
+    }
+
+    /** Supprime définitivement une marche et son tracé. */
+    suspend fun delete(id: Long) = database.walkSessionDao().deleteById(id)
+
     suspend fun clearAll() = database.walkSessionDao().deleteAll()
 }
 
@@ -65,4 +74,5 @@ private fun WalkSessionEntity.toDomain(): WalkRecord = WalkRecord(
     movingMillis = movingMillis,
     maxSpeedMps = maxSpeedMps,
     usedGps = usedGps,
+    title = title,
 )

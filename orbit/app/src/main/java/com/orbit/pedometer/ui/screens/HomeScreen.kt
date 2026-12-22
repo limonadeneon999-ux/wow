@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,6 +84,7 @@ fun HomeScreen(
     onResumeTracking: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenWalk: () -> Unit = {},
+    onShareDay: () -> Unit = {},
     onOpenFocus: () -> Unit = {},
     walkActive: Boolean = false,
     celebrationTick: Int,
@@ -121,6 +123,13 @@ fun HomeScreen(
                     text = "⛶",
                     style = MaterialTheme.typography.titleLarge,
                     color = palette.textSecondary,
+                )
+            }
+            IconButton(onClick = onShareDay, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    imageVector = Icons.Filled.Share,
+                    contentDescription = stringResource(R.string.share_day),
+                    tint = palette.textSecondary,
                 )
             }
             IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {

@@ -28,6 +28,8 @@ data class UserSettings(
     val reduceMotion: Boolean = false,
     /** 0 = historique illimité ; sinon purge au-delà de N années. */
     val retentionYears: Int = 0,
+    /** 0 = pas de plafond ; sinon nombre maximal de journées conservées. */
+    val maxStoredDays: Int = 0,
     /** L'écran de bienvenue a déjà été présenté. */
     val onboardingSeen: Boolean = false,
 ) {
@@ -46,6 +48,11 @@ data class UserSettings(
         fun sanitizeWeeklyGoal(goal: Int): Int = goal.coerceIn(MIN_WEEKLY_GOAL, MAX_WEEKLY_GOAL)
 
         val RETENTION_OPTIONS = listOf(0, 1, 2, 5, 10)
+
+        val STORAGE_OPTIONS = listOf(0, 90, 180, 365, 730, 1_825)
+
+        fun sanitizeMaxDays(days: Int): Int =
+            if (days in STORAGE_OPTIONS) days else 0
 
         fun sanitizeRetention(years: Int): Int = if (years in RETENTION_OPTIONS) years else 0
     }

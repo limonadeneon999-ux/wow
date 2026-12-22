@@ -217,9 +217,35 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
             summaryHour = settings.summaryHour,
             goal = goal,
         )
-        if (!shouldNotify) return
+        if (!shouldNotify) {
+            maybeRemindDataGap(now, settings, today)
+            return
+        }
         container.settingsRepository.setLastSummaryNotifiedDay(today)
         TrackingNotifications.dailySummary(this, currentSteps, goal)
+    }
+
+    /**
+     * Aucun pas depuis plusieurs jours : un seul rappel, discret, jamais si
+     * l'utilisateur a coupé les notifications ni s'il a déjà marché aujourd'hui.
+     */
+    private suspend fun maybeRemindDataGap(
+        now: java.time.ZonedDateTime,
+        settings: com.orbit.pedometer.data.prefs.UserSettings,
+        today: String,
+    ) {
+        if (!notificationsEnabled || currentSteps > 0L) return
+        if (now.hour < settings.summaryHour.coerceIn(0, 23)) return
+        if (settings.lastSummaryNotifiedDay == today) return
+        val localToday = now.toLocalDate()
+        val lastDay = runCatching {
+            container.stepsRepository.historyPage(1, 0).firstOrNull()?.date
+        }.getOrNull()
+        val reminder = com.orbit.pedometer.domain.DataGapReminder
+        if (!reminder.shouldRemind(lastDay, localToday, notificationsEnabled)) return
+        val gap = reminder.daysWithoutData(lastDay, localToday)
+        container.settingsRepository.setLastSummaryNotifiedDay(today)
+        TrackingNotifications.dataGap(this, reminder.message(gap))
     }
 
     private fun scheduleDayCheck() {

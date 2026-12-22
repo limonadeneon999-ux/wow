@@ -30,6 +30,15 @@ class AppContainer(context: Context) {
     )
 
     val settingsRepository = SettingsRepository(dataStore)
+
+    /**
+     * Curseur de foulée : l'interface émet une valeur par pixel parcouru.
+     * On regroupe les écritures pour épargner le disque et la batterie.
+     */
+    val strideWriter = com.orbit.pedometer.data.prefs.DebouncedWriter<Double>(
+        scope = applicationScope,
+        windowMillis = 350L,
+    ) { meters -> settingsRepository.setStrideMeters(meters) }
     val database: OrbitDatabase = OrbitDatabase.build(appContext)
     val stepsRepository = StepsRepository(database, settingsRepository, clock)
     val achievementsRepository = AchievementsRepository(database.achievementUnlockDao(), clock)

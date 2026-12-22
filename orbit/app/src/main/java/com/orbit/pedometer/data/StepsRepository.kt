@@ -52,6 +52,9 @@ class StepsRepository(
 
         val update = engine.onReading(state, reading, today)
 
+        // L'objectif propre à la journée est conservé : une lecture de capteur ne
+        // doit jamais réécrire l'objectif choisi par l'utilisateur.
+        val existingGoal = db.dayRecordDao().get(update.state.day.toString())?.goal
         db.withTransaction {
             val closed = update.closedDays.map { it.toEntity(settings.dailyGoal) }
             if (closed.isNotEmpty()) db.dayRecordDao().upsertAll(closed)
@@ -59,7 +62,7 @@ class StepsRepository(
                 DayRecordEntity(
                     date = update.state.day.toString(),
                     steps = update.state.todaySteps,
-                    goal = settings.dailyGoal,
+                    goal = existingGoal ?: settings.dailyGoal,
                     activeMillis = update.state.activeMillis,
                     approximate = update.state.approximateToday,
                     updatedAt = clock.nowMillis(),
@@ -140,6 +143,15 @@ class StepsRepository(
     /** Supprime les journées plus anciennes que [date] et renvoie le nombre effacé. */
     suspend fun purgeBefore(date: LocalDate): Int = mutex.withLock {
         db.dayRecordDao().deleteBefore(date.toString())
+    }
+
+    /**
+     * Limite de taille choisie par l'utilisateur : les journées les plus
+     * anciennes au-delà de [maxDays] sont supprimées. 0 = historique illimité.
+     */
+    suspend fun enforceSizeLimit(maxDays: Int): Int = mutex.withLock {
+        if (maxDays <= 0) return@withLock 0
+        db.dayRecordDao().deleteBeyond(maxDays)
     }
 
     suspend fun clearAll() = mutex.withLock {

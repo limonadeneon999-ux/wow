@@ -96,6 +96,18 @@ class OrbitWidgetProviderTest {
     }
 
     @Test
+    fun `apres minuit le widget repart a zero sans trainer la veille`() {
+        val root = inflate(steps = 0, goal = 10_000, streak = 0)
+
+        assertEquals("0", root.findViewById<TextView>(R.id.widget_steps).text.toString())
+        assertEquals(
+            0,
+            root.findViewById<ProgressBar>(R.id.widget_progress).progress,
+        )
+        assertEquals("", root.findViewById<TextView>(R.id.widget_streak).text.toString())
+    }
+
+    @Test
     fun `la serie de jours est affichee quand elle existe`() {
         val root = inflate(steps = 4_200, goal = 10_000, streak = 5)
 

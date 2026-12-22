@@ -44,6 +44,7 @@ data class WalkSessionEntity(
     val usedGps: Boolean,
     val movingMillis: Long = 0L,
     val maxSpeedMps: Double = 0.0,
+    val title: String? = null,
 )
 
 @Entity(tableName = "achievement_unlocks")

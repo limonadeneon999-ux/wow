@@ -536,3 +536,19 @@ signature v2 et alignement vérifiés.
 - Registre : 159/300 livrées, 141 planifiées (renumérotées 160–300).
 - Suite : **343 tests / 40 classes, 0 échec** ; lint 0 erreur, 135 avertissements.
 - APK 1.9.6 : 38 676 694 octets, SHA-256 `9b18af5f0cde2659a037a3ee548cdc98e54ab4a33f823d761d6ce470f8fea4b5`.
+
+
+## 22 décembre 2026 — lot 1.9.10
+
+- Objectif du jour préservé lors des lectures de capteur (test rouge d'abord).
+- Arbitrage capteur unique (`SensorSupport.arbitration`) branché sur l'état.
+- Lectures impossibles traitées en remise à zéro plutôt qu'additionnées.
+- Rétention et plafond d'historique réellement réglables dans Paramètres.
+- Curseur de foulée : écritures regroupées via `DebouncedWriter`.
+- Import CSV/JSON, export JSON/GPX, entretien de la base piloté par politique.
+- Suite : 524 tests / 72 classes / 0 échec ; lint sans erreur.
+- Modules jamais branchés retirés (mini-carte, auto-marche, GPS, journal,
+  mode démo) : aucun code mort livré. Partage de la journée et rappel après
+  trois jours sans données désormais branchés.
+- APK debug + release + AAB reconstruits, `apksigner` v2 vérifié,
+  empreintes dans `dist/SHA256SUMS`.

@@ -48,6 +48,10 @@ object SensorSupport {
         return manager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null
     }
 
+    /** Décision unique : le compteur prime, le détecteur prend le relais. */
+    fun arbitration(context: Context): SensorArbitration.Decision =
+        SensorArbitration.decide(hasStepCounter(context), hasStepDetector(context))
+
     fun stepCounterSensor(context: Context): Sensor? =
         context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
 }

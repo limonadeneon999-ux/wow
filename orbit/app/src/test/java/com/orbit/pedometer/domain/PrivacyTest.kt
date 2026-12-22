@@ -35,7 +35,7 @@ class PrivacyTest {
 
     @Test
     fun `la version de la politique suit celle de l application`() {
-        assertEquals("1.9.9", Privacy.VERSION)
+        assertEquals("1.9.10", Privacy.VERSION)
         assertEquals(Privacy.VERSION, Changelog.latest().version)
     }
 }

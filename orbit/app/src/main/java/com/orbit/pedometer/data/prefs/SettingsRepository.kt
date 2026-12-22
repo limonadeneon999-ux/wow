@@ -57,6 +57,26 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    /** Étiquettes de journée posées par l'utilisateur (locales, facultatives). */
+    val dayLabels: Flow<Map<java.time.LocalDate, com.orbit.pedometer.domain.DayLabel>> =
+        dataStore.data
+            .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
+            .map { com.orbit.pedometer.domain.DayLabelCodec.decode(it[Keys.DAY_LABELS]) }
+
+    suspend fun setDayLabel(date: java.time.LocalDate, label: com.orbit.pedometer.domain.DayLabel?) {
+        val current = dayLabels.first().toMutableMap()
+        if (label == null) current.remove(date) else current[date] = label
+        val encoded = com.orbit.pedometer.domain.DayLabelCodec.encode(current)
+        dataStore.edit { if (encoded.isEmpty()) it.remove(Keys.DAY_LABELS) else it[Keys.DAY_LABELS] = encoded }
+    }
+
+    /** Limite de taille de l'historique, en journées (0 = illimité). */
+    suspend fun setMaxStoredDays(days: Int) =
+        dataStore.edit { it[Keys.MAX_STORED_DAYS] = UserSettings.sanitizeMaxDays(days) }
+
+    suspend fun lastSummaryNotifiedDay(): String? =
+        dataStore.data.first()[Keys.LAST_SUMMARY]
+
     suspend fun setLastSummaryNotifiedDay(day: String) {
         dataStore.edit { it[Keys.LAST_SUMMARY] = day }
     }
@@ -122,6 +142,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dynamicColor = this[Keys.DYNAMIC_COLOR] ?: false,
         reduceMotion = this[Keys.REDUCE_MOTION] ?: false,
         retentionYears = UserSettings.sanitizeRetention(this[Keys.RETENTION_YEARS] ?: 0),
+        maxStoredDays = UserSettings.sanitizeMaxDays(this[Keys.MAX_STORED_DAYS] ?: 0),
         onboardingSeen = this[Keys.ONBOARDING_SEEN] ?: false,
     )
 
@@ -143,5 +164,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val LAST_GOAL_NOTIFIED = stringPreferencesKey("last_goal_notified_day")
         val MAP_MODE = stringPreferencesKey("map_mode")
         val LAST_SUMMARY = stringPreferencesKey("last_summary_notified_day")
+        val DAY_LABELS = stringPreferencesKey("day_labels")
+        val MAX_STORED_DAYS = intPreferencesKey("max_stored_days")
     }
 }

@@ -8,7 +8,11 @@ data class InfoSection(val title: String, val body: String)
  */
 object Privacy {
 
-    const val VERSION = "1.9.9"
+    /**
+     * Import et export se font uniquement vers le fichier choisi par
+     * l'utilisateur : aucun envoi vers un serveur, aucun compte.
+     */
+    const val VERSION = "1.9.10"
 
     val sections: List<InfoSection> = listOf(
         InfoSection(
@@ -27,6 +31,13 @@ object Privacy {
             body = "L'application n'embarque ni régie publicitaire, ni outil de mesure " +
                 "d'audience, ni identifiant publicitaire. Aucune donnée n'est vendue " +
                 "ni transmise à un tiers.",
+        ),
+        InfoSection(
+            title = "Import et export de fichiers",
+            body = "L'export CSV, JSON ou GPX écrit uniquement dans le fichier que vous " +
+                "choisissez. L'import lit uniquement le fichier que vous sélectionnez. " +
+                "Aucun de ces fichiers n'est envoyé à ORBIT ni à un tiers, et ORBIT ne " +
+                "conserve aucune copie ailleurs sur l'appareil.",
         ),
         InfoSection(
             title = "Permissions demandées",

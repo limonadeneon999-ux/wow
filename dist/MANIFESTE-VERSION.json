@@ -1,31 +1,31 @@
 {
   "nom": "ORBIT — Podomètre",
-  "versionName": "1.9.9",
-  "versionCode": 20,
-  "compile_le": "2026-12-22T17:42:58Z",
+  "versionName": "1.9.10",
+  "versionCode": 21,
+  "compile_le": "2026-12-22T19:44:58Z",
   "artefacts": [
     {
       "fichier": "ORBIT-Pedometer-debug.apk",
       "paquet": "com.orbit.pedometer.debug",
-      "octets": 38656122,
-      "sha256": "0e9487fcc26c2f244bf3a868384bcf20d5f02724add4976a1806d475cd5de81d",
-      "signature": "clé de debug Android, schémas v1+v2, aligné 4 octets"
+      "octets": 38800800,
+      "sha256": "01d15ebc589fa7e9e5d1bfb4b0dc43570bf114d8f2c15bd29ebe1e9279221f36",
+      "signature": "clé de debug Android, schéma v2 (v1 non requis, minSdk 26), aligné 4 octets"
     },
     {
       "fichier": "ORBIT-Pedometer-release.apk",
       "paquet": "com.orbit.pedometer",
-      "octets": 28371717,
-      "sha256": "6af5f7ba79bced31c253b030eef8e7b6863446301bd92487a590d6aa1c06502b",
-      "signature": "CN=ORBIT (clé locale, hors dépôt), R8 activé"
+      "octets": 28389873,
+      "sha256": "298486725f839ec8b13f7507d7c1ec5aeed6784483a46f08112c883930d436b1",
+      "signature": "CN=ORBIT (clé locale, hors dépôt), R8 activé, schéma v2"
     },
     {
       "fichier": "ORBIT-Pedometer-release.aab",
       "paquet": "com.orbit.pedometer",
-      "octets": 13482624,
-      "sha256": "902bae93946f9928bf03673c1ccad0ef28eac8879002ef3c81373d5cca235f8c",
+      "octets": 13515195,
+      "sha256": "ced5ef99e7f922458f5e0b0febaf77ea52e25e28b39232807035c45098848f87",
       "signature": "CN=ORBIT (clé locale, hors dépôt)"
     }
   ],
-  "tests": "468 tests unitaires, 0 échec",
-  "limites": "Aucun test sur appareil Pixel 8 physique ; CI non exécutée localement."
+  "tests": "524 tests unitaires, 72 classes, 0 échec, 0 ignoré",
+  "limites": "Aucun test sur appareil Pixel 8 physique ; pas de test matériel du capteur."
 }

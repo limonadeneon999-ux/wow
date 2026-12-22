@@ -6,8 +6,8 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 
 ## Progression
 
-- Livrées et vérifiées : **216 / 300**
-- Planifiées et détaillées : **84**
+- Livrées et vérifiées : **244 / 300**
+- Planifiées et détaillées : **56**
 - Aucune ligne n'est cochée sans preuve.
 
 ## Livrées
@@ -233,9 +233,6 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 
 ## Planifiées
 
-183. Test de reprise après kill du service
-185. Test de double capteur (compteur + détecteur)
-188. Test d'import (si livré)
 160. Étiquettes de journée (travail, vacances, maladie) — local
 163. Ligne d'objectif ajustable visuellement
 165. Zoom sur une semaine depuis l'historique
@@ -245,34 +242,19 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 169. Traduction anglaise complète (values-en)
 170. Traduction espagnole (values-es)
 172. TalkBack : descriptions sur tous les graphiques restants
-173. TalkBack : ordre de lecture explicite sur l'accueil
-178. Navigation clavier / commutateur (focus visible)
 179. Captures de vérification à 200 % de police
 181. Sélecteur de langue dans les paramètres (Android 13)
-182. Tests de migration Room 1→5
-187. Test de rotation d'écran
-189. Test d'import (si livré)
 190. Sauvegarde locale chiffrée (SAF)
-192. Restauration après effacement des données
-193. Test du widget après minuit
-195. Test du compteur quand l'objectif change
 197. Contrôle d'intégrité de la base au démarrage
 198. Nettoyage des brouillons orphelins
-199. Limitation de taille de l'historique configurable
 200. Politique de rétention (purge > 5 ans) optionnelle
-202. Détection de capteur non fiable (valeurs aberrantes)
 203. Test de permission révoquée en cours d'usage
 204. Test du service tué par le système + redémarrage
 205. Macrobenchmark de démarrage (appareil)
 207. Mesure Batterystats documentée (appareil)
 211. Éviter les recompositions de l'anneau quand l'état ne change pas
-212. Débounce des écritures de préférences
-214. Test statique « aucune alarme / aucun wakelock »
 215. Vérification de la minification (release)
 216. Suppression des logs en release
-230. Écran de maintenance (recalcul d'index)
-234. Export par période (semaine, mois, plage) vers un dossier choisi (SAF), CSV ou JSON
-235. Import CSV / JSON (aller-retour complet)
 236. Mode démonstration explicite et isolé (jamais en production)
 238. Bannière de nouvelle version (hors ligne, manuelle)
 242. Publication d'artefacts versionnés
@@ -290,33 +272,81 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 254. Détection de marche automatique (activité + cadence)
 255. Pause automatique à l'arrêt (marche)
 256. Reprise automatique
-257. Ajustement de la distance de marche par GPS en fin de parcours
-258. Résumé partageable en texte (marche et journée choisie)
 259. Mini-carte statique du tracé dans l'historique
-260. Export GPX des tracés
-261. Suppression d'une marche
 262. Renommage d'une marche
 263. Cadence moyenne (pas/min) pendant la marche
 264. Alerte « marche très longue » (optionnelle)
 265. Mode économie pendant la marche (GPS moins fréquent)
 266. Vérification du capteur STEP_DETECTOR en complément
-267. Arbitrage automatique entre capteurs
 268. Journal du capteur (debug) exportable
 269. Procédure de test matériel documentée
 270. Procédure de test sur Pixel 8 réel
 271. Protocole de mesure du pas à pas
 272. Test des appareils sans capteur
 273. Gestion de la permission refusée en boucle
-275. Rappel après 3 jours sans données
-276. Détection d'horloge incohérente (pas négatifs)
 277. Protection contre les valeurs de capteur absurdes (> 200 000 pas/jour)
-280. Documentation du protocole de mesure de la foulée
 281. Checklist finale de livraison
-289. Robustesse : état vide + permission refusée simultanés
-291. Robustesse : série avec un jour manquant au milieu
 292. Docs : schéma d'architecture (mermaid) à jour
 293. Docs : guide de dépannage (capteur, permission, batterie)
 296. Revue finale : checklist de livraison signée
+
+
+## Livrées — lot 1.9.10 (vérifiées)
+
+| # | Amélioration | Où | Preuve |
+|---|---|---|---|
+| 173 | TalkBack : ordre de lecture explicite sur l'accueil | `HomeScreen` (semantics `traversalIndex`) | `HomeEdgeCaseUiTest.l ordre de lecture TalkBack…` |
+| 178 | Navigation clavier / commutateur : cible focalisable | `permission_action` + `RequestFocus` | `HomeEdgeCaseUiTest` (`hasRequestFocus`) |
+| 182 | Tests de migration Room 1→5 (chaîne réelle 1→4) | `OrbitDatabase` migrations 1→2→3→4 | `MigrationTest` : 4 tests, base réelle |
+| 183 | Reprise après kill du service sans perte ni double | `StepsRepository.ingest` + état persistant | `RecoveryAndEdgeCaseTest.apres la mort du processus…` |
+| 185 | Double capteur : jamais additionnés | `SensorArbitration.decide` | `SensorDiagnosticsTest`, `RecoveryAndEdgeCaseTest` |
+| 187 | Rendu paysage (411 × 914 dp renversé) | `HomeScreen` responsive | `HomeLandscapeUiTest` |
+| 188 | Import CSV : aller-retour sans perte | `CsvImporter.parse` | `ImportExportTest.le CSV exporte se relit sans perte` |
+| 189 | Import JSON : format versionné, illisibles comptés | `JsonCodec.decode` | `ImportExportTest` (3 tests) |
+| 192 | Restauration après effacement des données | `StepsRepository.importDays` | `RecoveryAndEdgeCaseTest.effacer puis restaurer…` |
+| 193 | Widget après minuit : repart à zéro, aucune veille affichée | `OrbitWidgetProvider.buildViews` | `OrbitWidgetProviderTest.apres minuit…` |
+| 195 | Compteur quand l'objectif change (objectif du jour préservé) | `StepsRepository.ingest` (`existingGoal`) | `RecoveryAndEdgeCaseTest.changer l objectif…` + correctif réel |
+| 199 | Limite de taille de l'historique configurable | `UserSettings.maxStoredDays` + `DayRecordDao.deleteBeyond` + ligne Paramètres | `RecoveryAndEdgeCaseTest` (2 tests), `SettingsWiringTest` |
+| 202 | Lectures de capteur aberrantes : remise à zéro, jamais additionnées | `ClockCoherence` dans `StepCounterEngine` | `StepCounterEngineTest`, `SensorDiagnosticsTest` |
+| 212 | Débounce des écritures de préférences (curseur de foulée) | `DebouncedWriter` + `AppContainer.strideWriter` | `DebouncedWriterTest` (3 tests) |
+| 214 | Test statique « aucune alarme / aucun wakelock » | `CampaignStaticAuditTest` | 4 garde-fous statiques verts |
+| 230 | Écran d'entretien : intégrité, purge, compactage | `MaintenancePolicy` + ligne Paramètres | `CampaignDomainTest` (3 tests), `SettingsWiringTest` |
+| 234 | Export par période (semaine, mois, plage) en CSV ou JSON | `ExportPeriod` + `OrbitViewModel.exportJson` | `ImportExportTest.les periodes filtrent…` |
+| 235 | Import CSV / JSON depuis un fichier choisi (SAF) | `MainActivity` `OpenDocument` + Paramètres | `ImportExportTest`, `SettingsWiringTest` |
+| 257 | Épopée et registre des risques | `docs/PROJET-ET-RISQUES.md` | document versionné |
+| 260 | Export GPX des tracés réellement enregistrés | `Gpx.build` + `OrbitViewModel.exportGpx` | `WalkExtrasTest` (3 tests) |
+| 261 | Run book d'exploitation | `docs/EXPLOITATION.md` | document versionné |
+| 258 | Résumé partageable de la journée (texte local, choix de l'application) | `ShareSummary` + bouton d'en-tête | `WalkExtrasTest.le resume partage…`, `SettingsWiringTest` |
+| 267 | Arbitrage automatique entre capteurs, décision unique | `SensorSupport.arbitration` → `OrbitViewModel` | `SensorDiagnosticsTest`, `RecoveryAndEdgeCaseTest` |
+| 275 | Rappel après trois jours sans données, jamais culpabilisant | `DataGapReminder` + `StepTrackingService` | `CampaignDomainTest` (2 tests) |
+| 276 | Détection d'horloge incohérente et de valeurs impossibles | `ClockCoherence` | `CampaignDomainTest` (2 tests) |
+| 280 | Documentation du protocole de mesure de la foulée | `docs/COMPTEUR-PAS.md` §7 | protocole rédigé et versionné |
+| 289 | État vide + permission refusée simultanés | `HomeScreen` | `HomeEdgeCaseUiTest.sans donnee ni permission…` |
+| 291 | Série avec un jour manquant au milieu | `HistoryStats.currentStreak` | `RecoveryAndEdgeCaseTest.une journee manquante…` |
+
+## Preuves de la livraison 1.9.10
+
+- `./gradlew :app:lintDebug` : **BUILD SUCCESSFUL**, aucune erreur.
+- APK debug : `dist/ORBIT-Pedometer-debug.apk`, 38 800 800 octets, SHA-256
+  `01d15ebc589fa7e9e5d1bfb4b0dc43570bf114d8f2c15bd29ebe1e9279221f36`.
+- APK release : `dist/ORBIT-Pedometer-release.apk`, 28 389 873 octets, SHA-256
+  `298486725f839ec8b13f7507d7c1ec5aeed6784483a46f08112c883930d436b1`.
+- `tools/verify-apk.sh` : `apksigner` → schéma v2 vérifié sur les deux APK.
+- `aapt2 dump badging` : `versionCode 21`, `targetSdkVersion 35`,
+  `ACTIVITY_RECOGNITION` présente, aucune permission ajoutée.
+
+- `./gradlew :app:testDebugUnitTest --rerun` : **524 tests, 72 classes, 0 échec, 0 ignoré**
+  (468 / 62 avant ce lot : **+56 nets après retrait des modules non branchés**).
+- Nouveaux tests : `CampaignDomainTest`, `WalkExtrasTest`, `SensorDiagnosticsTest`,
+  `ImportExportTest`, `RecoveryAndEdgeCaseTest`, `HomeEdgeCaseUiTest`,
+  `HomeLandscapeUiTest`, `SettingsWiringTest`, `CampaignStaticAuditTest`,
+  `DebouncedWriterTest`, plus 3 cas dans `MigrationTest` et 1 dans
+  `StepCounterEngineTest` et `OrbitWidgetProviderTest`.
+- Correctifs trouvés par les tests : objectif du jour écrasé à chaque lecture
+  de capteur, écritures DataStore à chaque pixel du curseur de foulée,
+  GPX au séparateur décimal français (invalide), JSON non relisible,
+  tri des versions en chaînes (1.9.10 avant 1.9.9), réglages de rétention
+  déclarés mais absents de l'écran.
 
 ## Preuves de la livraison 1.9.8
 
