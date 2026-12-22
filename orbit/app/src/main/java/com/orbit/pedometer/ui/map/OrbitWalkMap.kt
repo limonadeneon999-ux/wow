@@ -58,6 +58,7 @@ fun OrbitWalkMap(
     follow: Boolean,
     dark: Boolean,
     modifier: Modifier = Modifier,
+    interactive: Boolean = true,
     onUserGesture: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -111,10 +112,20 @@ fun OrbitWalkMap(
         mapInstance = instance
         instance.uiSettings.apply {
             isCompassEnabled = false
+            isAttributionEnabled = true
             isTiltGesturesEnabled = false
-            isRotateGesturesEnabled = true
-            isZoomGesturesEnabled = true
-            isScrollGesturesEnabled = true
+            isRotateGesturesEnabled = interactive
+            isZoomGesturesEnabled = interactive
+            isScrollGesturesEnabled = interactive
+        }
+    }
+
+    // Une carte de consultation ne doit pas intercepter le défilement.
+    LaunchedEffect(interactive, mapInstance) {
+        mapInstance?.uiSettings?.apply {
+            isRotateGesturesEnabled = interactive
+            isZoomGesturesEnabled = interactive
+            isScrollGesturesEnabled = interactive
         }
     }
 

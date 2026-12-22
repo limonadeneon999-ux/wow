@@ -100,17 +100,52 @@ refusée) démarre une session :
 - pas : delta du podomètre depuis le début de la session (le total du jour
   reste la source de vérité) ;
 - chrono : temps actif, pauses exclues ;
-- GPS : `LocationManager` (GPS + réseau), filtré (précision ≤ 35 m, points
-  espacés d'au moins 2,5 m, maximum 3 000 points) ;
+- GPS : `LocationManager` (GPS + réseau), filtré :
+  - précision ≤ 35 m ;
+  - points espacés d'au moins 2,5 m (anti-doublon) ;
+  - saut impliquant plus de 8 m/s rejeté **sans ajouter de distance** : le
+    point devient la nouvelle référence (resynchronisation après perte de
+    signal), comptée dans `resyncs` ;
+  - maximum 3 000 points ;
+  - GPS coupé pendant les pauses (aucun point accepté, aucune batterie
+    consommée pour rien) ;
 - distance : distance GPS cumulée si elle dépasse 5 m, sinon
   `pas × longueur de foulée` ;
 - vitesse moyenne : distance / temps actif ;
 - vitesse actuelle : lissée sur les derniers points GPS (expiration après
-  8 s sans signal), ou estimée sur une fenêtre de 8 s de pas sans GPS.
+  8 s sans signal), ou estimée sur une fenêtre de 8 s de pas sans GPS ;
+- temps en mouvement : intervalles crédités uniquement quand la vitesse
+  dépasse 0,35 m/s (GPS) ou qu'un pas est détecté (plafonné à 5 s par
+  intervalle) ;
+- vitesse maximale : maximum des vitesses lissées, plafonné à 8 m/s.
 
 `WalkSessionTracker` est un moteur pur, testé sur JVM.
 
-### 3.2 Tracé
+### 3.2 Carte réelle (V1.1)
+
+`OrbitWalkMap` (MapLibre 11.13.5) affiche le parcours sur de vraies tuiles
+OpenStreetMap :
+
+- style raster construit par `OsmMapStyle` : HTTPS uniquement, zoom maximal
+  19, attribution obligatoire, réglages d'assombrissement en mode sombre ;
+- `MapLibre.getInstance()` et l'intercepteur OkHttp (User-Agent
+  `ORBIT-Pedometer/1.1`) sont installés dans `OrbitApplication` ;
+- sources GeoJSON : tracé, point de départ, position courante ; couches
+  ligne (halo + trait) et cercle ;
+- caméra suiveuse : zoom 15,5 à 18,5, déplacement limité à une animation
+  toutes les 2,5 s ; un geste de l'utilisateur désactive le suivi et un
+  bouton « Recentrer » le réactive ;
+- cycle de vie complet (`onStart/onResume/onPause/onStop/onDestroy`) ;
+- carte statique (résumé, détail) : gestes désactivés pour ne pas voler le
+  défilement.
+
+Hors ligne (ou si le réseau manque), `WalkScreen` bascule sur le radar local
+et l'indique. Le mode « Radar » des paramètres n'effectue aucune requête.
+
+Conformité politique OSM : HTTPS, User-Agent applicatif, attribution
+permanente, aucun préchargement, aucune clé, aucun usage hors marche.
+
+### 3.2 bis Tracé radar (repli hors ligne)
 
 `RouteProjection` projette latitude/longitude vers l'écran :
 
@@ -121,33 +156,46 @@ refusée) démarre une session :
 
 `RouteMap` dessine le tracé au Canvas : halo néon, dégradé cyan → violet →
 turquoise, marqueur de départ, position actuelle pulsante, anneaux radar et
-balayage rotatif. **Aucune tuile de carte n'est téléchargée** : l'application
-reste hors ligne et ne contacte aucun serveur.
+balayage rotatif. Ce mode ne contacte aucun serveur.
 
 ### 3.3 Persistance
 
-À l'arrêt (bouton, notification ou destruction du service), la session est
-enregistrée dans `walk_sessions` (durée, pas, distance, vitesse moyenne,
-tracé encodé en texte compact). L'écran de marche liste les 8 dernières
-marches avec une vignette du tracé.
+À l'arrêt (bouton confirmé, notification ou destruction du service), la
+session est enregistrée dans `walk_sessions` (durée, temps en mouvement,
+pas, distance, vitesses moyenne et maximale, tracé horodaté).
+
+Filet de sécurité : `WalkDraftStore` ajoute chaque point GPS dans
+`filesDir/walk_draft_route.csv` et réécrit les totaux toutes les 5 s. Si le
+processus est tué, `OrbitViewModel` reconstitue la marche au démarrage
+suivant, l'enregistre et prévient l'utilisateur. Seules les dernières
+secondes peuvent manquer.
+
+L'écran de marche liste les dernières marches ; chaque carte ouvre un écran
+de détail (carte statique, métriques, fractions kilométriques calculées à
+partir des horodatages réels — aucune allure inventée).
 
 ---
 
-## 4. Modèle de données (Room, version 2)
+## 4. Modèle de données (Room, version 3)
 
 | Table | Rôle |
 |---|---|
 | `day_records` | une ligne par journée : pas, objectif, temps actif, estimation, date de mise à jour |
 | `tracker_state` | état unique du moteur (journée, pas, dernière valeur capteur, signature de démarrage) |
 | `achievement_unlocks` | date de déblocage de chaque réussite |
-| `walk_sessions` | marches terminées avec tracé |
+| `walk_sessions` | marches terminées : tracé horodaté, temps en mouvement, vitesse maximale |
 
-Migration `1 → 2` : ajout de `walk_sessions`, sans perte de l'historique.
+Migrations :
+- `1 → 2` : ajout de `walk_sessions`, sans perte de l'historique ;
+- `2 → 3` : ajout de `movingMillis` et `maxSpeedMps` (valeurs par défaut 0,
+  donc les marches existantes restent lisibles).
+
 Le SQL de migration correspond exactement au schéma généré par Room
-(`app/schemas/.../2.json`).
+(`app/schemas/.../3.json`).
 
 Préférences (DataStore) : objectif, thème, notifications, longueur de
-foulée, suivi suspendu.
+foulée, suivi suspendu, fond de marche (carte / radar), dernier jour du
+bilan notifié.
 
 ---
 
@@ -198,7 +246,7 @@ foulée, suivi suspendu.
 
 ## 7. Vérifications effectuées
 
-- `gradle :app:testDebugUnitTest` : **114 tests, 0 échec**.
+- `gradle :app:testDebugUnitTest` : **146 tests, 0 échec**.
 - `gradle :app:assembleDebug` : APK produit et signé en debug.
 - Audit de rendu : chaque écran rendu en 410 × 913 dp (Pixel 8), aucun
   débordement horizontal, zones tactiles conformes
@@ -206,4 +254,17 @@ foulée, suivi suspendu.
 - Migration Room vérifiée contre le schéma généré.
 
 Non vérifié dans ce sandbox : marche réelle avec GPS sur un Pixel 8 physique,
-comportement écran éteint sur plusieurs heures, consommation batterie réelle.
+rendu visuel des tuiles MapLibre, comportement écran éteint sur plusieurs
+heures, consommation batterie réelle, widget sur un lanceur réel.
+
+## 8. Widget et notifications (V1.1)
+
+- `OrbitWidgetProvider` : widget 4 × 2 (pas du jour, objectif, jauge,
+  distance estimée). Lecture de la base locale via `goAsync`, aucune donnée
+  réseau. Rafraîchi par `StepTrackingService` à chaque mise à jour de
+  notification (au plus toutes les 15 s) et par Android toutes les 30 min.
+- `TrackingNotifications.dailySummary` : bilan du soir (canal `orbit_summary`,
+  importance basse), posté au plus une fois par jour après 20 h, seulement si
+  les notifications sont activées et que des pas ont été mesurés. Le jour du
+  dernier envoi est mémorisé dans DataStore : pas de doublon après
+  redémarrage.

@@ -18,8 +18,11 @@ Application native Kotlin + Jetpack Compose + Material 3, **hors ligne**,
 | Statistiques | Aujourd'hui, hier, semaine, moyenne, meilleure journée, meilleure semaine, séries, objectifs atteints, graphique 7 jours, constellation 12 semaines. |
 | Historique | Calendrier mensuel réel : intensité selon les pas, point vert quand l'objectif est atteint, détail de chaque journée. |
 | Réussites | 12 réussites calculées uniquement à partir des données mesurées. |
-| Mode marche | Session avec chrono, distance, pas, vitesse moyenne, vitesse actuelle, allure et tracé GPS dessiné hors ligne. Marches enregistrées localement. |
-| Paramètres | Objectif, thème (sombre / clair / automatique), notifications, longueur de foulée, export CSV, suppression des données, informations. |
+| Mode marche | Session avec chrono, temps en mouvement, distance, pas, vitesse moyenne, actuelle et maximale, allure, précision GPS et **carte OpenStreetMap réelle** (MapLibre). Bascule Carte / Radar, résumé de fin, détail des marches passées avec fractions kilométriques. |
+| Carte | Tuiles OpenStreetMap via MapLibre : HTTPS, attribution permanente, User-Agent applicatif, aucune clé d'API, aucun préchargement. Hors ligne, ORBIT bascule automatiquement sur le radar local. |
+| Widget | Widget d'écran d'accueil : pas du jour, objectif, jauge et distance estimée, mis à jour par le service de suivi. |
+| Bilan du soir | Un seul message par jour après 20 h, si le suivi est actif et que des pas ont été mesurés. |
+| Paramètres | Objectif, thème (sombre / clair / automatique), fond de marche (carte ou radar), notifications, longueur de foulée, export CSV, suppression des données, informations. |
 | Langue | Français canadien, interface entièrement traduite. |
 
 ---
@@ -99,12 +102,16 @@ L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
 
 ## 5. Tests
 
-114 tests automatisés, tous verts :
+146 tests automatisés, tous verts :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
 | `StepCounterEngineTest` | 16 | première lecture, valeurs identiques, valeurs croissantes, remise à zéro du capteur, redémarrage, changement de journée, interruption, valeurs invalides, saut aberrant, temps actif, horloge inversée |
 | `WalkSessionTrackerTest` | 14 | pas de session, pause, GPS filtré, distance de repli, vitesses, tracé en boucle |
+| `WalkGpsQualityTest` | 8 | saut GPS aberrant, resynchronisation, doublon, précision insuffisante, perte de signal, plafond de vitesse, temps en mouvement |
+| `WalkSplitsTest` | 5 | fractions kilométriques réelles, absence d'horodatage, allure, encodage rétrocompatible |
+| `WalkStatsTest` / `WeeklyComparisonTest` | 10 | records de marche, références minimales, comparaison semaine précédente |
+| `OsmMapStyleTest` | 8 | attribution, HTTPS, absence de clé, conformité, URL de tuile, thèmes, zoom |
 | `WalkMathTest` | 10 | haversine, formatage, encodage/décodage du tracé, projection et échelle |
 | `HistoryStatsTest` | 10 | agrégats, séries, objectifs, séries de jours |
 | `AchievementsTest` | 6 | déblocage, progression, jalons |
@@ -128,11 +135,15 @@ L'audit d'interface écrit un rapport dans `app/build/reports/ui-audit.txt`.
 - **Capteur absent** : l'application affiche une explication claire, elle
   n'invente jamais de pas.
 - **Captures d'écran** : impossibles sans rendu GPU dans ce sandbox.
-- **Tracé GPS** : dessiné hors ligne (aucune tuile téléchargée). Ce n'est pas
-  une carte routière : c'est le tracé réel du parcours, nord en haut, avec
-  échelle métrique.
-- **Processus tué pendant une marche** : la marche en cours est enregistrée à
-  l'arrêt du service ; une mort brutale du processus peut perdre la session.
+- **Carte** : les tuiles OpenStreetMap nécessitent un réseau. Hors ligne (ou
+  si OpenStreetMap limite le débit), ORBIT bascule sur le radar local et le
+  signale ; le tracé reste exact.
+- **Carte non validée à l'écran** : le rendu MapLibre (tuiles, caméra, gestes)
+  n'a pas pu être observé dans ce sandbox sans GPU. Le code compile, la
+  conformité du style est testée, mais un essai sur Pixel 8 reste nécessaire.
+- **Processus tué pendant une marche** : un brouillon (tracé + totaux) est
+  écrit en continu et la marche est reconstituée au démarrage suivant. Seules
+  les dernières secondes peuvent manquer.
 - **Distance** : estimation à partir de la longueur de foulée (ou du GPS
   pendant une marche). Ce n'est pas une mesure médicale.
 
@@ -140,7 +151,13 @@ L'audit d'interface écrit un rapport dans `app/build/reports/ui-audit.txt`.
 
 ## 7. Confidentialité
 
-- Aucune connexion réseau, aucun compte, aucune publicité, aucun analytique.
+- Aucun compte, aucune publicité, aucun analytique, aucun pistage.
+- **Seul accès réseau : les tuiles de la carte.** Pendant une marche avec le
+  fond « Carte », ORBIT demande à OpenStreetMap uniquement les tuiles
+  visibles, avec un User-Agent identifiant l'application. Votre zone
+  approximative est donc révélée au fournisseur de tuiles ; le parcours, les
+  pas et l'historique, eux, ne quittent jamais le téléphone. Le mode « Radar »
+  n'effectue aucune requête.
 - Les données restent dans la base locale de l'application.
 - La localisation n'est demandée qu'au démarrage d'une marche, et n'est
   jamais utilisée en dehors de celle-ci.
@@ -152,6 +169,6 @@ L'audit d'interface écrit un rapport dans `app/build/reports/ui-audit.txt`.
 
 ## 8. Version
 
-- Version : 1.0.0 (code 1)
+- Version : 1.1.0 (code 2)
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)

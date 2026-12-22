@@ -44,6 +44,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.PAUSED] = paused }
     }
 
+    suspend fun setLastSummaryNotifiedDay(day: String) {
+        dataStore.edit { it[Keys.LAST_SUMMARY] = day }
+    }
+
     suspend fun setMapMode(mode: MapMode) {
         dataStore.edit { it[Keys.MAP_MODE] = mode.name }
     }
@@ -64,6 +68,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         mapMode = this[Keys.MAP_MODE]?.let { stored ->
             MapMode.entries.firstOrNull { it.name == stored }
         } ?: MapMode.MAP,
+        lastSummaryNotifiedDay = this[Keys.LAST_SUMMARY],
     )
 
     private object Keys {
@@ -74,5 +79,6 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val PAUSED = booleanPreferencesKey("tracking_paused")
         val LAST_GOAL_NOTIFIED = stringPreferencesKey("last_goal_notified_day")
         val MAP_MODE = stringPreferencesKey("map_mode")
+        val LAST_SUMMARY = stringPreferencesKey("last_summary_notified_day")
     }
 }

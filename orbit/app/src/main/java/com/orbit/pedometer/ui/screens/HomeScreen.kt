@@ -249,6 +249,17 @@ fun HomeScreen(
                     color = palette.textMuted,
                 )
             }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = when (val delta = state.stats.weekDeltaPercent) {
+                    null -> stringResource(R.string.week_no_previous)
+                    in 1..Int.MAX_VALUE -> stringResource(R.string.week_vs_previous_more, delta)
+                    in Int.MIN_VALUE..-1 -> stringResource(R.string.week_vs_previous_less, -delta)
+                    else -> stringResource(R.string.week_vs_previous_same)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+            )
             Spacer(Modifier.height(16.dp))
             WeekBarChart(points = state.stats.series(7), goal = state.goal)
         }

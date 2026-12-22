@@ -14,8 +14,10 @@ import com.orbit.pedometer.domain.Fr
 object TrackingNotifications {
     const val CHANNEL_TRACKING = "orbit_tracking"
     const val CHANNEL_ACHIEVEMENTS = "orbit_achievements"
+    const val CHANNEL_SUMMARY = "orbit_summary"
     const val TRACKING_ID = 1001
     const val GOAL_ID = 1002
+    const val SUMMARY_ID = 1003
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -39,8 +41,43 @@ object TrackingNotifications {
             description = "Messages lorsque vous atteignez votre objectif quotidien."
         }
 
+        val summary = NotificationChannel(
+            CHANNEL_SUMMARY,
+            context.getString(R.string.summary_channel),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = context.getString(R.string.summary_channel_desc)
+            setShowBadge(false)
+        }
+
         manager.createNotificationChannel(tracking)
         manager.createNotificationChannel(achievements)
+        manager.createNotificationChannel(summary)
+    }
+
+    /** Bilan du soir : un seul message par jour, jamais culpabilisant. */
+    fun dailySummary(context: Context, steps: Long, goal: Int) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val progress = if (goal > 0) (steps * 100 / goal).coerceIn(0L, 999L).toInt() else 0
+        val openIntent = PendingIntent.getActivity(
+            context,
+            3,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_SUMMARY)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.summary_title))
+            .setContentText(
+                context.getString(R.string.summary_text, Fr.number(steps), progress),
+            )
+            .setContentIntent(openIntent)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        manager.notify(SUMMARY_ID, notification)
     }
 
     fun tracking(

@@ -16,6 +16,7 @@ import com.orbit.pedometer.domain.Achievement
 import com.orbit.pedometer.domain.Achievements
 import com.orbit.pedometer.domain.Distance
 import com.orbit.pedometer.domain.HistoryStats
+import com.orbit.pedometer.domain.WalkStats
 import com.orbit.pedometer.domain.walk.WalkRecord
 import com.orbit.pedometer.domain.walk.WalkSnapshot
 import com.orbit.pedometer.sensor.ActivityRecognitionPermission
@@ -45,6 +46,7 @@ data class OrbitUiState(
     val achievements: List<Achievement> = emptyList(),
     val unlockDates: Map<String, Long> = emptyMap(),
     val trackingStatus: TrackingStatus = TrackingStatus.ACTIVE,
+    val walkStats: WalkStats = WalkStats.empty(),
 ) {
     val progress: Float
         get() = if (goal <= 0) 0f else (todaySteps.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
@@ -103,7 +105,8 @@ class OrbitViewModel(
         container.settingsRepository.settings,
         permissions,
         container.achievementsRepository.unlockDates,
-    ) { history, settings, perms, unlocks ->
+        container.walkRepository.observeRecent(500),
+    ) { history, settings, perms, unlocks, walks ->
         val today = container.clock.today()
         val stats = HistoryStats(history, today)
         OrbitUiState(
@@ -120,6 +123,7 @@ class OrbitViewModel(
                 hasPermission = perms.hasPermission,
                 paused = settings.trackingPaused,
             ),
+            walkStats = WalkStats(walks),
         )
     }.stateIn(
         scope = viewModelScope,

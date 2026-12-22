@@ -56,6 +56,24 @@ class HistoryStats(
     /** Total des 7 derniers jours (aujourd'hui inclus). */
     val weekTotal: Long get() = totalBetween(today.minusDays(6), today)
 
+    /** Total des 7 jours précédents, pour comparer deux semaines complètes. */
+    val previousWeekTotal: Long get() = totalBetween(today.minusDays(13), today.minusDays(7))
+
+    /**
+     * Écart en pourcentage avec la semaine précédente. Null si la semaine
+     * précédente est vide : on n'affiche pas de progression inventée.
+     */
+    val weekDeltaPercent: Int?
+        get() {
+            val previous = previousWeekTotal
+            if (previous <= 0L) return null
+            return ((weekTotal - previous) * 100.0 / previous).toInt()
+        }
+
+    /** Jours de la semaine précédente où une mesure existe. */
+    val previousWeekDays: Int
+        get() = days.count { !it.date.isBefore(today.minusDays(13)) && !it.date.isAfter(today.minusDays(7)) }
+
     /** Journées complètes (tout sauf aujourd'hui) : base de la moyenne. */
     val completeDays: List<DaySteps> get() = days.filter { it.date.isBefore(today) }
 

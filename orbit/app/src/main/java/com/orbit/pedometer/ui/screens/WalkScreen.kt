@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -67,6 +68,8 @@ import kotlin.math.roundToInt
 
 /** Emplacement de carte injecté par l'activité (MapLibre), absent en test. */
 typealias WalkMapSlot = @Composable (Modifier, Boolean, () -> Unit) -> Unit
+
+/** Carte statique utilisée dans les résumés : aucune interaction. */
 
 @Composable
 fun WalkScreen(
@@ -611,10 +614,12 @@ private fun MapModeSwitch(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(if (selected) palette.cyan.copy(alpha = 0.22f) else Color.Transparent)
-                    .clickable(
-                        role = Role.Button,
+                    .selectable(
+                        selected = selected,
                         enabled = target != MapMode.MAP || enabled,
-                    ) { onChange(target) }
+                        role = Role.Tab,
+                        onClick = { onChange(target) },
+                    )
                     .padding(horizontal = 14.dp, vertical = 9.dp),
             ) {
                 Text(

@@ -233,4 +233,29 @@
     <string name="settings_map_mode">Fond pendant la marche</string>
     <string name="settings_map_mode_desc">Carte OpenStreetMap ou radar ORBIT.</string>
     <string name="settings_map_privacy">La carte en ligne demande les tuiles visibles à OpenStreetMap : votre zone approximative est révélée au fournisseur. Votre parcours, lui, reste sur votre téléphone.</string>
+
+    <!-- Records de marche et comparaison hebdomadaire -->
+    <string name="records_walks_title">Records de marche</string>
+    <string name="records_walk_count">Marches enregistrées</string>
+    <string name="records_walk_distance">Distance totale marchée</string>
+    <string name="records_walk_longest">Plus longue marche</string>
+    <string name="records_walk_best_speed">Meilleure vitesse moyenne</string>
+    <string name="records_walk_none">Aucune marche enregistrée pour l\'instant.</string>
+    <string name="week_vs_previous_more">+%1$d %% par rapport à la semaine précédente</string>
+    <string name="week_vs_previous_less">−%1$d %% par rapport à la semaine précédente</string>
+    <string name="week_vs_previous_same">Même rythme que la semaine précédente</string>
+    <string name="week_no_previous">Première semaine mesurée</string>
+
+    <!-- Widget et bilan quotidien -->
+    <string name="widget_brand">ORBIT</string>
+    <string name="widget_goal_placeholder">Objectif —</string>
+    <string name="widget_steps_placeholder">0</string>
+    <string name="widget_caption_placeholder">—</string>
+    <string name="widget_goal_line">Objectif %1$s</string>
+    <string name="widget_caption">%1$s · %2$d %% de l\'objectif</string>
+    <string name="widget_description">Vos pas du jour, votre objectif et votre distance estimée. Aucune donnée ne quitte le téléphone.</string>
+    <string name="summary_channel">Bilan quotidien</string>
+    <string name="summary_channel_desc">Un seul message par jour, en soirée, si le suivi est actif.</string>
+    <string name="summary_title">Votre journée ORBIT</string>
+    <string name="summary_text">%1$s pas aujourd\'hui · %2$d %% de votre objectif</string>
 </resources>

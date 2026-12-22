@@ -68,9 +68,23 @@ Fiabilité :
 - brouillon de marche écrit sur disque (tracé en ajout, totaux toutes les
   5 s) et **récupéré au démarrage** si le processus a été tué.
 
-## Phase 3 — Tests (réel)
+## Phase 3 — Records, widget, bilan du soir (réalisé)
 
-`gradle :app:testDebugUnitTest` : **135 tests, 0 échec**.
+- `WalkStats` : marches totales, distance totale, plus longue marche,
+  meilleure vitesse moyenne (référence exigeant ≥ 10 min et ≥ 300 m).
+- `HistoryStats` : comparaison avec la **semaine précédente** (pas de
+  pourcentage inventé si la semaine précédente est vide).
+- Carte « Records de marche » dans Statistiques, comparaison hebdomadaire
+  sur l'accueil.
+- Widget d'écran d'accueil 4 × 2 : pas, objectif, jauge, distance, appui
+  pour ouvrir l'application.
+- Bilan du soir : un seul message par jour après 20 h, canal dédié,
+  mémorisé dans DataStore (aucun doublon après redémarrage).
+- Durcissement : `usesCleartextTraffic="false"`.
+
+## Phase 4 — Tests (réel)
+
+`gradle :app:testDebugUnitTest` : **146 tests, 0 échec**.
 
 Nouveaux tests :
 - `WalkGpsQualityTest` (8) : saut aberrant, resynchronisation, doublon,
@@ -79,14 +93,23 @@ Nouveaux tests :
 - `WalkSplitsTest` (5) : fractions réelles, absence d'horodatage, tracé court,
   allure nulle, encodage rétrocompatible ;
 - `OsmMapStyleTest` (8) : attribution, HTTPS, absence de clé, conformité,
-  substitution d'URL, styles clair/sombre, zoom maximal, User-Agent.
+  substitution d'URL, styles clair/sombre, zoom maximal, User-Agent ;
+- `WalkStatsTest` / `WeeklyComparisonTest` (10) : records de marche,
+  références minimales, comparaison hebdomadaire, fenêtres de dates ;
+- `WalkScreenTest` (+1) : rendu du résumé de marche avec les valeurs réelles.
 
-## Phase 4 — APK (réel)
+## Phase 5 — APK (réel)
 
 `gradle :app:assembleDebug` → BUILD SUCCESSFUL.
-APK : 37 Mo, ABIs `arm64-v8a` + `x86_64`, `libmaplibre.so` présent,
-permissions : ACTIVITY_RECOGNITION, localisation, services de premier plan,
-notifications, boot, INTERNET, ACCESS_NETWORK_STATE (ajoutées par MapLibre).
+
+- Fichier : `dist/ORBIT-Pedometer-debug.apk`
+- Version : 1.1.0 (code 2), `minSdk` 26, `targetSdk` 35
+- Taille : 37 Mo, ABIs `arm64-v8a` + `x86_64`, `libmaplibre.so` présent
+- Signature : clé de debug Android (`apksigner verify` : OK)
+- SHA-256 : `29d8cc06cbea90e5f42c0379ab44a1459f14802fee1e97668e27d4c4964c0bc9`
+- Permissions : ACTIVITY_RECOGNITION, localisation, services de premier plan
+  (health/location), notifications, boot, INTERNET et ACCESS_NETWORK_STATE
+  (tuiles), `usesCleartextTraffic=false`.
 
 ## Limites honnêtes
 

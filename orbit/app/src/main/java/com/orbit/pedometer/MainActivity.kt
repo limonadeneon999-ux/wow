@@ -343,6 +343,7 @@ private fun OrbitApp(
                                 follow = follow,
                                 dark = dark,
                                 modifier = modifier,
+                                interactive = false,
                                 onUserGesture = onGesture,
                             )
                         },

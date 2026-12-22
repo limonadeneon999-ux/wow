@@ -15,6 +15,7 @@ data class UserSettings(
     val trackingPaused: Boolean = false,
     val lastGoalNotifiedDay: String? = null,
     val mapMode: MapMode = MapMode.MAP,
+    val lastSummaryNotifiedDay: String? = null,
 ) {
     companion object {
         const val DEFAULT_DAILY_GOAL = 8_000

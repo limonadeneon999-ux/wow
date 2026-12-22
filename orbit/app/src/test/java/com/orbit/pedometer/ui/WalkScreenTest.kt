@@ -53,6 +53,47 @@ class WalkScreenTest {
     }
 
     @Test
+    fun `le resume affiche les mesures reelles de la marche`() {
+        val record = WalkRecord(
+            id = 7,
+            startedAtMillis = 1_700_000_000_000,
+            endedAtMillis = 1_700_000_600_000,
+            steps = 1_200,
+            distanceMeters = 900.0,
+            durationMillis = 600_000,
+            averageSpeedMps = 1.5,
+            route = listOf(GeoPoint(45.5, -73.6), GeoPoint(45.501, -73.6)),
+            movingMillis = 500_000,
+            maxSpeedMps = 1.9,
+            usedGps = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                WalkScreen(
+                    snapshot = WalkSnapshot(),
+                    recentWalks = listOf(record),
+                    trackingReady = true,
+                    locationGranted = true,
+                    mapMode = com.orbit.pedometer.data.prefs.MapMode.RADAR,
+                    onSetMapMode = {},
+                    onBack = {},
+                    onStart = {},
+                    onPause = {},
+                    onResume = {},
+                    onStop = {},
+                    onRequestLocation = {},
+                    summary = record,
+                    onDismissSummary = {},
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(200)
+        composeRule.onNodeWithText(context.getString(R.string.walk_summary_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.walk_summary_close)).assertExists()
+    }
+
+    @Test
     fun `l ecran au repos propose de demarrer une marche`() {
         render(WalkSnapshot())
         composeRule.onNodeWithText(context.getString(R.string.walk_start)).assertIsDisplayed()

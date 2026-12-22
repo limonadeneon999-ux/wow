@@ -278,6 +278,45 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(14.dp))
 
+        val walkStats = state.walkStats
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.records_walks_title))
+            Spacer(Modifier.height(6.dp))
+            if (walkStats.totalWalks == 0) {
+                Text(
+                    text = stringResource(R.string.records_walk_none),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted,
+                )
+            } else {
+                KeyValueRow(
+                    label = stringResource(R.string.records_walk_count),
+                    value = Fr.number(walkStats.totalWalks.toLong()),
+                )
+                Divider()
+                KeyValueRow(
+                    label = stringResource(R.string.records_walk_distance),
+                    value = Fr.kilometers(walkStats.totalKilometers),
+                )
+                walkStats.longestWalk?.let { longest ->
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.records_walk_longest),
+                        value = Fr.kilometers(longest.distanceKm),
+                    )
+                }
+                walkStats.bestSpeedWalk?.let { best ->
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.records_walk_best_speed),
+                        value = "${Fr.decimal(best.averageSpeedKmh, 1)} km/h",
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
         OrbitCard {
             SectionHeader(title = stringResource(R.string.records_title))
             Spacer(Modifier.height(6.dp))

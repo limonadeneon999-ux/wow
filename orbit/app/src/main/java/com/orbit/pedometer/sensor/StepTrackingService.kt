@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import com.orbit.pedometer.OrbitApplication
 import com.orbit.pedometer.core.AppContainer
 import com.orbit.pedometer.data.prefs.UserSettings
+import com.orbit.pedometer.widget.OrbitWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -161,7 +162,23 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         container.stepsRepository.closeDayIfNeeded()
         currentSteps = container.stepsRepository.todaySteps()
         updateNotification(force = true)
+        maybeNotifyDailySummary()
         scheduleDayCheck()
+    }
+
+    /**
+     * Bilan du soir : posté une seule fois par jour après 20 h, uniquement si
+     * l'utilisateur a activé les notifications et a marché.
+     */
+    private suspend fun maybeNotifyDailySummary() {
+        if (!notificationsEnabled || currentSteps <= 0) return
+        val zone = ZoneId.systemDefault()
+        val now = java.time.ZonedDateTime.now(zone)
+        if (now.hour < SUMMARY_HOUR) return
+        val today = now.toLocalDate().toString()
+        if (container.settingsRepository.current().lastSummaryNotifiedDay == today) return
+        container.settingsRepository.setLastSummaryNotifiedDay(today)
+        TrackingNotifications.dailySummary(this, currentSteps, goal)
     }
 
     private fun scheduleDayCheck() {
@@ -190,6 +207,7 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         if (!force && !(stepsChanged && (enoughTime || enoughSteps))) return
         lastNotifiedSteps = currentSteps
         lastNotificationAt = now
+        OrbitWidgetProvider.requestUpdate(this)
         TrackingNotifications.notifyTracking(
             this,
             TrackingNotifications.tracking(this, currentSteps, goal, paused, sensor != null),
@@ -220,6 +238,7 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
     companion object {
         private const val TAG = "OrbitTracking"
         private const val NOTIFICATION_INTERVAL_MS = 15_000L
+        private const val SUMMARY_HOUR = 20
 
         const val ACTION_START = "com.orbit.pedometer.action.START"
         const val ACTION_STOP = "com.orbit.pedometer.action.STOP"
