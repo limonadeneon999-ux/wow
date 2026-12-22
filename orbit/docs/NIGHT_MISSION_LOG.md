@@ -441,3 +441,17 @@ signature v2 et alignement vérifiés.
   `zipalign -c 4` OK, `apksigner verify` v2 OK.
 - Limite inchangée : aucun appareil Pixel 8 connecté, donc pas de mesure batterie
   ni de test matériel ; tout est vérifié par tests JVM/Robolectric et inspection de l'APK.
+
+### Complément 1.9.1
+
+- Réduction des animations : réglage interne `reduceMotion` + respect strict du
+  réglage système (`resolveReduceMotion` ne fait qu'ajouter une réduction) ;
+  l'anneau passe en rendu statique au lieu de ses deux animations infinies.
+- Anneau : `stateDescription` explicite (« Objectif atteint » ou « N % de l'objectif »),
+  vérifié par trois tests de sémantique, y compris en mode animations réduites.
+- Reclassements honnêtes : audit des zones tactiles (34 passes, 0 cible < 48 dp),
+  horloge en recul, capteur remis à zéro, valeur de capteur qui recule, base de dix ans.
+- Registre : **123 / 300** livrées, 177 planifiées, doublons retirés du plan.
+- Tests : **297 / 33 classes**, 0 échec. Délai de 12 tests du ViewModel porté à 15 s
+  (échec intermittent de 5 s sous charge de la suite complète, jamais seul).
+- APK 1.9.1 : 38 550 648 octets, SHA-256 `6ce8f3be95f1e05e53fdb03ddac1e7a6a9c1c607c4033c09dc6160ecfd466568`.

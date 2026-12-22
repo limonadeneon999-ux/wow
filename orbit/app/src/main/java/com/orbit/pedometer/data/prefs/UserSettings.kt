@@ -19,6 +19,7 @@ data class UserSettings(
     val lastSummaryNotifiedDay: String? = null,
     val highContrast: Boolean = false,
     val dynamicColor: Boolean = false,
+    val reduceMotion: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_DAILY_GOAL = 8_000

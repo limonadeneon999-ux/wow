@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.dp
@@ -93,19 +94,28 @@ fun OrbitRing(
         }
     }
 
-    val infinite = rememberInfiniteTransition(label = "anneau")
-    val rotation by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
-        label = "rotation",
-    )
-    val breathe by infinite.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "respiration",
-    )
+    val reduceMotion = LocalReduceMotion.current
+    val rotation: Float
+    val breathe: Float
+    if (reduceMotion) {
+        // Aucune animation infinie : valeurs fixes, même rendu, zéro réveil.
+        rotation = 0f
+        breathe = 1f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "anneau")
+        rotation = infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
+            label = "rotation",
+        ).value
+        breathe = infinite.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "respiration",
+        ).value
+    }
 
     val percentage = if (goal > 0) ((steps.toFloat() / goal) * 100f).roundToInt() else 0
     val reached = goal > 0 && steps >= goal
@@ -113,8 +123,16 @@ fun OrbitRing(
     val fontScale = density.fontScale.coerceIn(1f, 1.35f)
     val stepsStyle = StepCounterStyle.copy(fontSize = (68f / fontScale).sp, lineHeight = (72f / fontScale).sp)
 
+    val stateLabel = if (reached) {
+        stringResource(R.string.ring_state_reached)
+    } else {
+        stringResource(R.string.ring_state_progress, percentage)
+    }
     Box(
-        modifier = modifier.semantics { contentDescription = description },
+        modifier = modifier.semantics {
+            contentDescription = description
+            stateDescription = stateLabel
+        },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {

@@ -35,6 +35,7 @@ fun OrbitTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     highContrast: Boolean = false,
     dynamicColor: Boolean = false,
+    forceReduceMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -111,7 +112,7 @@ fun OrbitTheme(
 
     CompositionLocalProvider(
         LocalOrbitPalette provides palette,
-        LocalReduceMotion provides reduceMotion,
+        LocalReduceMotion provides resolveReduceMotion(reduceMotion, forceReduceMotion),
     ) {
         MaterialTheme(
             colorScheme = scheme,
@@ -121,6 +122,12 @@ fun OrbitTheme(
         )
     }
 }
+
+/**
+ * Le réglage interne ne peut qu'ajouter une réduction : il ne réactive jamais
+ * les animations que le système demande de supprimer.
+ */
+fun resolveReduceMotion(systemReduce: Boolean, appReduce: Boolean): Boolean = systemReduce || appReduce
 
 /** Palette ORBIT pour un thème donné : contraste élevé prioritaire. */
 fun resolvePalette(darkTheme: Boolean, highContrast: Boolean): OrbitPalette = when {

@@ -222,6 +222,10 @@ class OrbitViewModel(
         viewModelScope.launch { container.settingsRepository.setWeeklyGoal(goal) }
     }
 
+    fun setReduceMotion(enabled: Boolean) {
+        viewModelScope.launch { container.settingsRepository.setReduceMotion(enabled) }
+    }
+
     fun setDynamicColor(enabled: Boolean) {
         viewModelScope.launch { container.settingsRepository.setDynamicColor(enabled) }
     }

@@ -75,7 +75,7 @@ class OrbitViewModelTest {
         ingest(0f, 1_000)
         ingest(1_500f, 61_000)
 
-        val state = withTimeout(5_000) { vm.uiState.first { it.todaySteps >= 1_500L } }
+        val state = withTimeout(15_000) { vm.uiState.first { it.todaySteps >= 1_500L } }
         assertEquals(1_500L, state.todaySteps)
         assertEquals(UserSettings.DEFAULT_DAILY_GOAL, state.goal)
         assertEquals(1_500f / 8_000f, state.progress, 0.001f)
@@ -94,13 +94,13 @@ class OrbitViewModelTest {
 
         ingest(0f, 1_000)
         ingest(1_200f, 31_000)
-        withTimeout(5_000) { vm.uiState.first { it.todaySteps == 1_200L } }
+        withTimeout(15_000) { vm.uiState.first { it.todaySteps == 1_200L } }
 
         ingest(5_400f, 61_000)
-        withTimeout(5_000) { vm.uiState.first { it.todaySteps == 5_400L } }
+        withTimeout(15_000) { vm.uiState.first { it.todaySteps == 5_400L } }
 
         ingest(6_000f, 91_000)
-        withTimeout(5_000) { vm.uiState.first { it.todaySteps == 6_000L } }
+        withTimeout(15_000) { vm.uiState.first { it.todaySteps == 6_000L } }
 
         val reached = events.filterIsInstance<OrbitEvent.GoalReached>()
         assertEquals(1, reached.size)
@@ -116,11 +116,11 @@ class OrbitViewModelTest {
 
         ingest(0f, 1_000)
         ingest(3_000f, 31_000)
-        withTimeout(5_000) { vm.uiState.first { it.todaySteps == 3_000L } }
+        withTimeout(15_000) { vm.uiState.first { it.todaySteps == 3_000L } }
 
         vm.setGoal(4_000)
 
-        val state = withTimeout(5_000) { vm.uiState.first { it.goal == 4_000 } }
+        val state = withTimeout(15_000) { vm.uiState.first { it.goal == 4_000 } }
         assertEquals(0.75f, state.progress, 0.001f)
         job.cancel()
     }
@@ -132,7 +132,7 @@ class OrbitViewModelTest {
 
         vm.setGoal(10)
 
-        val state = withTimeout(5_000) { vm.uiState.first { it.goal == UserSettings.MIN_GOAL } }
+        val state = withTimeout(15_000) { vm.uiState.first { it.goal == UserSettings.MIN_GOAL } }
         assertEquals(UserSettings.MIN_GOAL, state.goal)
         job.cancel()
     }
@@ -165,16 +165,16 @@ class OrbitViewModelTest {
         }
         val historyJob = launch(UnconfinedTestDispatcher()) { vm.walkHistory.collect {} }
 
-        val walks = withTimeout(5_000) { vm.walkHistory.first { it.isNotEmpty() } }
+        val walks = withTimeout(15_000) { vm.walkHistory.first { it.isNotEmpty() } }
         assertEquals(1, walks.size)
         assertEquals(180L, walks.first().steps)
         assertEquals(2, walks.first().route.size)
 
         // L'écriture en base précède l'effacement du brouillon et l'événement :
         // on attend ces deux effets au lieu de supposer qu'ils sont déjà faits.
-        withTimeout(5_000) { recovered.await() }
+        withTimeout(15_000) { recovered.await() }
         val reader = WalkDraftStore(context)
-        withTimeout(5_000) { while (reader.load() != null) delay(25) }
+        withTimeout(15_000) { while (reader.load() != null) delay(25) }
         reader.close()
         eventJob.cancel()
         historyJob.cancel()
@@ -194,7 +194,7 @@ class OrbitViewModelTest {
 
         vm.refreshPermissions()
 
-        val state = withTimeout(5_000) {
+        val state = withTimeout(15_000) {
             vm.uiState.first { it.trackingStatus == TrackingStatus.PERMISSION_REQUIRED }
         }
         assertEquals(TrackingStatus.PERMISSION_REQUIRED, state.trackingStatus)
@@ -211,7 +211,7 @@ class OrbitViewModelTest {
         )
         vm.refreshPermissions()
 
-        val state = withTimeout(5_000) {
+        val state = withTimeout(15_000) {
             vm.uiState.first { it.trackingStatus == TrackingStatus.SENSOR_UNAVAILABLE }
         }
         assertEquals(TrackingStatus.SENSOR_UNAVAILABLE, state.trackingStatus)

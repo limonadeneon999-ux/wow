@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
                     darkTheme = darkTheme,
                     highContrast = state.settings.highContrast,
                     dynamicColor = state.settings.dynamicColor,
+                    forceReduceMotion = state.settings.reduceMotion,
                 ) {
                 OrbitApp(
                     viewModel = viewModel,
@@ -398,6 +399,7 @@ private fun OrbitApp(
                         onSetWeeklyGoal = viewModel::setWeeklyGoal,
                         onSetHighContrast = viewModel::setHighContrast,
                         onSetDynamicColor = viewModel::setDynamicColor,
+                        onSetReduceMotion = viewModel::setReduceMotion,
                         onSetTheme = viewModel::setTheme,
                         onSetNotifications = viewModel::setNotifications,
                         onSetStride = viewModel::setStride,

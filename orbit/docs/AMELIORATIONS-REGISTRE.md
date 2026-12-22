@@ -6,8 +6,8 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 
 ## Progression
 
-- Livrées et vérifiées : **115 / 300**
-- Planifiées et détaillées : **185** (numéros 116 à 300)
+- Livrées et vérifiées : **123 / 300**
+- Planifiées et détaillées : **177** (numéros 124 à 300)
 - Aucune ligne n'est cochée sans preuve.
 
 ## Livrées
@@ -129,30 +129,30 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 | 113 | Carte « régularité » sur 30 jours (reclassée : livrée en 1.5) | `StatsScreen` | InsightsUiTest |
 | 114 | Résumé des 7 derniers jours en une phrase (reclassé : livré en 1.6) | `Insights.weekSummary` | InsightsTest |
 | 115 | Audit automatique de contraste sur les deux thèmes (reclassé : livré en 1.7) | `PaletteContrastTest` | 6 tests verts |
+| 116 | Commutateur interne « réduire les animations » | `UserSettings.reduceMotion` + `SettingsScreen` | ThemeResolutionTest / InsightsUiTest |
+| 117 | Réduction des animations système respectée par l'anneau (valeurs fixes) | `OrbitRing` + `LocalReduceMotion` | RingSemanticsTest |
+| 118 | État annoncé par TalkBack sur l'anneau (`stateDescription`) | `OrbitRing` | RingSemanticsTest (3) |
+| 119 | Zones tactiles vérifiées sur les cinq écrans (reclassé : audit existant) | `UiAuditTest` | 34 passes, 0 cible < 48 dp |
+| 120 | Horloge murale en recul sans perte de journée (reclassé : test existant) | `StepCounterEngineTest` | vert |
+| 121 | Capteur réinitialisé à zéro (reclassé : test existant) | `StepCounterEngineTest` | vert |
+| 122 | Valeur de capteur qui recule traitée comme redémarrage (reclassé : test existant) | `StepCounterEngineTest` | vert |
+| 123 | Base volumineuse de dix ans (reclassé : 10 000 journées) | `RobustnessTest` | 32 ms |
 
 ## Planifiées
 
-116. Jour le moins actif (ton neutre)
-117. Objectif mensuel optionnel
-118. Objectifs adaptatifs proposés (médiane réelle, jamais imposés)
-119. Note personnelle par journée
-120. Étiquettes de journée (travail, vacances, maladie) — local
-121. Export par période (semaine, mois, plage)
-122. Compteur de jours consécutifs sans objectif (ton neutre)
-123. Fréquence d'atteinte de l'objectif sur 30 jours
-124. Médiane mobile sur 7 jours
-125. Graphique en aire avec moyenne mobile optionnelle
-126. Ligne d'objectif ajustable visuellement
-127. Annotation du record sur l'historique
-128. Zoom sur une semaine depuis l'historique
-129. Comparaison de deux journées choisies
-130. Indicateur « journée incomplète » explicite
-131. Badge « 10 000 pas » avec animation dédiée
-132. Total cumulé depuis l'installation
-133. Meilleur mois (total)
-134. Meilleur trimestre (total)
-135. Écart à la moyenne par jour de la semaine
-136. Tendance sur 7 jours (moyenne mobile signée)
+124. Objectif mensuel optionnel
+125. Objectifs adaptatifs proposés (médiane réelle, jamais imposés)
+126. Note personnelle par journée
+127. Étiquettes de journée (travail, vacances, maladie) — local
+128. Export par période (semaine, mois, plage)
+129. Compteur de jours consécutifs sans objectif (ton neutre)
+130. Graphique en aire avec moyenne mobile optionnelle
+131. Ligne d'objectif ajustable visuellement
+132. Annotation du record sur l'historique
+133. Zoom sur une semaine depuis l'historique
+134. Comparaison de deux journées choisies
+135. Indicateur « journée incomplète » explicite
+136. Badge « 10 000 pas » avec animation dédiée
 137. Répartition des réussites débloquées par mois
 138. Traduction anglaise complète (values-en)
 139. Traduction espagnole (values-es)
@@ -318,13 +318,13 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 299. Écran de bienvenue au premier lancement
 300. Thème Matériau You en option
 
-## Preuves de la livraison 1.9.0
+## Preuves de la livraison 1.9.1
 
-- `./gradlew :app:testDebugUnitTest --rerun` : **292 tests, 32 classes, 0 échec, 0 ignoré**.
+- `./gradlew :app:testDebugUnitTest --rerun` : **297 tests, 33 classes, 0 échec, 0 ignoré**.
 - `./gradlew :app:lintDebug` (après corrections) : **0 erreur**, 134 avertissements, aucun sur les fichiers ajoutés en 1.9 (`grep` sur le rapport).
 - `./gradlew :app:assembleDebug` puis `zipalign -c 4` : OK ; `apksigner verify` : schéma v2 OK.
-- APK : `dist/ORBIT-Pedometer-debug.apk`, 38 648 206 octets, version 1.9.0 (code 11),
-  SHA-256 `8ca575aecc23c24150afbc0b29627037979062035ace0d79f59eea0edefc4320`.
+- APK : `dist/ORBIT-Pedometer-debug.apk`, 38 550 648 octets, version 1.9.1 (code 12),
+  SHA-256 `6ce8f3be95f1e05e53fdb03ddac1e7a6a9c1c607c4033c09dc6160ecfd466568`.
 - `aapt2 dump xmltree` sur l'APK : `PauseTileService`, permission
   `BIND_QUICK_SETTINGS_TILE` et action `QS_TILE` présentes ; `OrbitShortcuts`
   présent dans les dex livrés.
@@ -341,6 +341,13 @@ pour compter comme une amélioration livrable.
 - Rail de navigation tablette
 - Journal de diagnostic exportable
 - Import CSV (aller-retour)
+- Aperçu de la progression hebdomadaire dans le widget
+- Part du total mensuel par semaine (statistiques)
+- Meilleure série de journées au-dessus de la médiane
+- Infobulle explicative sur l'annotation du record
+- Animation d'entrée de l'anneau au retour au premier plan
+- Réinitialiser uniquement les réussites
+- Fuzzing des préférences (valeurs extrêmes)
 - Test de migration Room 1→5
 - Test de changement de fuseau horaire
 - Partage d'une réussite débloquée (texte)

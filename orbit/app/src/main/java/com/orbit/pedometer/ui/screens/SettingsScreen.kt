@@ -80,6 +80,7 @@ fun SettingsScreen(
     onSetNotifications: (Boolean) -> Unit,
     onSetHighContrast: (Boolean) -> Unit = {},
     onSetDynamicColor: (Boolean) -> Unit = {},
+    onSetReduceMotion: (Boolean) -> Unit = {},
     onSetStride: (Double) -> Unit,
     onSetPaused: (Boolean) -> Unit,
     onExport: () -> Unit,
@@ -279,6 +280,13 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_notifications_hint),
                 checked = settings.notificationsEnabled,
                 onCheckedChange = onSetNotifications,
+            )
+            Divider()
+            ToggleRow(
+                title = stringResource(R.string.settings_reduce_motion),
+                subtitle = stringResource(R.string.settings_reduce_motion_hint),
+                checked = settings.reduceMotion,
+                onCheckedChange = onSetReduceMotion,
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 Divider()

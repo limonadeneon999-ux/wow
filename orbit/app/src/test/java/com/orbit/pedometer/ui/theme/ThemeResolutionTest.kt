@@ -2,7 +2,9 @@ package com.orbit.pedometer.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThemeResolutionTest {
@@ -30,5 +32,13 @@ class ThemeResolutionTest {
         assertEquals(base.surface, merged.surface)
         assertEquals(base.textPrimary, merged.textPrimary)
         assertNotEquals(base.cyan, merged.cyan)
+    }
+
+    @Test
+    fun `la reduction d animations ne peut qu ajouter`() {
+        assertTrue(resolveReduceMotion(systemReduce = true, appReduce = false))
+        assertTrue(resolveReduceMotion(systemReduce = false, appReduce = true))
+        assertTrue(resolveReduceMotion(systemReduce = true, appReduce = true))
+        assertFalse(resolveReduceMotion(systemReduce = false, appReduce = false))
     }
 }

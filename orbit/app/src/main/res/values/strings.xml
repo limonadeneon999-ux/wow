@@ -284,6 +284,10 @@
     <string name="tile_pause_label">Suivi ORBIT</string>
     <string name="tile_pause_active">Suivi en cours</string>
     <string name="tile_pause_paused">Suivi suspendu</string>
+    <string name="settings_reduce_motion">Réduire les animations</string>
+    <string name="settings_reduce_motion_hint">Anneau et cartes deviennent statiques. Le réglage système « supprimer les animations » reste toujours respecté.</string>
+    <string name="ring_state_reached">Objectif atteint</string>
+    <string name="ring_state_progress">%1$d %% de l\'objectif</string>
     <string name="settings_dynamic_color">Couleurs du système</string>
     <string name="settings_dynamic_color_hint">Reprend les accents de Matériau You (Android 12 et plus). Les fonds ORBIT restent inchangés.</string>
     <string name="settings_high_contrast">Contraste élevé</string>

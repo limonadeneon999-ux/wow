@@ -432,4 +432,32 @@ class InsightsUiTest {
             .performClick()
         assertEquals(true, dynamic)
     }
+
+    @Test
+    fun `les parametres proposent de reduire les animations`() {
+        var reduce: Boolean? = null
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                SettingsScreen(
+                    state = state(listOf(day(1, 8_000))),
+                    onBack = {},
+                    onSetGoal = {},
+                    onSetReduceMotion = { reduce = it },
+                    onSetTheme = {},
+                    onSetNotifications = {},
+                    onSetStride = {},
+                    onSetPaused = {},
+                    onExport = {},
+                    onDeleteAll = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Réduire les animations", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNode(hasText("Réduire les animations", substring = true))
+            .performScrollTo()
+            .performClick()
+        assertEquals(true, reduce)
+    }
 }
