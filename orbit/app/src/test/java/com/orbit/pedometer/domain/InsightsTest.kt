@@ -146,4 +146,69 @@ class InsightsTest {
         assertEquals(LocalDate.parse("2026-12-02"), summary.bestDay?.date)
         assertEquals(1, summary.goalDays)
     }
+
+    @Test
+    fun `la journee typique est une mediane robuste`() {
+        assertNull(Insights.medianSteps(emptyList()))
+        assertEquals(4_000L, Insights.medianSteps(listOf(day("2026-12-20", 4_000))))
+        assertEquals(5_000L, Insights.medianSteps(
+            listOf(day("2026-12-19", 9_000), day("2026-12-20", 1_000), day("2026-12-21", 5_000)),
+        ))
+        assertEquals(5_000L, Insights.medianSteps(
+            listOf(day("2026-12-19", 8_000), day("2026-12-20", 2_000)),
+        ))
+    }
+
+    @Test
+    fun `le profil de semaine couvre les sept jours dans l ordre`() {
+        val today = LocalDate.parse("2026-12-22") // mardi
+        val profile = Insights.weekdayProfile(emptyList(), today)
+
+        assertEquals(
+            listOf("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"),
+            profile.map { it.dayOfWeek.name },
+        )
+        assertTrue(profile.none { it.hasData })
+        assertTrue(profile.single { it.isToday }.dayOfWeek == java.time.DayOfWeek.TUESDAY)
+    }
+
+    @Test
+    fun `le profil de semaine moyenne uniquement les jours mesures`() {
+        val today = LocalDate.parse("2026-12-22")
+        val profile = Insights.weekdayProfile(
+            listOf(
+                day("2026-12-21", 10_000), // lundi
+                day("2026-12-14", 6_000), // lundi précédent
+                day("2026-12-22", 3_000), // mardi (aujourd'hui)
+            ),
+            today,
+        )
+        val monday = profile.first { it.dayOfWeek == java.time.DayOfWeek.MONDAY }
+        val tuesday = profile.first { it.dayOfWeek == java.time.DayOfWeek.TUESDAY }
+        val sunday = profile.first { it.dayOfWeek == java.time.DayOfWeek.SUNDAY }
+
+        assertEquals(8_000L, monday.averageSteps)
+        assertEquals(2, monday.measuredDays)
+        assertEquals(3_000L, tuesday.averageSteps)
+        assertTrue(tuesday.isToday)
+        assertEquals(0L, sunday.averageSteps)
+        assertEquals(0, sunday.measuredDays)
+    }
+
+    @Test
+    fun `les pas restants ne deviennent jamais negatifs`() {
+        assertEquals(6_000L, Insights.remainingToGoal(4_000, 10_000))
+        assertEquals(0L, Insights.remainingToGoal(10_000, 10_000))
+        assertEquals(0L, Insights.remainingToGoal(12_500, 10_000))
+        assertEquals(0L, Insights.remainingToGoal(500, 0))
+    }
+
+    @Test
+    fun `le pourcentage d objectif n est pas plafonne`() {
+        assertEquals(0, Insights.goalPercent(0, 10_000))
+        assertEquals(50, Insights.goalPercent(5_000, 10_000))
+        assertEquals(100, Insights.goalPercent(10_000, 10_000))
+        assertEquals(130, Insights.goalPercent(13_000, 10_000))
+        assertEquals(0, Insights.goalPercent(5_000, 0))
+    }
 }

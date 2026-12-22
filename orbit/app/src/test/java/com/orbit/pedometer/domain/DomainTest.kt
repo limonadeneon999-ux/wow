@@ -238,6 +238,14 @@ class FormattersTest {
     }
 
     @Test
+    fun `pourcentage signe avec signe moins typographique`() {
+        assertEquals("+12\u00A0%", Fr.signedPercent(12))
+        assertEquals("\u22128\u00A0%", Fr.signedPercent(-8))
+        assertEquals("0\u00A0%", Fr.signedPercent(0))
+        assertEquals("—", Fr.signedPercent(null))
+    }
+
+    @Test
     fun `dates en francais canadien`() {
         val date = LocalDate.of(2026, 12, 22)
         assertEquals("Mardi 22 décembre 2026", Fr.longDate(date))

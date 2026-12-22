@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +60,7 @@ import com.orbit.pedometer.ui.OrbitUiState
 import com.orbit.pedometer.ui.components.Divider
 import com.orbit.pedometer.ui.components.Glyph
 import com.orbit.pedometer.ui.components.GlyphIcon
+import com.orbit.pedometer.ui.components.OrbitButton
 import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.components.OrbitIconButton
 import com.orbit.pedometer.ui.components.SectionHeader
@@ -101,6 +103,7 @@ fun SettingsScreen(
                 text = stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = palette.textPrimary,
+                modifier = Modifier.semantics { heading() },
             )
         }
 
@@ -282,6 +285,17 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textMuted,
             )
+            if (settings.strideMeters != Distance.DEFAULT_STRIDE_METERS) {
+                Spacer(Modifier.height(10.dp))
+                OrbitButton(
+                    text = stringResource(
+                        R.string.stride_reset,
+                        Fr.decimal(Distance.DEFAULT_STRIDE_METERS, 2),
+                    ),
+                    onClick = { onSetStride(Distance.DEFAULT_STRIDE_METERS) },
+                    filled = false,
+                )
+            }
         }
 
         Spacer(Modifier.height(14.dp))

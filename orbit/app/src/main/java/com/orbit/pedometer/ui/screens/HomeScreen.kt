@@ -26,6 +26,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -116,6 +121,7 @@ fun HomeScreen(
         Spacer(Modifier.height(6.dp))
         Text(
             text = Fr.dayMessage(state.todaySteps, state.goal, state.hasRecordToday),
+            modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.headlineMedium,
             color = palette.textPrimary,
         )
@@ -183,6 +189,51 @@ fun HomeScreen(
         }
 
         Spacer(Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (state.goalReached) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(palette.turquoise.copy(alpha = 0.14f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlyphIcon(Glyph.CHECK, palette.turquoise, Modifier.size(14.dp), strokeWidth = 2.2f)
+                    Spacer(Modifier.size(7.dp))
+                    Text(
+                        text = stringResource(R.string.goal_celebration),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.turquoise,
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(
+                        R.string.goal_caption_remaining,
+                        Fr.number(Insights.remainingToGoal(state.todaySteps, state.goal)),
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textSecondary,
+                )
+            }
+            val yesterday = state.stats.yesterdaySteps
+            val trend = yesterday?.let { Insights.trendPercent(state.todaySteps, it) }
+            if (trend != null && trend != 0) {
+                Spacer(Modifier.size(10.dp))
+                Text(
+                    text = stringResource(R.string.goal_caption_trend, Fr.signedPercent(trend)),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (trend > 0) palette.turquoise else palette.violet,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile(

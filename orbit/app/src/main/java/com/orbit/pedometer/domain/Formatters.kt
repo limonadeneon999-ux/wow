@@ -52,6 +52,14 @@ object Fr {
 
     fun percent(progress: Float): String = "${(progress.coerceIn(0f, 9.99f) * 100f).roundToInt()} %"
 
+    /** Pourcentage signé : « +12 % », « −8 % », « 0 % », « — » si non comparable. */
+    fun signedPercent(percent: Int?): String = when {
+        percent == null -> "—"
+        percent > 0 -> "+$percent$NBSP%"
+        percent < 0 -> "\u2212${-percent}$NBSP%"
+        else -> "0$NBSP%"
+    }
+
     fun minutes(totalMinutes: Int): String {
         if (totalMinutes < 60) return "$totalMinutes min"
         val hours = totalMinutes / 60
@@ -68,6 +76,9 @@ object Fr {
     fun monthYear(month: YearMonth): String = capitalize(monthYear.format(month))
 
     fun weekday(date: LocalDate): String = capitalize(weekdayFormatter.format(date))
+
+    fun weekdayName(dayOfWeek: java.time.DayOfWeek): String =
+        capitalize(dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, locale))
 
     fun capitalize(text: String): String =
         if (text.isEmpty()) text else text[0].uppercase(locale) + text.substring(1)

@@ -86,6 +86,48 @@ object Insights {
     fun goalsIn(grid: List<List<ConstancyDay>>): Int =
         grid.sumOf { column -> column.count { it.hasData && it.level == 4 } }
 
+    /** Journée typique : médiane des journées mesurées. Null si rien n'est mesuré. */
+    fun medianSteps(days: List<DaySteps>): Long? {
+        if (days.isEmpty()) return null
+        val values = days.map { it.steps }.sorted()
+        val middle = values.size / 2
+        return if (values.size % 2 == 1) {
+            values[middle]
+        } else {
+            (values[middle - 1] + values[middle]) / 2
+        }
+    }
+
+    /** Moyenne d'une journée de la semaine, calculée seulement sur les jours mesurés. */
+    data class WeekdayStat(
+        val dayOfWeek: DayOfWeek,
+        val averageSteps: Long,
+        val measuredDays: Int,
+        val isToday: Boolean,
+    ) {
+        val hasData: Boolean get() = measuredDays > 0
+    }
+
+    /** Profil de la semaine, du lundi au dimanche. Aucune moyenne inventée. */
+    fun weekdayProfile(days: List<DaySteps>, today: LocalDate): List<WeekdayStat> =
+        DayOfWeek.entries.map { dayOfWeek ->
+            val matching = days.filter { it.date.dayOfWeek == dayOfWeek }
+            WeekdayStat(
+                dayOfWeek = dayOfWeek,
+                averageSteps = if (matching.isEmpty()) 0L else matching.sumOf { it.steps } / matching.size,
+                measuredDays = matching.size,
+                isToday = dayOfWeek == today.dayOfWeek,
+            )
+        }
+
+    /** Pas restants avant l'objectif (0 si atteint ou dépassé). */
+    fun remainingToGoal(steps: Long, goal: Int): Long =
+        if (goal <= 0) 0L else (goal.toLong() - steps).coerceAtLeast(0L)
+
+    /** Pourcentage de l'objectif, non plafonné : 130 % reste 130 %. */
+    fun goalPercent(steps: Long, goal: Int): Int =
+        if (goal <= 0) 0 else ((steps * 100.0) / goal).toInt()
+
     /** Résumé d'un mois, calculé sur les journées mesurées de ce mois. */
     data class MonthSummary(
         val trackedDays: Int,

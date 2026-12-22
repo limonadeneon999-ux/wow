@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
@@ -13,8 +14,11 @@ import com.orbit.pedometer.domain.Fr
 import com.orbit.pedometer.domain.HistoryStats
 import com.orbit.pedometer.domain.model.DaySteps
 import com.orbit.pedometer.sensor.TrackingStatus
+import com.orbit.pedometer.ui.screens.AchievementsScreen
 import com.orbit.pedometer.ui.screens.HistoryScreen
 import com.orbit.pedometer.ui.screens.HomeScreen
+import com.orbit.pedometer.ui.screens.SettingsScreen
+import com.orbit.pedometer.ui.screens.StatsScreen
 import com.orbit.pedometer.ui.theme.OrbitTheme
 import java.time.LocalDate
 import org.junit.Assert.assertTrue
@@ -37,14 +41,20 @@ class InsightsUiTest {
     private fun day(offset: Long, steps: Long) =
         DaySteps(today.minusDays(offset), steps, 10_000, activeMillis = steps * 400)
 
-    private fun state(days: List<DaySteps>, hour: Int = 9): OrbitUiState {
+    private fun state(
+        days: List<DaySteps>,
+        hour: Int = 9,
+        todaySteps: Long = 0L,
+        goal: Int = 10_000,
+        strideMeters: Double = UserSettings().strideMeters,
+    ): OrbitUiState {
         val stats = HistoryStats(days, today)
         return OrbitUiState(
             loading = false,
             today = today,
-            todaySteps = if (days.any { it.date == today }) 0L else 0L,
-            goal = 10_000,
-            settings = UserSettings(dailyGoal = 10_000),
+            todaySteps = todaySteps,
+            goal = goal,
+            settings = UserSettings(dailyGoal = goal, strideMeters = strideMeters),
             stats = stats,
             achievements = Achievements.evaluate(stats),
             trackingStatus = TrackingStatus.ACTIVE,
@@ -121,5 +131,87 @@ class InsightsUiTest {
         composeRule.onNodeWithText("Moyenne").assertExists()
         composeRule.onNodeWithText("Objectifs").assertExists()
         composeRule.onNodeWithText(Fr.number(27_000L)).assertExists()
+    }
+
+    @Test
+    fun `les statistiques montrent la journee type et le profil`() {
+        val days = listOf(day(0, 9_000), day(1, 5_000), day(2, 11_000), day(3, 7_000))
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) { StatsScreen(state = state(days)) }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Journée type", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("Médiane réelle", substring = true).assertExists()
+        composeRule
+            .onNodeWithContentDescription("Profil de la semaine", substring = true)
+            .assertExists()
+    }
+
+    @Test
+    fun `l accueil annonce les pas restants puis l objectif atteint`() {
+        home(state(listOf(day(1, 8_000)), todaySteps = 4_000, goal = 10_000))
+
+        composeRule.onNodeWithText("Encore", substring = true).assertExists()
+        composeRule.onNodeWithText("vs hier", substring = true).assertExists()
+    }
+
+    @Test
+    fun `l accueil celebre l objectif atteint`() {
+        home(state(listOf(day(1, 8_000)), todaySteps = 12_000, goal = 10_000))
+
+        composeRule.onAllNodesWithText("Objectif atteint").fetchSemanticsNodes().let {
+            assertTrue(it.isNotEmpty())
+        }
+        assertTrue(
+            composeRule.onAllNodesWithText("Encore", substring = true)
+                .fetchSemanticsNodes().isEmpty(),
+        )
+    }
+
+    @Test
+    fun `l historique affiche le meilleur jour du mois`() {
+        val days = listOf(day(0, 9_000), day(1, 7_000), day(2, 11_000))
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) { HistoryScreen(state = state(days)) }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Meilleur jour du mois", substring = true, ignoreCase = true).assertExists()
+    }
+
+    @Test
+    fun `une reussite proche porte la pastille presque`() {
+        val days = listOf(day(0, 9_000))
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) { AchievementsScreen(state = state(days)) }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            composeRule.onAllNodesWithText("Presque").fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
+
+    @Test
+    fun `les reglages proposent de retablir la foulee suggeree`() {
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                SettingsScreen(
+                    state = state(listOf(day(0, 4_000)), strideMeters = 0.9),
+                    onBack = {},
+                    onSetGoal = {},
+                    onSetTheme = {},
+                    onSetNotifications = {},
+                    onSetStride = {},
+                    onSetPaused = {},
+                    onExport = {},
+                    onDeleteAll = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Rétablir", substring = true).assertExists()
     }
 }

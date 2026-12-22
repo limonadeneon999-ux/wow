@@ -25,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orbit.pedometer.domain.DayPoint
 import com.orbit.pedometer.domain.Fr
+import com.orbit.pedometer.domain.Insights
 import com.orbit.pedometer.R
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import java.time.LocalDate
@@ -415,3 +418,76 @@ fun DistributionRow(
         }
     }
 }
+
+/** Sept barres : moyenne réelle de chaque jour de la semaine, aujourd'hui en cyan. */
+@Composable
+fun WeekdayProfileChart(
+    profile: List<Insights.WeekdayStat>,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalOrbitPalette.current
+    val maxAverage = (profile.maxOfOrNull { it.averageSteps } ?: 0L).coerceAtLeast(1L)
+    val description = stringResource(
+        R.string.weekday_profile_description,
+        profile.filter { it.hasData }
+            .joinToString(", ") { "${Fr.weekdayName(it.dayOfWeek)} ${Fr.number(it.averageSteps)}" },
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(122.dp)
+            .semantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        profile.forEach { stat ->
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    if (stat.hasData) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight((stat.averageSteps.toFloat() / maxAverage).coerceIn(0.06f, 1f))
+                                .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                                .background(
+                                    if (stat.isToday) {
+                                        Brush.verticalGradient(listOf(palette.cyan, palette.cyan.copy(alpha = 0.55f)))
+                                    } else {
+                                        Brush.verticalGradient(
+                                            listOf(palette.violet.copy(alpha = 0.85f), palette.violet.copy(alpha = 0.35f)),
+                                        )
+                                    },
+                                ),
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(palette.surfaceHigh),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    text = WEEKDAY_INITIALS[stat.dayOfWeek.value - 1],
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (stat.isToday) palette.cyan else palette.textMuted,
+                )
+            }
+        }
+    }
+}
+
+/** Initiales françaises, lundi → dimanche (deux « M » assumés, comme le calendrier). */
+private val WEEKDAY_INITIALS = listOf("L", "M", "M", "J", "V", "S", "D")

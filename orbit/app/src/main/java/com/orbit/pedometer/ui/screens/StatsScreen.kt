@@ -18,6 +18,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.R
 import com.orbit.pedometer.domain.Fr
+import com.orbit.pedometer.domain.Insights
 import com.orbit.pedometer.ui.OrbitUiState
 import com.orbit.pedometer.ui.components.AreaChart
 import com.orbit.pedometer.ui.components.DistributionRow
@@ -43,6 +47,7 @@ import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.components.StatTile
 import com.orbit.pedometer.ui.components.WeekBarChart
+import com.orbit.pedometer.ui.components.WeekdayProfileChart
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import kotlin.math.roundToInt
 
@@ -65,6 +70,7 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             text = stringResource(R.string.stats_title),
             style = MaterialTheme.typography.headlineLarge,
             color = palette.textPrimary,
+            modifier = Modifier.semantics { heading() },
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -249,6 +255,34 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             SectionHeader(title = stringResource(R.string.month_title))
             Spacer(Modifier.height(14.dp))
             WeekBarChart(points = stats.series(7), goal = state.goal)
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.typical_day_title))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.typical_day_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+            )
+            Spacer(Modifier.height(14.dp))
+            val median = remember(stats.days) { Insights.medianSteps(stats.days) }
+            Text(
+                text = if (median == null) {
+                    stringResource(R.string.no_data_yet)
+                } else {
+                    stringResource(R.string.typical_day_median, Fr.number(median))
+                },
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.textPrimary,
+            )
+            Spacer(Modifier.height(16.dp))
+            val profile = remember(stats.days, state.today) {
+                Insights.weekdayProfile(stats.days, state.today)
+            }
+            WeekdayProfileChart(profile = profile)
         }
 
         Spacer(Modifier.height(14.dp))

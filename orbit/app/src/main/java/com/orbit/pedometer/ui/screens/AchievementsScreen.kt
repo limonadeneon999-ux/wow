@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +58,7 @@ fun AchievementsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             text = stringResource(R.string.achievements_title),
             style = MaterialTheme.typography.headlineLarge,
             color = palette.textPrimary,
+            modifier = Modifier.semantics { heading() },
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -133,8 +138,24 @@ private fun AchievementCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalOrbitPalette.current
+    val description = buildString {
+        append(achievement.title).append(". ").append(achievement.description)
+        if (achievement.unlocked) {
+            append(". ").append(stringResource(R.string.goal_reached))
+        } else {
+            append(". ")
+            append(
+                stringResource(
+                    R.string.achievement_progress,
+                    Fr.number(achievement.current),
+                    Fr.number(achievement.target),
+                    achievement.unit,
+                ),
+            )
+        }
+    }
     OrbitCard(
-        modifier = modifier,
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = description },
         highlighted = achievement.unlocked,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(15.dp),
     ) {
@@ -179,16 +200,34 @@ private fun AchievementCard(
                 )
             }
         } else {
-            Text(
-                text = stringResource(
-                    R.string.achievement_progress,
-                    Fr.number(achievement.current),
-                    Fr.number(achievement.target),
-                    achievement.unit,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textMuted,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(
+                        R.string.achievement_progress,
+                        Fr.number(achievement.current),
+                        Fr.number(achievement.target),
+                        achievement.unit,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (achievement.progress >= 0.8f) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(palette.cyan.copy(alpha = 0.16f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.achievement_near),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.cyan,
+                        )
+                    }
+                }
+            }
         }
     }
 }

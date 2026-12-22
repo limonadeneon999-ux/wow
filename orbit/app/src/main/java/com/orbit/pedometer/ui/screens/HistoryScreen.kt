@@ -28,6 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +75,7 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             text = stringResource(R.string.history_title),
             style = MaterialTheme.typography.headlineLarge,
             color = palette.textPrimary,
+            modifier = Modifier.semantics { heading() },
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -160,6 +163,11 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                     }
                 }
             }
+            Spacer(Modifier.height(12.dp))
+            KeyValueRow(
+                label = stringResource(R.string.history_best_day_month),
+                value = summary.bestDay?.let { "${Fr.number(it.steps)} · ${Fr.shortDate(it.date)}" } ?: "—",
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.select_day_hint),

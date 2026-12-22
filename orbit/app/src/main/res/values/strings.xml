@@ -269,6 +269,15 @@
     <string name="month_total">Total</string>
     <string name="month_average">Moyenne</string>
     <string name="month_goals">Objectifs</string>
+    <string name="achievement_near">Presque</string>
+    <string name="stride_reset">Rétablir %1$s m</string>
+    <string name="typical_day_title">Journée type</string>
+    <string name="typical_day_median">Médiane réelle : %1$s pas</string>
+    <string name="typical_day_hint">Moyenne de chaque jour de la semaine, calculée sur vos journées mesurées.</string>
+    <string name="weekday_profile_description">Profil de la semaine : %1$s</string>
+    <string name="goal_caption_remaining">Encore %1$s pas</string>
+    <string name="goal_caption_trend">%1$s vs hier</string>
+    <string name="history_best_day_month">Meilleur jour du mois</string>
     <string name="constancy_empty">Vos journées mesurées apparaîtront ici, semaine après semaine.</string>
     <string name="heatmap_description">Carte des pas sur douze semaines, %1$s pas au total.</string>
     <string name="week_chart_description">Pas des sept derniers jours, %1$s au total.</string>
