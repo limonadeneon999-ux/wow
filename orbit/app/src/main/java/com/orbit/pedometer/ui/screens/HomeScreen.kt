@@ -1,5 +1,10 @@
 package com.orbit.pedometer.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,10 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -200,7 +208,8 @@ fun HomeScreen(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(palette.turquoise.copy(alpha = 0.14f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GlyphIcon(Glyph.CHECK, palette.turquoise, Modifier.size(14.dp), strokeWidth = 2.2f)
@@ -367,6 +376,43 @@ fun HomeScreen(
                 label = stringResource(R.string.total_steps),
                 value = Fr.number(state.stats.totalSteps),
             )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        val context = LocalContext.current
+        val summaryText = Insights.dailySummaryText(
+            date = state.today,
+            steps = state.todaySteps,
+            goal = state.goal,
+            distanceKm = state.distanceKm,
+            streak = state.stats.currentStreak(),
+        )
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.day_summary_title))
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OrbitButton(
+                    text = stringResource(R.string.day_summary_share),
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, summaryText)
+                        }
+                        context.startActivity(Intent.createChooser(intent, null))
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                OrbitButton(
+                    text = stringResource(R.string.day_summary_copy),
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("ORBIT", summaryText))
+                    },
+                    filled = false,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
 
         Spacer(Modifier.height(14.dp))

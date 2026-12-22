@@ -211,4 +211,96 @@ class InsightsTest {
         assertEquals(130, Insights.goalPercent(13_000, 10_000))
         assertEquals(0, Insights.goalPercent(5_000, 0))
     }
+
+    @Test
+    fun `le top des journees ignore les jours vides et trie`() {
+        val days = listOf(
+            day("2026-12-18", 0),
+            day("2026-12-19", 9_000),
+            day("2026-12-20", 12_000),
+            day("2026-12-21", 9_000),
+        )
+        val top = Insights.topDays(days, 3)
+        assertEquals(listOf(12_000L, 9_000L, 9_000L), top.map { it.steps })
+        assertEquals(LocalDate.parse("2026-12-19"), top[1].date)
+        assertEquals(LocalDate.parse("2026-12-21"), top[2].date)
+        assertTrue(Insights.topDays(days, 0).isEmpty())
+        assertTrue(Insights.topDays(emptyList(), 5).isEmpty())
+    }
+
+    @Test
+    fun `la regularite compte uniquement les jours de la fenetre`() {
+        val today = LocalDate.parse("2026-12-22")
+        val days = listOf(
+            day("2026-12-22", 5_000),
+            day("2026-12-21", 5_000),
+            day("2026-12-20", 0),
+            day("2026-12-15", 0),
+            day("2026-12-10", 5_000), // hors fenêtre de 7 jours
+        )
+        assertEquals(2, Insights.activeDays(days, today, 7))
+        assertEquals(28, Insights.regularityPercent(days, today, 7))
+        assertEquals(0, Insights.activeDays(days, today, 0))
+        assertEquals(0, Insights.regularityPercent(days, today, 0))
+    }
+
+    @Test
+    fun `l ecart au mois precedent est nul sans mois precedent`() {
+        val stats = HistoryStats(listOf(day("2026-12-01", 5_000)), LocalDate.parse("2026-12-22"))
+        assertNull(Insights.monthOverMonth(stats, YearMonth.parse("2026-12")))
+    }
+
+    @Test
+    fun `l ecart au mois precedent se calcule sur les totaux`() {
+        val stats = HistoryStats(
+            listOf(
+                day("2026-11-10", 10_000),
+                day("2026-11-11", 10_000),
+                day("2026-12-10", 30_000),
+            ),
+            LocalDate.parse("2026-12-22"),
+        )
+        assertEquals(50, Insights.monthOverMonth(stats, YearMonth.parse("2026-12")))
+    }
+
+    @Test
+    fun `l anciennete du suivi couvre la premiere et la derniere mesure`() {
+        assertNull(Insights.daysSinceFirst(emptyList()))
+        assertEquals(1L, Insights.daysSinceFirst(listOf(day("2026-12-22", 100))))
+        assertEquals(
+            8L,
+            Insights.daysSinceFirst(listOf(day("2026-12-15", 100), day("2026-12-22", 200))),
+        )
+    }
+
+    @Test
+    fun `le resume partage ne contient que des valeurs reelles`() {
+        val text = Insights.dailySummaryText(
+            date = LocalDate.parse("2026-12-22"),
+            steps = 4_200,
+            goal = 10_000,
+            distanceKm = 3.02,
+            streak = 3,
+        )
+        assertTrue(text.contains("Mardi 22 décembre 2026"))
+        assertTrue(text.contains("4\u00A0200"))
+        assertTrue(text.contains("encore 5\u00A0800"))
+        assertTrue(text.contains("3,02 km"))
+        assertTrue(text.contains("Série en cours : 3 jours"))
+        assertTrue(text.contains("sans compte ni GPS"))
+    }
+
+    @Test
+    fun `le resume partage signale l objectif atteint`() {
+        val text = Insights.dailySummaryText(
+            date = LocalDate.parse("2026-12-22"),
+            steps = 12_000,
+            goal = 10_000,
+            distanceKm = 8.6,
+            streak = 1,
+        )
+        assertTrue(text.contains("objectif atteint"))
+        assertTrue(text.contains("120 %"))
+        assertTrue(text.contains("Aucune série en cours"))
+    }
 }

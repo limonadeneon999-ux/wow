@@ -38,6 +38,18 @@ Application native Kotlin + Jetpack Compose + Material 3, **hors ligne**,
 - **TalkBack** : le graphique hebdomadaire et la carte de constance s'annoncent avec un résumé chiffré.
 - **Horloge vivante** : l'heure affichée et la bascule de journée à minuit se mettent à jour chaque minute, même sans nouveau pas.
 
+## 1 quater. Nouveautés de la V1.5 « Mesure »
+
+- **Régularité 30 jours** : nombre de jours actifs sur 30, barre de progression et ancienneté du suivi.
+- **Vos meilleures journées** : top 5 calculé sur vos données, valeurs compactes (12,4 k).
+- **vs mois précédent** : écart signé, affiché seulement si le mois précédent contient des mesures.
+- **Résumé du jour** : carte avec « Partager » (feuille Android) et « Copier » (presse-papiers), texte construit uniquement avec vos chiffres réels.
+- **Réussites** : tri « Proches d'abord » et compteur « X presque débloquées ».
+- **Historique** : raccourcis « Cette semaine / Ce mois / Cette année » et badge « Record personnel ».
+- **Contraste corrigé et mesuré** : texte atténué sombre 4,24 → 5,28, alerte claire 3,91 → 5,64, turquoise clair 4,54 → 4,84 ; 4 tests WCAG sur les deux thèmes.
+- **Cible tactile** : tous les boutons ont désormais 48 dp minimum (défaut trouvé par l'audit).
+- **Audit d'interface** : 32 passes (tous les écrans, polices 1,3× et 2×, thèmes clair et sombre).
+
 ## 1 ter. Nouveautés de la V1.4 « Profil »
 
 - **Journée type** : médiane réelle de vos journées mesurées, plus un graphique du profil de la semaine (moyenne par jour, aujourd'hui en cyan, jours sans mesure en tiret).
@@ -112,7 +124,7 @@ gradle :app:assembleDebug
 Tests :
 
 ```bash
-gradle :app:testDebugUnitTest --rerun   # 214 tests JVM / Robolectric
+gradle :app:testDebugUnitTest --rerun   # 246 tests JVM / Robolectric
 ```
 
 L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
@@ -126,7 +138,7 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 
 ## 5. Tests
 
-214 tests automatisés, tous verts :
+246 tests automatisés, tous verts :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
@@ -149,10 +161,10 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 | `OrbitWidgetProviderTest` | 5 | widget gonflé pour de vrai : pas, objectif, progression plafonnée, clic, distance |
 | `TrackingStatusResolverTest` | 4 | permissions refusées, capteur absent, pause |
 | `UiScreensTest` / `WalkScreenTest` | 15 | rendu des écrans, valeurs affichées, actions remontées |
-| `InsightsTest` | 17 | salutation horaire, tendance bornée, niveaux de constance, grille de 12 semaines, jours à venir exclus, résumé mensuel |
+| `InsightsTest` | 24 | salutation horaire, tendance bornée, niveaux de constance, grille de 12 semaines, jours à venir exclus, résumé mensuel |
 | `UiStateRefreshTest` | 3 | heure locale exposée, passage d'heure, bascule de journée à minuit |
-| `InsightsUiTest` | 12 | salutation affichée (matin/soir), pastille de série (≥ 2 jours), résumé de constance annoncé, bandeau mensuel de l'historique |
-| `UiAuditTest` | 16 | rendu au format Pixel 8 (410 × 913 dp) : aucun débordement, zones tactiles ≥ 48 dp, aucune action muette pour TalkBack, sur 7 écrans en clair et en sombre + accueil à police 1,3× et 2,0× |
+| `InsightsUiTest` | 16 | salutation affichée (matin/soir), pastille de série (≥ 2 jours), résumé de constance annoncé, bandeau mensuel de l'historique |
+| `UiAuditTest` | 32 | rendu au format Pixel 8 (410 × 913 dp) : aucun débordement, zones tactiles ≥ 48 dp, aucune action muette pour TalkBack, sur 7 écrans en clair et en sombre + accueil à police 1,3× et 2,0× |
 
 L'audit d'interface écrit un rapport dans `app/build/reports/ui-audit.txt`.
 
@@ -223,6 +235,6 @@ L'audit complet, avec les commandes et les sorties, est dans
 
 ## 8. Version
 
-- Version : 1.4.0 (code 6) — journée type, profil hebdomadaire, célébrations et repères
+- Version : 1.5.0 (code 7) — régularité, meilleures journées, résumé partageable, contraste vérifié
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)

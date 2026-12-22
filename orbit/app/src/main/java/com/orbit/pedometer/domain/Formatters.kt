@@ -52,6 +52,13 @@ object Fr {
 
     fun percent(progress: Float): String = "${(progress.coerceIn(0f, 9.99f) * 100f).roundToInt()} %"
 
+    /** Nombre compact : 9 800 → « 9 800 », 12 400 → « 12,4 k », 1 250 000 → « 1,3 M ». */
+    fun compactNumber(value: Long): String = when {
+        value >= 1_000_000L -> "${decimal(value / 1_000_000.0, 1)} M"
+        value >= 10_000L -> "${decimal(value / 1_000.0, 1)} k"
+        else -> number(value)
+    }
+
     /** Pourcentage signé : « +12 % », « −8 % », « 0 % », « — » si non comparable. */
     fun signedPercent(percent: Int?): String = when {
         percent == null -> "—"

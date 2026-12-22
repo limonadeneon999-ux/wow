@@ -20,6 +20,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
@@ -36,6 +40,7 @@ import com.orbit.pedometer.ui.components.EmptyState
 import com.orbit.pedometer.ui.components.Glyph
 import com.orbit.pedometer.ui.components.GlyphIcon
 import com.orbit.pedometer.ui.components.MiniRing
+import com.orbit.pedometer.ui.components.OrbitButton
 import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import java.time.LocalDate
@@ -95,6 +100,23 @@ fun AchievementsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             }
         }
 
+        val nearCount = state.achievements.count { !it.unlocked && it.progress >= 0.8f }
+        if (nearCount > 0) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.achievements_near_count, nearCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.cyan,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        var nearFirst by remember { mutableStateOf(false) }
+        OrbitButton(
+            text = stringResource(R.string.achievements_sort_near),
+            onClick = { nearFirst = !nearFirst },
+            filled = nearFirst,
+        )
+
         Spacer(Modifier.height(16.dp))
 
         if (state.achievements.isEmpty()) {
@@ -105,7 +127,14 @@ fun AchievementsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                 )
             }
         } else {
-            state.achievements.chunked(2).forEach { row ->
+            val ordered = if (nearFirst) {
+                state.achievements.sortedWith(
+                    compareByDescending<Achievement> { it.unlocked }.thenByDescending { it.progress },
+                )
+            } else {
+                state.achievements
+            }
+            ordered.chunked(2).forEach { row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -45,6 +45,8 @@ import com.orbit.pedometer.ui.components.EmptyState
 import com.orbit.pedometer.ui.components.KeyValueRow
 import com.orbit.pedometer.ui.components.MonthCalendar
 import com.orbit.pedometer.ui.components.OrbitIconButton
+import androidx.compose.foundation.layout.width
+import com.orbit.pedometer.ui.components.OrbitButton
 import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
@@ -116,7 +118,37 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                     tint = palette.textSecondary,
                 )
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OrbitButton(
+                    text = stringResource(R.string.history_quick_week),
+                    onClick = {
+                        month = YearMonth.from(state.today)
+                        selected = state.today.minusDays((state.today.dayOfWeek.value - 1).toLong())
+                    },
+                    filled = false,
+                    modifier = Modifier.weight(1f),
+                )
+                OrbitButton(
+                    text = stringResource(R.string.history_quick_month),
+                    onClick = {
+                        month = YearMonth.from(state.today)
+                        selected = state.today
+                    },
+                    filled = false,
+                    modifier = Modifier.weight(1f),
+                )
+                OrbitButton(
+                    text = stringResource(R.string.history_quick_year),
+                    onClick = {
+                        month = YearMonth.of(state.today.year, 1)
+                        selected = null
+                    },
+                    filled = false,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             val summary = remember(state.stats.days, month) { Insights.monthSummary(state.stats, month) }
             Row(modifier = Modifier.fillMaxWidth()) {
                 MonthMetric(
@@ -225,6 +257,21 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                             style = MaterialTheme.typography.labelMedium,
                             color = if (selectedRecord.goalReached) palette.turquoise else palette.textSecondary,
                         )
+                    }
+                    if (state.stats.bestDay?.date == selectedRecord.date) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(palette.warning.copy(alpha = 0.16f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.record_badge),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.warning,
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))

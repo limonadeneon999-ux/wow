@@ -210,6 +210,38 @@ class UiAuditTest {
         dumpReport()
     }
 
+    private fun stats(dark: Boolean, fontScale: Float) {
+        renderScreen("Statistiques", dark, fontScale) { StatsScreen(state = sampleState()) }
+        dumpReport()
+    }
+
+    private fun history(dark: Boolean, fontScale: Float) {
+        renderScreen("Historique", dark, fontScale) { HistoryScreen(state = sampleState()) }
+        dumpReport()
+    }
+
+    private fun achievements(dark: Boolean, fontScale: Float) {
+        renderScreen("Réussites", dark, fontScale) { AchievementsScreen(state = sampleState()) }
+        dumpReport()
+    }
+
+    private fun settings(dark: Boolean, fontScale: Float) {
+        renderScreen("Paramètres", dark, fontScale) {
+            SettingsScreen(
+                state = sampleState(),
+                onBack = {},
+                onSetGoal = {},
+                onSetTheme = {},
+                onSetNotifications = {},
+                onSetStride = {},
+                onSetPaused = {},
+                onExport = {},
+                onDeleteAll = {},
+            )
+        }
+        dumpReport()
+    }
+
     @Test
     fun `audit accueil sombre`() = home(dark = true)
 
@@ -413,5 +445,85 @@ class UiAuditTest {
     fun `audit accueil police 2_0`() {
         home(dark = false, fontScale = 2f)
         dumpReport()
+    }
+
+    @Test
+    fun `audit police 1 virgule 3 sombre statistiques`() {
+        stats(dark = true, fontScale = 1.3f)
+    }
+
+    @Test
+    fun `audit police 1 virgule 3 clair statistiques`() {
+        stats(dark = false, fontScale = 1.3f)
+    }
+
+    @Test
+    fun `audit police 2 sombre historique`() {
+        history(dark = true, fontScale = 2.0f)
+    }
+
+    @Test
+    fun `audit police 2 clair historique`() {
+        history(dark = false, fontScale = 2.0f)
+    }
+
+    @Test
+    fun `audit police 1 virgule 3 sombre réussites`() {
+        achievements(dark = true, fontScale = 1.3f)
+    }
+
+    @Test
+    fun `audit police 1 virgule 3 clair réussites`() {
+        achievements(dark = false, fontScale = 1.3f)
+    }
+
+    @Test
+    fun `audit police 2 sombre paramètres`() {
+        settings(dark = true, fontScale = 2.0f)
+    }
+
+    @Test
+    fun `audit police 2 clair paramètres`() {
+        settings(dark = false, fontScale = 2.0f)
+    }
+
+    @Test
+    fun `audit police 2 bis sombre stats`() {
+        stats(dark = true, fontScale = 2.0f)
+    }
+
+    @Test
+    fun `audit police 2 bis clair stats`() {
+        stats(dark = false, fontScale = 2.0f)
+    }
+
+    @Test
+    fun `audit police 1 virgule 3 bis sombre history`() {
+        history(dark = true, fontScale = 1.3f)
+    }
+
+    @Test
+    fun `audit police 1 virgule 3 bis clair history`() {
+        history(dark = false, fontScale = 1.3f)
+    }
+
+    @Test
+    fun `audit police 2 bis sombre achievements`() {
+        achievements(dark = true, fontScale = 2.0f)
+    }
+
+    @Test
+    fun `audit police 2 bis clair achievements`() {
+        achievements(dark = false, fontScale = 2.0f)
+    }
+
+    @Test
+    fun `audit police 1 virgule 3 bis sombre settings`() {
+        settings(dark = true, fontScale = 1.3f)
+    }
+
+    @Test
+    fun `audit police 1 virgule 3 bis clair settings`() {
+        settings(dark = false, fontScale = 1.3f)
     }
 }

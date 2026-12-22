@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.orbit.pedometer.data.prefs.UserSettings
@@ -213,5 +214,55 @@ class InsightsUiTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Rétablir", substring = true).assertExists()
+    }
+
+    @Test
+    fun `les statistiques affichent regularite et meilleures journees`() {
+        val days = listOf(day(0, 9_000), day(1, 5_000), day(2, 11_000))
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) { StatsScreen(state = state(days)) }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Régularité", substring = true).assertExists()
+        composeRule.onNodeWithText("Vos meilleures journées", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("1. ", substring = true).assertExists()
+    }
+
+    @Test
+    fun `l accueil propose de partager et de copier le resume`() {
+        home(state(listOf(day(1, 8_000)), todaySteps = 4_000))
+
+        composeRule.onNodeWithText("Résumé du jour", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("Partager").assertExists()
+        composeRule.onNodeWithText("Copier").assertExists()
+    }
+
+    @Test
+    fun `les reussites proposent le tri et comptent les presque`() {
+        val days = listOf(day(0, 9_000))
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) { AchievementsScreen(state = state(days)) }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Proches d'abord").assertExists()
+        composeRule.onNodeWithText("presque débloquées", substring = true).assertExists()
+    }
+
+    @Test
+    fun `l historique offre les raccourcis de periode`() {
+        val days = listOf(day(0, 9_000), day(1, 7_000), day(2, 11_000))
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) { HistoryScreen(state = state(days)) }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Cette semaine").assertExists()
+        composeRule.onNodeWithText("Ce mois").assertExists()
+        composeRule.onNodeWithText("Cette année").performClick()
+        composeRule.waitForIdle()
+        // Janvier de l'année en cours est affiché après le raccourci.
+        composeRule.onNodeWithText("Janvier 2026", substring = true).assertExists()
     }
 }

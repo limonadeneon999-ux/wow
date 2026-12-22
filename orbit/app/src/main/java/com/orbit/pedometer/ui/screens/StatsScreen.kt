@@ -47,6 +47,8 @@ import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.components.StatTile
 import com.orbit.pedometer.ui.components.WeekBarChart
+import java.time.YearMonth
+import com.orbit.pedometer.ui.components.ThinProgress
 import com.orbit.pedometer.ui.components.WeekdayProfileChart
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import kotlin.math.roundToInt
@@ -168,6 +170,43 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                 glyph = { tint -> GlyphIcon(Glyph.CALENDAR, tint) },
                 modifier = Modifier.weight(1f),
             )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        val regularity = remember(stats.days, state.today) {
+            Insights.regularityPercent(stats.days, state.today, 30)
+        }
+        val activeLast30 = remember(stats.days, state.today) {
+            Insights.activeDays(stats.days, state.today, 30)
+        }
+        val monthDelta = remember(stats.days, state.today) {
+            Insights.monthOverMonth(stats, YearMonth.from(state.today))
+        }
+        val trackedSince = remember(stats.days) { Insights.daysSinceFirst(stats.days) }
+
+        OrbitCard {
+            KeyValueRow(
+                label = stringResource(R.string.regularity_label),
+                value = stringResource(R.string.regularity_detail, activeLast30),
+            )
+            Spacer(Modifier.height(8.dp))
+            ThinProgress(progress = regularity / 100f)
+            if (trackedSince != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.tracking_since, trackedSince),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted,
+                )
+            }
+            if (monthDelta != null) {
+                Divider()
+                KeyValueRow(
+                    label = stringResource(R.string.month_over_month),
+                    value = Fr.signedPercent(monthDelta),
+                )
+            }
         }
 
         Spacer(Modifier.height(18.dp))
@@ -308,6 +347,29 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                     DonutSegment("Objectif", 1f, palette.cyan),
                 ),
             )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.top_days_title))
+            Spacer(Modifier.height(10.dp))
+            val top = remember(stats.days) { Insights.topDays(stats.days, 5) }
+            if (top.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.top_days_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted,
+                )
+            } else {
+                top.forEachIndexed { index, day ->
+                    if (index > 0) Divider()
+                    KeyValueRow(
+                        label = "${index + 1}. ${Fr.shortDate(day.date)}",
+                        value = Fr.compactNumber(day.steps),
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(14.dp))

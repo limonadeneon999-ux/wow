@@ -238,6 +238,14 @@ class FormattersTest {
     }
 
     @Test
+    fun `nombres compacts en k et M`() {
+        assertEquals("9\u00A0800", Fr.compactNumber(9_800))
+        assertEquals("12,4 k", Fr.compactNumber(12_400))
+        assertEquals("1,3 M", Fr.compactNumber(1_250_000))
+        assertEquals("0", Fr.compactNumber(0))
+    }
+
+    @Test
     fun `pourcentage signe avec signe moins typographique`() {
         assertEquals("+12\u00A0%", Fr.signedPercent(12))
         assertEquals("\u22128\u00A0%", Fr.signedPercent(-8))

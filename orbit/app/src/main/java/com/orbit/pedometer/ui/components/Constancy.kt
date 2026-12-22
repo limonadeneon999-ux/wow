@@ -1,5 +1,12 @@
 package com.orbit.pedometer.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -75,7 +82,16 @@ fun ConstancyGrid(
     val goals = Insights.goalsIn(grid)
     val description = stringResource(R.string.constancy_description, tracked, goals)
 
-    Column(modifier.semantics { contentDescription = description }) {
+    val reduceMotion = LocalReduceMotion.current
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+
+    AnimatedVisibility(
+        visible = visible || reduceMotion,
+        enter = if (reduceMotion) EnterTransition.None else fadeIn(tween(420)),
+        modifier = modifier,
+    ) {
+    Column(Modifier.semantics { contentDescription = description }) {
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             grid.forEach { column ->
                 Column(
@@ -120,6 +136,7 @@ fun ConstancyGrid(
                 color = palette.textMuted,
             )
         }
+    }
     }
 }
 

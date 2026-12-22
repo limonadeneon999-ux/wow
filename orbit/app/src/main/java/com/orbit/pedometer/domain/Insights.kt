@@ -128,6 +128,71 @@ object Insights {
     fun goalPercent(steps: Long, goal: Int): Int =
         if (goal <= 0) 0 else ((steps * 100.0) / goal).toInt()
 
+    /** Les [count] meilleures journées mesurées, de la plus haute à la plus basse. */
+    fun topDays(days: List<DaySteps>, count: Int): List<DaySteps> {
+        if (count <= 0) return emptyList()
+        return days
+            .filter { it.steps > 0L }
+            .sortedWith(compareByDescending<DaySteps> { it.steps }.thenBy { it.date })
+            .take(count)
+    }
+
+    /** Jours avec au moins un pas sur la fenêtre glissante terminée à [today]. */
+    fun activeDays(days: List<DaySteps>, today: LocalDate, lastDays: Int): Int {
+        if (lastDays <= 0) return 0
+        val from = today.minusDays(lastDays.toLong() - 1)
+        return days.count { it.steps > 0L && !it.date.isBefore(from) && !it.date.isAfter(today) }
+    }
+
+    /** Régularité en pourcentage sur la fenêtre (0 si la fenêtre est vide). */
+    fun regularityPercent(days: List<DaySteps>, today: LocalDate, lastDays: Int): Int {
+        if (lastDays <= 0) return 0
+        return (activeDays(days, today, lastDays) * 100) / lastDays
+    }
+
+    /** Écart de total avec le mois précédent. Null si le mois précédent est vide. */
+    fun monthOverMonth(stats: HistoryStats, month: YearMonth): Int? {
+        val current = monthSummary(stats, month).totalSteps
+        val previous = monthSummary(stats, month.minusMonths(1)).totalSteps
+        if (previous <= 0L) return null
+        return ((current - previous) * 100.0 / previous).toInt()
+    }
+
+    /** Ancienneté du suivi : nombre de jours entre la première et la dernière mesure. */
+    fun daysSinceFirst(days: List<DaySteps>): Long? {
+        if (days.isEmpty()) return null
+        val first = days.minOf { it.date }
+        val last = days.maxOf { it.date }
+        return java.time.temporal.ChronoUnit.DAYS.between(first, last) + 1
+    }
+
+    /** Texte de partage du jour, construit uniquement avec des valeurs réelles. */
+    fun dailySummaryText(
+        date: LocalDate,
+        steps: Long,
+        goal: Int,
+        distanceKm: Double,
+        streak: Int,
+    ): String {
+        val header = "ORBIT — ${com.orbit.pedometer.domain.Fr.longDate(date)}"
+        val body = if (goal > 0 && steps >= goal) {
+            "${com.orbit.pedometer.domain.Fr.number(steps)} pas, objectif atteint " +
+                "(${goalPercent(steps, goal)} %)."
+        } else {
+            val remaining = remainingToGoal(steps, goal)
+            "${com.orbit.pedometer.domain.Fr.number(steps)} pas sur " +
+                "${com.orbit.pedometer.domain.Fr.number(goal.toLong())}, " +
+                "encore ${com.orbit.pedometer.domain.Fr.number(remaining)}."
+        }
+        val distance = "Distance estimée : ${com.orbit.pedometer.domain.Fr.kilometers(distanceKm)}."
+        val series = if (streak > 1) {
+            "Série en cours : $streak jours."
+        } else {
+            "Aucune série en cours."
+        }
+        return listOf(header, body, distance, series, "Données locales, sans compte ni GPS.").joinToString("\n")
+    }
+
     /** Résumé d'un mois, calculé sur les journées mesurées de ce mois. */
     data class MonthSummary(
         val trackedDays: Int,
