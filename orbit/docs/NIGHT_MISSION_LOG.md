@@ -342,3 +342,30 @@ PaletteContrastTest : 4 tests, seuils AA respectés sur 3 fonds × 2 thèmes
 - SHA-256 : `dca3620c95809a25cdaa9c3067299e52c5b0951234a3d3923f343ace31753413`
 - `apksigner verify` OK (v2), `zipalign -c 4` OK, `sha256sum -c` OK.
 
+---
+
+# Journal — V1.6 « Repères »
+
+Améliorations 64 à 71 du registre.
+
+- `Insights.weekSummary` : phrase de synthèse sur sept jours, construite sur les
+  seules journées mesurées, avec accords au pluriel corrects.
+- `Insights.bestWeekRange` : meilleure semaine glissante et ses bornes réelles.
+- `Insights.mostActiveWeekday` : jour de semaine au meilleur moyenne mesurée.
+- `Insights.monthProjection` : projection du mois uniquement après sept journées
+  mesurées (sinon null, donc rien à l'écran).
+- `Insights.stepVariability` : écart-type d'échantillon, arrondi au plus proche.
+- `Insights.goalBands` : répartition en quatre tranches d'objectif.
+- Interface : carte « Cette semaine » et carte « Repères » (semaine record, jour
+  le plus actif, projection, variabilité).
+
+```
+./gradlew :app:testDebugUnitTest --rerun
+252 tests, 27 classes, 0 échec, 0 ignoré        (246 avant)
+ui-audit.txt : 32 passes, 0 défaut
+```
+
+Version **1.6.0 (code 8)** ; APK 38 495 988 octets ; SHA-256
+`e83948cf1bb480996d212c4406a28281038031c8adc424589632938ef823d365` ;
+signature v2 et alignement vérifiés.
+

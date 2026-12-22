@@ -6,8 +6,8 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 
 ## Progression
 
-- Livrées et vérifiées : **63 / 300**
-- Planifiées et détaillées : **237** (numéros 64 à 300)
+- Livrées et vérifiées : **71 / 300**
+- Planifiées et détaillées : **229** (numéros 72 à 300)
 - Aucune ligne n'est cochée sans preuve.
 
 ## Livrées
@@ -77,50 +77,50 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 | 61 | Cible tactile minimale de 48 dp pour tous les OrbitButton (trouvée par l'audit) | `components/Common.kt` | UiAuditTest |
 | 62 | 4 tests de contraste WCAG calculés sur les deux thèmes | `PaletteContrastTest` | verts |
 | 63 | Audit d'interface étendu : 32 passes, tous les écrans, polices 1,3× et 2× | `UiAuditTest` | 0 défaut |
+| 64 | Synthèse des sept derniers jours en une phrase | `Insights.weekSummary` | InsightsTest |
+| 65 | Meilleure semaine glissante avec ses dates | `Insights.bestWeekRange` | InsightsTest |
+| 66 | Jour de la semaine le plus actif | `Insights.mostActiveWeekday` | InsightsTest |
+| 67 | Projection du mois au-delà de sept journées mesurées | `Insights.monthProjection` | InsightsTest |
+| 68 | Variabilité des journées (écart-type arrondi) | `Insights.stepVariability` | InsightsTest |
+| 69 | Répartition en quatre tranches d'objectif | `Insights.goalBands` | InsightsTest |
+| 70 | Carte « Cette semaine » + carte « Repères » dans les statistiques | `StatsScreen` | InsightsUiTest |
+| 71 | 6 tests domaine + 1 test d'interface supplémentaires | `InsightsTest / InsightsUiTest` | verts |
 
 ## Planifiées
 
-64. Carte « Aujourd'hui » repliable sur l'accueil
-65. Écran détail d'une réussie (illustration + condition chiffrée)
-66. Squelette de chargement (shimmer) au premier démarrage
-67. États d'erreur explicites avec action « Réessayer »
-68. Pastille de la réussie la plus proche sur l'accueil
-69. Widget 2×1 compact (pas + anneau)
-70. Widget « série » séparé
-71. Écran paysage en 2 colonnes
-72. Rail de navigation sur tablette / pliable
-73. Thème Matériau You (Android 12+) en option
-74. Choix manuel de la teinte d'accent (cyan, violet, turquoise)
-75. Animation de compteur qui « roule » chiffre par chiffre
-76. Effet de halo au franchissement d'un jalon
-77. Mode « focus » (anneau plein écran, sans cartes)
-78. Écran de bienvenue au premier lancement (3 points)
-79. Bouton « Tout voir » depuis l'accueil vers les statistiques
-80. Info-bulle contextuelle sur la distance estimée
-81. Repliage des explications longues (accordéon)
-82. Animation de l'icône au lancement (splash → accueil)
-83. Illustrations d'état vide par écran (4 dessins distincts)
-84. Granularité d'affichage « pas » / « k pas » configurable
-85. Retour haptique optionnel (jamais, léger, marqué)
-86. Histogramme 24 h si les données horaires existent
-87. Comparaison année sur année (même mois)
-88. Meilleure semaine glissante affichée avec sa date
-89. Série record avec sa plage de dates
-90. Distribution des journées par tranche d'objectif
-91. Indicateur de régularité (écart-type des journées)
-92. Projection de fin de mois (uniquement si ≥ 7 jours mesurés)
-93. Corrélation week-end / semaine
-94. Jour le plus actif de la semaine
-95. Jour le moins actif (ton neutre)
-96. Objectif hebdomadaire en plus du quotidien
-97. Objectif mensuel optionnel
-98. Objectifs adaptatifs proposés (médiane réelle, jamais imposés)
-99. Note personnelle par journée
-100. Étiquettes de journée (travail, vacances, maladie) — local
-101. Export par période (semaine, mois, plage)
-102. Statistiques de marches (durée moyenne, allure)
-103. Carte de chaleur des heures de marche (si données)
-104. Résumé « cette semaine vs la précédente » explicite
+72. Carte « Aujourd'hui » repliable sur l'accueil
+73. Écran détail d'une réussie (illustration + condition chiffrée)
+74. Squelette de chargement (shimmer) au premier démarrage
+75. États d'erreur explicites avec action « Réessayer »
+76. Pastille de la réussie la plus proche sur l'accueil
+77. Widget 2×1 compact (pas + anneau)
+78. Widget « série » séparé
+79. Écran paysage en 2 colonnes
+80. Rail de navigation sur tablette / pliable
+81. Thème Matériau You (Android 12+) en option
+82. Choix manuel de la teinte d'accent (cyan, violet, turquoise)
+83. Animation de compteur qui « roule » chiffre par chiffre
+84. Effet de halo au franchissement d'un jalon
+85. Mode « focus » (anneau plein écran, sans cartes)
+86. Écran de bienvenue au premier lancement (3 points)
+87. Bouton « Tout voir » depuis l'accueil vers les statistiques
+88. Info-bulle contextuelle sur la distance estimée
+89. Repliage des explications longues (accordéon)
+90. Animation de l'icône au lancement (splash → accueil)
+91. Illustrations d'état vide par écran (4 dessins distincts)
+92. Granularité d'affichage « pas » / « k pas » configurable
+93. Retour haptique optionnel (jamais, léger, marqué)
+94. Comparaison année sur année (même mois)
+95. Série record avec sa plage de dates
+96. Distribution des journées par tranche d'objectif
+97. Corrélation week-end / semaine
+98. Jour le moins actif (ton neutre)
+99. Objectif hebdomadaire en plus du quotidien
+100. Objectif mensuel optionnel
+101. Objectifs adaptatifs proposés (médiane réelle, jamais imposés)
+102. Note personnelle par journée
+103. Étiquettes de journée (travail, vacances, maladie) — local
+104. Export par période (semaine, mois, plage)
 105. Compteur de jours consécutifs sans objectif (ton neutre)
 106. Fréquence d'atteinte de l'objectif sur 30 jours
 107. Médiane mobile sur 7 jours
@@ -328,6 +328,10 @@ pour compter comme une amélioration livrable.
 - Transition de contenu entre onglets (fondu + glissement)
 - Icône adaptative monochrome (thèmes Android 13)
 - Format de date courte/longue configurable
+- Histogramme 24 h si les données horaires existent
+- Statistiques de marches (durée moyenne, allure)
+- Carte de chaleur des heures de marche (si données)
+- Résumé « cette semaine vs la précédente » explicite
 - Garde-fou anti-double service (déjà partiel)
 - Test de l'export pendant le suivi
 - Test du message « capteur indisponible »

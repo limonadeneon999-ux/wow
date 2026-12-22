@@ -458,3 +458,18 @@ plus deux passes d'audit d'interface à police 1,3× et 2,0×.
 - `OrbitButton` porte `defaultMinSize(48.dp)` : plus aucun bouton sous la cible
   tactile recommandée.
 
+## 13. Repères hebdomadaires et projection (V1.6)
+
+- `Insights.weekSummary(days, today)` : phrase sur la fenêtre de sept jours
+  close à aujourd'hui ; `null` si la fenêtre est vide.
+- `Insights.bestWeekRange(days, 7)` : parcourt toutes les fenêtres de sept jours
+  entre la première et la dernière mesure, retourne les bornes du meilleur total.
+- `Insights.mostActiveWeekday(days, today)` : meilleure moyenne par jour de
+  semaine, uniquement parmi les jours mesurés.
+- `Insights.monthProjection(stats, month, today)` : moyenne des journées
+  mesurées × longueur du mois écoulé ; `null` sous sept journées mesurées.
+- `Insights.stepVariability(days)` : écart-type d'échantillon arrondi ; `null`
+  sous deux mesures.
+- `Insights.goalBands(days, goal)` : quatre tranches (< 25 %, < 50 %, < 100 %,
+  ≥ 100 %), les journées vides étant ignorées.
+
