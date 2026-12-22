@@ -369,3 +369,32 @@ Version **1.6.0 (code 8)** ; APK 38 495 988 octets ; SHA-256
 `e83948cf1bb480996d212c4406a28281038031c8adc424589632938ef823d365` ;
 signature v2 et alignement vérifiés.
 
+---
+
+# Journal — V1.7 « Lisibilité »
+
+Améliorations 72 à 81 du registre.
+
+- Objectif hebdomadaire : `UserSettings.weeklyGoal` (3 500 → 420 000, pas de
+  3 500), `sanitizeWeeklyGoal`, persistance DataStore, réglage pas-à-pas.
+- `Insights.weeklyProgress` (depuis le lundi, aujourd'hui inclus) et
+  `weeklyPercent` (non plafonné) ; carte « Objectif de la semaine ».
+- Carte « Répartition des journées » : quatre tranches, barres proportionnelles
+  au maximum observé, alimentées par `Insights.goalBands`.
+- Contraste élevé : `HighContrastDarkOrbitPalette` / `HighContrastLightOrbitPalette`,
+  texte ≥ 7:1 sur `background`, `surface` et `surfaceHigh`, accents ≥ 4,5:1 ;
+  `OrbitTheme(highContrast = …)` et réglage dans les paramètres.
+- `SectionHeader` : `contentDescription` en casse normale pour TalkBack.
+- `CsvExporter.suggestedName(LocalDateTime)` horodaté et testé.
+
+```
+./gradlew :app:testDebugUnitTest --rerun
+262 tests, 28 classes, 0 échec, 0 ignoré        (252 avant)
+ui-audit.txt : 34 passes (dont contraste élevé clair/sombre), 0 défaut
+PaletteContrastTest : 6 tests
+```
+
+Version **1.7.0 (code 9)** ; APK 38 513 760 octets ; SHA-256
+`1410c5922481707bd6274903f728467dc5584efadcf0e3d17aa64ee1baef5899` ;
+signature v2 et alignement vérifiés.
+

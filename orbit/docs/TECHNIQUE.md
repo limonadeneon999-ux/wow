@@ -473,3 +473,20 @@ plus deux passes d'audit d'interface à police 1,3× et 2,0×.
 - `Insights.goalBands(days, goal)` : quatre tranches (< 25 %, < 50 %, < 100 %,
   ≥ 100 %), les journées vides étant ignorées.
 
+## 14. Objectifs et lisibilité (V1.7)
+
+- `UserSettings.weeklyGoal` : objectif hebdomadaire, borné à 3 500–420 000 pas,
+  multiples de 3 500 dans l'interface. Indépendant de l'objectif quotidien.
+- `Insights.weeklyProgress(days, today)` : somme des journées du lundi courant
+  jusqu'à aujourd'hui ; les jours vides comptent pour zéro.
+- `Insights.weeklyPercent(steps, goal)` : pourcentage non plafonné (permet
+  d'afficher 120 %), 0 si l'objectif est nul.
+- `Insights.goalBands(days, goal)` : quatre tranches (< 25 %, 25–49 %, 50–99 %,
+  ≥ 100 %), les journées sans mesure étant ignorées ; l'interface masque la
+  carte quand toutes les tranches sont vides.
+- `OrbitTheme(highContrast = true)` : sélectionne les palettes
+  `HighContrastDarkOrbitPalette` / `HighContrastLightOrbitPalette`, texte
+  ≥ 7:1 sur `background`, `surface` et `surfaceHigh`.
+- Le réglage `highContrast` est persisté et lu par `MainActivity` au démarrage :
+  aucune activité n'est recréée, la palette suit l'état.
+
