@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.R
 import com.orbit.pedometer.domain.Achievement
 import com.orbit.pedometer.domain.Fr
+import com.orbit.pedometer.ui.components.KeyValueRow
+import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.OrbitUiState
 import com.orbit.pedometer.ui.components.EmptyState
 import com.orbit.pedometer.ui.components.Glyph
@@ -71,6 +73,21 @@ fun AchievementsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted,
         )
+
+        if (state.achievementsByMonth.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            OrbitCard {
+                SectionHeader(title = stringResource(R.string.achievements_by_month))
+                Spacer(Modifier.height(8.dp))
+                state.achievementsByMonth.take(6).forEach { month ->
+                    KeyValueRow(
+                        label = Fr.monthYear(month.month),
+                        value = Fr.number(month.count.toLong()),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+        }
 
         Spacer(Modifier.height(20.dp))
 

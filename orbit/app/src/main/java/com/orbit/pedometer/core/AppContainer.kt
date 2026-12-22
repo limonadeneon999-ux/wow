@@ -44,6 +44,12 @@ class AppContainer(context: Context) {
     val achievementsRepository = AchievementsRepository(database.achievementUnlockDao(), clock)
     val walkRepository = WalkRepository(database)
     val walkDraftStore = WalkDraftStore(appContext)
+    /**
+     * Dernière note de vérification croisée entre le compteur et le détecteur.
+     * Écrite par le service, lue par l'interface : aucune donnée inventée.
+     */
+    val sensorNotes = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
     val csvExporter = CsvExporter(
         stepsRepository,
         walks = { walkRepository.snapshot() },

@@ -746,9 +746,21 @@ private fun WalkHistoryCard(record: WalkRecord, onClick: () -> Unit) {
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (record.route.size >= 2) {
+                RouteMap(
+                    route = record.route,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                    live = false,
+                    showScale = false,
+                    showGrid = false,
+                )
+                Spacer(Modifier.size(12.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = formatWalkDate(record.startedAtMillis),
+                    text = record.title?.takeIf { it.isNotBlank() } ?: formatWalkDate(record.startedAtMillis),
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.textPrimary,
                 )

@@ -80,10 +80,7 @@ fun WeekBarChart(
         goal.toLong(),
     ).coerceAtLeast(1L)
 
-    val description = stringResource(
-        R.string.week_chart_description,
-        Fr.number(points.sumOf { it.steps }),
-    )
+    val description = com.orbit.pedometer.domain.ChartA11y.week(points, goal)
     Column(modifier = modifier) {
         Canvas(
             modifier = Modifier
@@ -353,8 +350,15 @@ fun MonthCalendar(
     val total = leading + month.lengthOfMonth()
     val weeks = (total + 6) / 7
     val scale = max(maxSteps, 1L)
+    val measured = days.values.count { it.steps > 0L }
+    val reached = days.values.count { it.goalReached }
+    val description = com.orbit.pedometer.domain.ChartA11y.calendar(month, measured, reached)
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = description },
+    ) {
         Row(Modifier.fillMaxWidth()) {
             listOf("L", "M", "M", "J", "V", "S", "D").forEach { label ->
                 Text(

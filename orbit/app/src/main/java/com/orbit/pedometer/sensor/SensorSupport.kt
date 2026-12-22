@@ -54,6 +54,9 @@ object SensorSupport {
 
     fun stepCounterSensor(context: Context): Sensor? =
         context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+
+    fun stepDetectorSensor(context: Context): Sensor? =
+        context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
 }
 
 object ActivityRecognitionPermission {

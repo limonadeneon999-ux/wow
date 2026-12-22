@@ -35,6 +35,33 @@ object WalkNotifications {
         manager.createNotificationChannel(channel)
     }
 
+    const val LONG_WALK_ID = 43
+
+    /** Rappel unique de marche longue : discret, sans son ni vibration. */
+    fun longWalk(context: Context, minutes: Long) {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        ensureChannel(context)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.long_walk_title))
+            .setContentText(com.orbit.pedometer.domain.LongWalkAlert.message(minutes))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    context,
+                    3,
+                    Intent(context, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify(LONG_WALK_ID, notification)
+        }
+    }
+
     fun build(context: Context, snapshot: WalkSnapshot): Notification {
         val openApp = PendingIntent.getActivity(
             context,

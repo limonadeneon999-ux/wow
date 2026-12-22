@@ -8,6 +8,8 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.orbit.pedometer.data.export.EncryptedBackup
+import androidx.compose.foundation.layout.Column
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -194,6 +197,7 @@ private fun OrbitApp(
     val trackingLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        if (granted) viewModel.clearPermissionDenials() else viewModel.notePermissionDenial()
         viewModel.refreshPermissions()
         if (granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -234,6 +238,21 @@ private fun OrbitApp(
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let { viewModel.importFile(context.contentResolver, it) } }
+
+    var backupUri by remember { mutableStateOf<Uri?>(null) }
+    var backupMode by remember { mutableStateOf(BackupMode.NONE) }
+
+    val exportEncryptedLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri -> uri?.let { backupUri = it; backupMode = BackupMode.EXPORT } }
+
+    val importEncryptedLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let { backupUri = it; backupMode = BackupMode.IMPORT } }
+
+    val journalLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri -> uri?.let { viewModel.exportSensorJournal(context.contentResolver, it) } }
 
 
     val requestTracking: () -> Unit = {
@@ -362,6 +381,7 @@ private fun OrbitApp(
                         onResumeTracking = { viewModel.setPaused(false) },
                         onOpenStats = { navController.navigate(OrbitDestination.STATS.route) },
                         onOpenWalk = { navController.navigate(WALK_ROUTE) },
+                        onDismissUpdateBanner = { viewModel.dismissUpdateBanner() },
                         onShareDay = {
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
@@ -380,7 +400,12 @@ private fun OrbitApp(
                     StatsScreen(state = state)
                 }
                 composable(OrbitDestination.HISTORY.route) {
-                    HistoryScreen(state = state)
+                    HistoryScreen(
+                        state = state,
+                        onSetDayLabel = viewModel::setDayLabel,
+                        onToggleCompare = viewModel::toggleCompareDate,
+                        onClearComparison = viewModel::clearComparison,
+                    )
                 }
                 composable(OrbitDestination.ACHIEVEMENTS.route) {
                     AchievementsScreen(state = state)
@@ -469,6 +494,15 @@ private fun OrbitApp(
                                 arrayOf("text/csv", "text/comma-separated-values", "application/json", "text/plain"),
                             )
                         },
+                        onSetAutoWalk = viewModel::setAutoWalkEnabled,
+                        onSetLongWalkAlert = viewModel::setLongWalkAlertEnabled,
+                        onExportEncrypted = {
+                            exportEncryptedLauncher.launch(
+                                EncryptedBackup.fileName(java.time.LocalDate.now()),
+                            )
+                        },
+                        onImportEncrypted = { importEncryptedLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
+                        onExportJournal = { journalLauncher.launch("orbit-journal-capteur.txt") },
                         onRunMaintenance = viewModel::runMaintenance,
                         onDeleteAll = viewModel::deleteAllData,
                         onResetPreferences = viewModel::resetPreferences,
@@ -501,5 +535,63 @@ private fun OrbitApp(
             }
         }
     }
+
+    if (backupMode != BackupMode.NONE) {
+        BackupPasswordDialog(
+            exporting = backupMode == BackupMode.EXPORT,
+            onConfirm = { password ->
+                backupUri?.let { uri ->
+                    if (backupMode == BackupMode.EXPORT) {
+                        viewModel.exportEncrypted(context.contentResolver, uri, password)
+                    } else {
+                        viewModel.importEncrypted(context.contentResolver, uri, password)
+                    }
+                }
+                backupMode = BackupMode.NONE
+                backupUri = null
+            },
+            onDismiss = {
+                backupMode = BackupMode.NONE
+                backupUri = null
+            },
+        )
+    }
+}
+
+private enum class BackupMode { NONE, EXPORT, IMPORT }
+
+@Composable
+private fun BackupPasswordDialog(
+    exporting: Boolean,
+    onConfirm: (CharArray) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var password by remember { mutableStateOf("") }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.backup_password_title)) },
+        text = {
+            Column {
+                androidx.compose.material3.OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.backup_password_hint)) },
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                onClick = { onConfirm(password.toCharArray()) },
+                enabled = password.length >= 8 || !exporting,
+            ) { Text(stringResource(R.string.backup_password_confirm)) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.backup_password_cancel))
+            }
+        },
+    )
 }
 

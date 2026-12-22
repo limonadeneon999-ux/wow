@@ -13,6 +13,9 @@ import android.os.Looper
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.orbit.pedometer.OrbitApplication
+import com.orbit.pedometer.domain.AutoWalk
+import com.orbit.pedometer.domain.GpsSampling
+import com.orbit.pedometer.domain.LongWalkAlert
 import com.orbit.pedometer.core.AppContainer
 import com.orbit.pedometer.domain.walk.GeoPoint
 import com.orbit.pedometer.domain.walk.WalkSnapshot
@@ -41,6 +44,9 @@ class WalkSessionService : Service() {
     private var locationListener: LocationListener? = null
     private var locationManager: LocationManager? = null
     private var lastNotificationAt = 0L
+    private var economyMode = false
+    private var longAlertSent = false
+    private var lastSteps = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -134,11 +140,13 @@ class WalkSessionService : Service() {
             override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
         }
         try {
+            val interval = GpsSampling.intervalMillis(economyMode)
+            val minDistance = GpsSampling.minDistanceMeters(economyMode)
             if (manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                 manager.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
-                    1_000L,
-                    1f,
+                    interval,
+                    minDistance,
                     listener,
                     Looper.getMainLooper(),
                 )
@@ -146,8 +154,8 @@ class WalkSessionService : Service() {
             if (manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
                 manager.requestLocationUpdates(
                     LocationManager.NETWORK_PROVIDER,
-                    2_000L,
-                    3f,
+                    interval * 2,
+                    minDistance * 3,
                     listener,
                     Looper.getMainLooper(),
                 )
@@ -177,7 +185,36 @@ class WalkSessionService : Service() {
                 delay(1_000L)
                 val now = System.currentTimeMillis()
                 WalkSessionManager.refresh(now)
-                val snapshot = WalkSessionManager.state.value
+                var snapshot = WalkSessionManager.state.value
+                val settings = runCatching { container.settingsRepository.current() }.getOrNull()
+
+                if (snapshot.active && settings != null && settings.autoWalkEnabled) {
+                    val silence = if (snapshot.lastStepAtMillis > 0L) now - snapshot.lastStepAtMillis else 0L
+                    if (!snapshot.paused && AutoWalk.shouldPause(silence) && snapshot.lastStepAtMillis > 0L) {
+                        WalkSessionManager.pause(now)
+                        snapshot = WalkSessionManager.state.value
+                    }
+                    if (snapshot.paused && snapshot.steps > lastSteps) {
+                        WalkSessionManager.resume(now)
+                        snapshot = WalkSessionManager.state.value
+                    }
+                    if (LongWalkAlert.shouldAlert(
+                            durationMillis = snapshot.elapsedMillis,
+                            alreadyAlerted = longAlertSent,
+                            enabled = settings.longWalkAlertEnabled,
+                        )
+                    ) {
+                        longAlertSent = true
+                        WalkNotifications.longWalk(this@WalkSessionService, snapshot.elapsedMillis / 60_000L)
+                    }
+                    val economy = GpsSampling.useEconomyMode(snapshot.elapsedMillis, batteryPercent())
+                    if (economy != economyMode) {
+                        economyMode = economy
+                        stopLocationUpdates()
+                        startLocationUpdates()
+                    }
+                }
+                lastSteps = snapshot.steps
                 container.walkDraftStore.updateStats(snapshot, now)
                 // Une notification par seconde serait inutilement bavarde.
                 if (now - lastNotificationAt >= NOTIFICATION_INTERVAL_MS) {
@@ -186,6 +223,12 @@ class WalkSessionService : Service() {
                 }
             }
         }
+    }
+
+    private fun batteryPercent(): Int? {
+        val manager = getSystemService(android.os.BatteryManager::class.java) ?: return null
+        val level = manager.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        return level.takeIf { it in 0..100 }
     }
 
     private fun finishSession() {

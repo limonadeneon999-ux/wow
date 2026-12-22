@@ -36,6 +36,7 @@ class WalkSessionTracker(private val strideMeters: Double) {
     private var lastCreditAt: Long? = null
     private var lastAccuracy = 0f
     private var resyncs = 0
+    private var lastStepAt = 0L
 
     fun start(nowMillis: Long, currentTotalSteps: Long) {
         startedAt = nowMillis
@@ -74,6 +75,7 @@ class WalkSessionTracker(private val strideMeters: Double) {
             // delta < 0 : capteur réinitialisé (redémarrage) → on ignore le saut.
         }
         if (delta > 0) {
+            lastStepAt = nowMillis
             // Un pas prouve le mouvement : on crédite l'intervalle depuis le
             // dernier instant déjà crédité (GPS ou pas), sans double compte.
             creditMovement(nowMillis, MAX_STEP_INTERVAL_MS)
@@ -189,6 +191,7 @@ class WalkSessionTracker(private val strideMeters: Double) {
             route = route.toList(),
             usingGps = usingGps,
             resyncs = resyncs,
+            lastStepAtMillis = lastStepAt,
         )
     }
 

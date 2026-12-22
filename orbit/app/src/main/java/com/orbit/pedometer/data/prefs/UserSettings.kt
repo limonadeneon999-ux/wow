@@ -32,6 +32,16 @@ data class UserSettings(
     val maxStoredDays: Int = 0,
     /** L'écran de bienvenue a déjà été présenté. */
     val onboardingSeen: Boolean = false,
+    /** Dernière version dont la bannière de nouveautés a été fermée. */
+    val lastSeenVersion: String? = null,
+    /** Nombre de refus consécutifs de la reconnaissance d'activité. */
+    val permissionDenials: Int = 0,
+    /** Démarrage automatique d'une marche après une cadence soutenue. */
+    val autoWalkEnabled: Boolean = false,
+    /** Alerte discrète après deux heures de marche. */
+    val longWalkAlertEnabled: Boolean = true,
+    /** Langue choisie dans l'application (code ISO), vide = langue du système. */
+    val languageTag: String = "",
 ) {
     companion object {
         const val DEFAULT_DAILY_GOAL = 8_000

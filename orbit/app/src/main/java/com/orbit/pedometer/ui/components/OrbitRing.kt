@@ -82,7 +82,11 @@ fun OrbitRing(
 ) {
     val palette = LocalOrbitPalette.current
     val density = LocalDensity.current
-    val progress = if (goal > 0) (steps.toFloat() / goal.toFloat()).coerceIn(0f, 1f) else 0f
+    // Recréé uniquement quand les pas ou l'objectif changent : une simple
+    // recomposition (thème, minute, bannière) ne relance pas l'animation.
+    val progress = remember(steps, goal) {
+        if (goal > 0) (steps.toFloat() / goal.toFloat()).coerceIn(0f, 1f) else 0f
+    }
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
         animationSpec = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessLow),

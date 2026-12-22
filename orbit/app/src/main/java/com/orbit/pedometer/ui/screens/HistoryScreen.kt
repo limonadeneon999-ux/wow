@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.R
+import androidx.compose.foundation.clickable
+import com.orbit.pedometer.domain.DayLabel
 import com.orbit.pedometer.domain.Distance
 import com.orbit.pedometer.domain.Fr
 import com.orbit.pedometer.domain.Insights
@@ -56,7 +58,13 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 @Composable
-fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
+fun HistoryScreen(
+    state: OrbitUiState,
+    modifier: Modifier = Modifier,
+    onSetDayLabel: (LocalDate, DayLabel?) -> Unit = { _, _ -> },
+    onToggleCompare: (LocalDate) -> Unit = {},
+    onClearComparison: () -> Unit = {},
+) {
     val palette = LocalOrbitPalette.current
     val currentMonth = YearMonth.from(state.today)
     var month by remember { mutableStateOf(currentMonth) }
@@ -265,6 +273,19 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(14.dp))
 
+        WeekZoomCard(state = state)
+
+        Spacer(Modifier.height(14.dp))
+
+        ComparisonCard(
+            state = state,
+            selected = selected,
+            onToggleCompare = onToggleCompare,
+            onClearComparison = onClearComparison,
+        )
+
+        Spacer(Modifier.height(14.dp))
+
         val day = selected
         if (day == null) {
             OrbitCard {
@@ -352,10 +373,148 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                         color = palette.warning,
                     )
                 }
+                Spacer(Modifier.height(14.dp))
+                DayLabelPicker(
+                    labels = state.dayLabels,
+                    selected = day,
+                    onSetLabel = onSetDayLabel,
+                )
             }
         }
 
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+/** Zoom sur la semaine en cours : sept journées réelles, aucune extrapolation. */
+@Composable
+private fun WeekZoomCard(state: OrbitUiState) {
+    val palette = LocalOrbitPalette.current
+    OrbitCard {
+        SectionHeader(title = stringResource(R.string.history_week_zoom))
+        Spacer(Modifier.height(8.dp))
+        state.weekDays.forEach { point ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = Fr.weekday(point.date),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (point.date == state.today) palette.cyan else palette.textSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (point.hasData) Fr.number(point.steps) else "—",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textPrimary,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = if (point.hasData && state.goal > 0 && point.steps >= state.goal) "✓" else "",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.turquoise,
+                )
+            }
+        }
+    }
+}
+
+/** Comparaison de deux journées choisies, sans jugement ni moyenne inventée. */
+@Composable
+private fun ComparisonCard(
+    state: OrbitUiState,
+    selected: LocalDate?,
+    onToggleCompare: (LocalDate) -> Unit,
+    onClearComparison: () -> Unit,
+) {
+    val palette = LocalOrbitPalette.current
+    OrbitCard {
+        SectionHeader(title = stringResource(R.string.history_compare_title))
+        Spacer(Modifier.height(8.dp))
+        val dates = state.compareDates
+        Text(
+            text = if (dates.isEmpty()) {
+                stringResource(R.string.history_compare_hint)
+            } else {
+                dates.joinToString(" · ") { Fr.shortDate(it) }
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted,
+        )
+        val comparison = state.comparison
+        if (comparison != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = comparison.sentence(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textPrimary,
+            )
+            comparison.percentChange?.let { percent ->
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = Fr.signedPercent(percent),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (percent >= 0) palette.turquoise else palette.textSecondary,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OrbitButton(
+                text = stringResource(R.string.history_compare_add),
+                onClick = { selected?.let(onToggleCompare) },
+                filled = false,
+                modifier = Modifier.weight(1f),
+            )
+            OrbitButton(
+                text = stringResource(R.string.history_compare_clear),
+                onClick = onClearComparison,
+                filled = false,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** Étiquettes locales d'une journée : travail, vacances, maladie, repos, déplacement. */
+@Composable
+private fun DayLabelPicker(
+    labels: Map<LocalDate, DayLabel>,
+    selected: LocalDate,
+    onSetLabel: (LocalDate, DayLabel?) -> Unit,
+) {
+    val palette = LocalOrbitPalette.current
+    val current = labels[selected]
+    Text(
+        text = stringResource(R.string.day_label_title),
+        style = MaterialTheme.typography.labelLarge,
+        color = palette.textSecondary,
+    )
+    Spacer(Modifier.height(6.dp))
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        DayLabel.entries.forEach { label ->
+            val active = current == label
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (active) palette.cyan.copy(alpha = 0.22f) else palette.surfaceHigh)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .clickable { onSetLabel(selected, if (active) null else label) },
+            ) {
+                Text(
+                    text = label.text,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (active) palette.cyan else palette.textSecondary,
+                )
+            }
+        }
     }
 }
 

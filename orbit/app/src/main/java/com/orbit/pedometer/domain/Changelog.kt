@@ -11,6 +11,22 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "1.10.0",
+            date = "2026-12-22",
+            items = listOf(
+                "Marche automatique : démarrage sur cadence réelle, pause et reprise seules.",
+                "Mode économie pendant une marche longue, avec alerte optionnelle.",
+                "Marches : nom personnalisé, cadence moyenne et mini-carte du tracé.",
+                "Sauvegarde chiffrée (AES-GCM + PBKDF2) exportable et réimportable.",
+                "Étiquettes de journée : travail, vacances, maladie, repos, déplacement.",
+                "Zoom sur la semaine et comparaison honnête de deux journées.",
+                "Palier des 10 000 pas, réussites réparties par mois.",
+                "Contrôle croisé compteur/détecteur et journal de capteur en debug.",
+                "Bannière de mise à jour et escalade quand une permission est refusée.",
+                "TalkBack : descriptions sur tous les graphiques, dont l'anneau et le calendrier.",
+            ),
+        ),
+        ChangelogEntry(
             version = "1.9.10",
             date = "2026-12-22",
             items = listOf(

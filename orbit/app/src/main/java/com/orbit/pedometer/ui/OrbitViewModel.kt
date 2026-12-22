@@ -13,8 +13,18 @@ import com.orbit.pedometer.core.OrbitLog
 import com.orbit.pedometer.data.db.DatabaseHealth
 import com.orbit.pedometer.data.export.CsvImporter
 import com.orbit.pedometer.data.export.ExportPeriod
+import com.orbit.pedometer.BuildConfig
+import com.orbit.pedometer.data.export.EncryptedBackup
 import com.orbit.pedometer.data.export.JsonCodec
+import com.orbit.pedometer.domain.AchievementsByMonth
+import com.orbit.pedometer.domain.ChartA11y
+import com.orbit.pedometer.domain.DayComparison
 import com.orbit.pedometer.domain.DayLabel
+import com.orbit.pedometer.domain.DayPoint
+import com.orbit.pedometer.domain.MilestoneBadge
+import com.orbit.pedometer.domain.PermissionEscalation
+import com.orbit.pedometer.domain.VersionGate
+import com.orbit.pedometer.domain.WeekWindow
 import com.orbit.pedometer.domain.walk.Gpx
 import com.orbit.pedometer.domain.walk.ShareSummary
 import com.orbit.pedometer.walk.OrphanDrafts
@@ -76,6 +86,24 @@ data class OrbitUiState(
     val nowMillis: Long = 0L,
     /** Faux quand l'utilisateur a coupé les notifications dans Android. */
     val systemNotificationsEnabled: Boolean = true,
+    /** Bannière hors ligne affichée après une mise à jour, fermable. */
+    val updateBanner: String? = null,
+    /** Escalade du refus de permission (demander, expliquer, ouvrir les réglages). */
+    val permissionAction: PermissionEscalation.Action = PermissionEscalation.Action.ASK,
+    /** Réussites débloquées, regroupées par mois réel. */
+    val achievementsByMonth: List<AchievementsByMonth.MonthCount> = emptyList(),
+    /** Note de vérification croisée des capteurs, nulle si tout concorde. */
+    val sensorNote: String? = null,
+    /** Journées de la semaine affichée dans l'historique (zoom semaine). */
+    val weekDays: List<DayPoint> = emptyList(),
+    /** Comparaison de deux journées choisies, nulle tant que deux dates manquent. */
+    val comparison: DayComparison? = null,
+    /** Étiquette posée sur aujourd'hui, si elle existe. */
+    val todayLabel: DayLabel? = null,
+    /** Dates retenues pour la comparaison (0, 1 ou 2). */
+    val compareDates: List<LocalDate> = emptyList(),
+    /** Étiquettes locales posées par l'utilisateur, par journée. */
+    val dayLabels: Map<LocalDate, DayLabel> = emptyMap(),
 ) {
     val progress: Float
         get() = if (goal <= 0) 0f else (todaySteps.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
@@ -93,6 +121,14 @@ data class OrbitUiState(
 
     /** Premier lancement : la bienvenue n'a pas encore été vue. */
     val showWelcome: Boolean get() = !loading && !settings.onboardingSeen
+
+    /** Palier symbolique des 10 000 pas, sans culpabilisation. */
+    val milestoneReached: Boolean get() = todaySteps >= MilestoneBadge.TEN_THOUSAND
+
+    val milestoneTitle: String get() = MilestoneBadge.title(todaySteps)
+
+    /** Description TalkBack du graphique de la semaine. */
+    val weekChartDescription: String get() = ChartA11y.week(stats.series(7), goal)
 }
 
 sealed interface OrbitEvent {
@@ -147,6 +183,9 @@ class OrbitViewModel(
         }
     }
 
+    /** Deux journées choisies pour la comparaison (nulle tant que deux dates manquent). */
+    private val compareSelection = MutableStateFlow<Pair<LocalDate?, LocalDate?>>(null to null)
+
     val uiState: StateFlow<OrbitUiState> = combine(
         container.stepsRepository.history,
         container.settingsRepository.settings,
@@ -177,6 +216,20 @@ class OrbitViewModel(
             ),
             walkStats = WalkStats(walks),
             systemNotificationsEnabled = systemNotificationsEnabled,
+            updateBanner = VersionGate.isNewer(
+                current = BuildConfig.VERSION_NAME,
+                lastSeen = settings.lastSeenVersion,
+            ).takeIf { it }?.let { VersionGate.banner(BuildConfig.VERSION_NAME) },
+            permissionAction = PermissionEscalation.action(settings.permissionDenials),
+            achievementsByMonth = AchievementsByMonth.distribution(unlocks),
+            weekDays = WeekWindow.days(today).map { date ->
+                DayPoint(
+                    date = date,
+                    steps = stats.stepsOn(date) ?: 0L,
+                    goal = settings.dailyGoal,
+                    hasData = stats.day(date) != null,
+                )
+            },
             storage = StorageInfo(
                 days = history.size,
                 databaseBytes = appContext.getDatabasePath("orbit.db").length(),
@@ -186,6 +239,20 @@ class OrbitViewModel(
                     ?: 0L,
             ),
         )
+    }.combine(container.settingsRepository.dayLabels) { state, labels ->
+        state.copy(todayLabel = labels[state.today], dayLabels = labels)
+    }.combine(compareSelection) { state, selection ->
+        val (first, second) = selection
+        state.copy(
+            compareDates = listOfNotNull(first, second),
+            comparison = if (first != null && second != null) {
+                DayComparison(state.stats.day(first), state.stats.day(second))
+            } else {
+                null
+            },
+        )
+    }.combine(container.sensorNotes) { state, note ->
+        state.copy(sensorNote = note)
     }.combine(minuteTicks) { state, _ ->
         state.refreshedAt(container.clock).copy(nowMillis = container.clock.nowMillis())
     }
@@ -194,6 +261,7 @@ class OrbitViewModel(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = OrbitUiState(),
         )
+
 
     /** Empreinte SHA-256 de l'APK installé, calculée une fois hors du fil principal. */
     private var systemNotificationsEnabled: Boolean =
@@ -442,6 +510,22 @@ class OrbitViewModel(
         }
     }
 
+    /** Journal de capteur (debug uniquement) : export texte via SAF. */
+    fun exportSensorJournal(resolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                resolver.openOutputStream(uri)?.let { out ->
+                    com.orbit.pedometer.sensor.SensorJournal.export(appContext, out)
+                } ?: 0
+            }
+            result.onSuccess { lines ->
+                _events.tryEmit(OrbitEvent.MaintenanceFinished("Journal exporté : $lines ligne(s)."))
+            }.onFailure {
+                _events.tryEmit(OrbitEvent.MaintenanceFinished("Journal indisponible."))
+            }
+        }
+    }
+
     /** Entretien manuel : intégrité, purge de rétention puis compactage. */
     fun runMaintenance() {
         viewModelScope.launch {
@@ -472,6 +556,95 @@ class OrbitViewModel(
                 ),
             )
         }
+    }
+
+    /** Ferme la bannière de nouveautés jusqu'à la prochaine version. */
+    fun dismissUpdateBanner() {
+        viewModelScope.launch {
+            container.settingsRepository.setLastSeenVersion(BuildConfig.VERSION_NAME)
+        }
+    }
+
+    /** Un refus de permission de plus : l'interface adapte son explication. */
+    fun notePermissionDenial() {
+        viewModelScope.launch {
+            val current = container.settingsRepository.current().permissionDenials
+            container.settingsRepository.setPermissionDenials(current + 1)
+        }
+    }
+
+    /** Permission accordée : le compteur repart de zéro refus. */
+    fun clearPermissionDenials() {
+        viewModelScope.launch { container.settingsRepository.setPermissionDenials(0) }
+    }
+
+    fun setAutoWalkEnabled(enabled: Boolean) {
+        viewModelScope.launch { container.settingsRepository.setAutoWalkEnabled(enabled) }
+    }
+
+    fun setLongWalkAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch { container.settingsRepository.setLongWalkAlertEnabled(enabled) }
+    }
+
+    fun setLanguageTag(tag: String) {
+        viewModelScope.launch { container.settingsRepository.setLanguageTag(tag) }
+    }
+
+    /** Sauvegarde chiffrée AES-256-GCM : le mot de passe n'est jamais conservé. */
+    fun exportEncrypted(resolver: ContentResolver, uri: Uri, password: CharArray) {
+        viewModelScope.launch {
+            val today = container.clock.today()
+            val snapshot = container.stepsRepository.snapshot()
+            val days = ExportPeriod.filter(
+                snapshot,
+                ExportPeriod.Custom(
+                    from = snapshot.minOfOrNull { it.date } ?: today,
+                    to = today,
+                ),
+                today,
+            )
+            val result = runCatching {
+                val plain = JsonCodec.encode(days).toByteArray(Charsets.UTF_8)
+                val blob = EncryptedBackup.encrypt(plain, password)
+                resolver.openOutputStream(uri)?.use { it.write(blob) }
+                    ?: error("Destination indisponible")
+            }
+            _events.tryEmit(OrbitEvent.ExportFinished(result.isSuccess, days.size))
+        }
+    }
+
+    /** Relit une sauvegarde chiffrée et importe ses journées réelles. */
+    fun importEncrypted(resolver: ContentResolver, uri: Uri, password: CharArray) {
+        viewModelScope.launch {
+            val result = runCatching {
+                val blob = resolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("Fichier illisible")
+                val plain = EncryptedBackup.decrypt(blob, password).toString(Charsets.UTF_8)
+                val decoded = JsonCodec.decode(plain)
+                val imported = container.stepsRepository.importDays(decoded.days)
+                imported to decoded.rejected
+            }
+            result.fold(
+                onSuccess = { (imported, rejected) ->
+                    _events.tryEmit(OrbitEvent.ImportFinished(imported > 0, imported, rejected))
+                },
+                onFailure = { _events.tryEmit(OrbitEvent.ImportFinished(false, 0, 1)) },
+            )
+        }
+    }
+
+    /** Sélectionne une journée pour la comparaison ; deux dates au maximum. */
+    fun toggleCompareDate(date: LocalDate) {
+        val (first, second) = compareSelection.value
+        compareSelection.value = when (date) {
+            first -> second to null
+            second -> first to null
+            else -> if (first == null) date to second else first to date
+        }
+    }
+
+    fun clearComparison() {
+        compareSelection.value = null to null
     }
 
     fun setDayLabel(date: java.time.LocalDate, label: DayLabel?) {

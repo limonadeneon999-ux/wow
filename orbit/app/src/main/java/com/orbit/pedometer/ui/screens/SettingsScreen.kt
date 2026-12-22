@@ -76,6 +76,7 @@ import com.orbit.pedometer.ui.components.OrbitButton
 import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.components.OrbitIconButton
 import com.orbit.pedometer.ui.components.SectionHeader
+import com.orbit.pedometer.ui.components.OrbitSegmented
 import com.orbit.pedometer.ui.components.SegmentedControl
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import kotlin.math.roundToInt
@@ -108,6 +109,11 @@ fun SettingsScreen(
     onResetAchievements: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
     onOpenChangelog: () -> Unit = {},
+    onSetAutoWalk: (Boolean) -> Unit = {},
+    onSetLongWalkAlert: (Boolean) -> Unit = {},
+    onExportEncrypted: () -> Unit = {},
+    onImportEncrypted: () -> Unit = {},
+    onExportJournal: () -> Unit = {},
     /** Empreinte SHA-256 de l'APK installé, vide si indisponible. */
     apkFingerprint: String = "",
     modifier: Modifier = Modifier,
@@ -335,6 +341,20 @@ fun SettingsScreen(
                 )
             }
             Divider()
+            ToggleRow(
+                title = stringResource(R.string.settings_auto_walk_title),
+                subtitle = stringResource(R.string.settings_auto_walk_body),
+                checked = settings.autoWalkEnabled,
+                onCheckedChange = onSetAutoWalk,
+            )
+            Divider()
+            ToggleRow(
+                title = stringResource(R.string.settings_long_walk_title),
+                subtitle = stringResource(R.string.settings_long_walk_body),
+                checked = settings.longWalkAlertEnabled,
+                onCheckedChange = onSetLongWalkAlert,
+            )
+            Divider()
             HourRow(
                 title = stringResource(R.string.settings_summary_hour),
                 subtitle = stringResource(R.string.settings_summary_hour_hint),
@@ -376,6 +396,14 @@ fun SettingsScreen(
                     text = sensorStatusLabel(state.trackingStatus),
                     style = MaterialTheme.typography.titleSmall,
                     color = if (state.trackingStatus == TrackingStatus.ACTIVE) palette.turquoise else palette.warning,
+                )
+            }
+            state.sensorNote?.let { note ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.warning,
                 )
             }
         }
@@ -473,6 +501,32 @@ fun SettingsScreen(
                 tint = palette.violet,
                 onClick = onImport,
             )
+            Divider()
+            ActionRow(
+                glyph = Glyph.EXPORT,
+                title = stringResource(R.string.settings_backup_export),
+                subtitle = stringResource(R.string.settings_backup_body),
+                tint = palette.turquoise,
+                onClick = onExportEncrypted,
+            )
+            Divider()
+            ActionRow(
+                glyph = Glyph.IMPORT,
+                title = stringResource(R.string.settings_backup_import),
+                subtitle = stringResource(R.string.settings_backup_body),
+                tint = palette.turquoise,
+                onClick = onImportEncrypted,
+            )
+            if (com.orbit.pedometer.BuildConfig.DEBUG) {
+                Divider()
+                ActionRow(
+                    glyph = Glyph.INFO,
+                    title = stringResource(R.string.settings_journal_title),
+                    subtitle = stringResource(R.string.settings_journal_body),
+                    tint = palette.textSecondary,
+                    onClick = onExportJournal,
+                )
+            }
             Divider()
             ActionRow(
                 glyph = Glyph.RESET,

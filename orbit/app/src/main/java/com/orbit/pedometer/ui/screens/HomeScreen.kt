@@ -65,6 +65,7 @@ import com.orbit.pedometer.ui.components.MilestoneRow
 import com.orbit.pedometer.ui.components.OrbitButton
 import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.components.OrbitRing
+import com.orbit.pedometer.ui.components.Shockwave
 import com.orbit.pedometer.ui.components.OrbitWordmark
 import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.components.StatTile
@@ -85,6 +86,7 @@ fun HomeScreen(
     onOpenStats: () -> Unit,
     onOpenWalk: () -> Unit = {},
     onShareDay: () -> Unit = {},
+    onDismissUpdateBanner: () -> Unit = {},
     onOpenFocus: () -> Unit = {},
     walkActive: Boolean = false,
     celebrationTick: Int,
@@ -178,10 +180,26 @@ fun HomeScreen(
 
         Spacer(Modifier.height(16.dp))
 
+        state.updateBanner?.let { banner ->
+            InfoBanner(
+                title = stringResource(R.string.milestone_title),
+                body = banner,
+                accent = palette.turquoise,
+                action = {
+                    OrbitButton(
+                        text = stringResource(R.string.update_banner_dismiss),
+                        onClick = onDismissUpdateBanner,
+                        filled = false,
+                    )
+                },
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+
         when (state.trackingStatus) {
             TrackingStatus.PERMISSION_REQUIRED -> InfoBanner(
                 title = stringResource(R.string.permission_title),
-                body = stringResource(R.string.permission_body),
+                body = com.orbit.pedometer.domain.PermissionEscalation.message(state.permissionAction),
                 icon = Icons.Filled.Warning,
                 action = {
                     Column {
@@ -239,6 +257,28 @@ fun HomeScreen(
         }
 
         Spacer(Modifier.height(10.dp))
+
+        if (state.milestoneReached) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, bottom = 6.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Shockwave(play = true, modifier = Modifier.size(26.dp), color = palette.cyan)
+                    GlyphIcon(Glyph.STAR, palette.cyan, Modifier.size(18.dp), strokeWidth = 2f)
+                }
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = state.milestoneTitle,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.cyan,
+                )
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -424,13 +464,15 @@ fun HomeScreen(
         Spacer(Modifier.height(14.dp))
 
         val context = LocalContext.current
-        val summaryText = Insights.dailySummaryText(
-            date = state.today,
-            steps = state.todaySteps,
-            goal = state.goal,
-            distanceKm = state.distanceKm,
-            streak = state.stats.currentStreak(),
-        )
+        val summaryText = remember(state.today, state.todaySteps, state.goal, state.distanceKm) {
+            Insights.dailySummaryText(
+                date = state.today,
+                steps = state.todaySteps,
+                goal = state.goal,
+                distanceKm = state.distanceKm,
+                streak = state.stats.currentStreak(),
+            )
+        }
         OrbitCard {
             SectionHeader(title = stringResource(R.string.day_summary_title))
             Spacer(Modifier.height(10.dp))

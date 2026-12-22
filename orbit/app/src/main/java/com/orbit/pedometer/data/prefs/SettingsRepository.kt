@@ -119,6 +119,28 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.LAST_GOAL_NOTIFIED] = day }
     }
 
+    suspend fun setLastSeenVersion(version: String?) {
+        dataStore.edit { prefs ->
+            if (version == null) prefs.remove(Keys.LAST_SEEN_VERSION) else prefs[Keys.LAST_SEEN_VERSION] = version
+        }
+    }
+
+    suspend fun setPermissionDenials(count: Int) {
+        dataStore.edit { it[Keys.PERMISSION_DENIALS] = count.coerceAtLeast(0) }
+    }
+
+    suspend fun setAutoWalkEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_WALK] = enabled }
+    }
+
+    suspend fun setLongWalkAlertEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.LONG_WALK_ALERT] = enabled }
+    }
+
+    suspend fun setLanguageTag(tag: String) {
+        dataStore.edit { it[Keys.LANGUAGE_TAG] = tag }
+    }
+
     private fun Preferences.toSettings(): UserSettings = UserSettings(
         dailyGoal = UserSettings.sanitizeGoal(this[Keys.DAILY_GOAL] ?: UserSettings.DEFAULT_DAILY_GOAL),
         theme = this[Keys.THEME]?.let { stored ->
@@ -144,6 +166,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         retentionYears = UserSettings.sanitizeRetention(this[Keys.RETENTION_YEARS] ?: 0),
         maxStoredDays = UserSettings.sanitizeMaxDays(this[Keys.MAX_STORED_DAYS] ?: 0),
         onboardingSeen = this[Keys.ONBOARDING_SEEN] ?: false,
+        lastSeenVersion = this[Keys.LAST_SEEN_VERSION],
+        permissionDenials = this[Keys.PERMISSION_DENIALS] ?: 0,
+        autoWalkEnabled = this[Keys.AUTO_WALK] ?: false,
+        longWalkAlertEnabled = this[Keys.LONG_WALK_ALERT] ?: true,
+        languageTag = this[Keys.LANGUAGE_TAG] ?: "",
     )
 
     private object Keys {
@@ -166,5 +193,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val LAST_SUMMARY = stringPreferencesKey("last_summary_notified_day")
         val DAY_LABELS = stringPreferencesKey("day_labels")
         val MAX_STORED_DAYS = intPreferencesKey("max_stored_days")
+        val LAST_SEEN_VERSION = stringPreferencesKey("last_seen_version")
+        val PERMISSION_DENIALS = intPreferencesKey("permission_denials")
+        val AUTO_WALK = booleanPreferencesKey("auto_walk")
+        val LONG_WALK_ALERT = booleanPreferencesKey("long_walk_alert")
+        val LANGUAGE_TAG = stringPreferencesKey("language_tag")
     }
 }

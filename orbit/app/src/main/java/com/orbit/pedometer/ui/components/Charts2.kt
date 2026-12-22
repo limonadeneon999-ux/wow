@@ -237,8 +237,15 @@ fun DonutChart(
         label = "donut",
     )
     val total = segments.sumOf { it.value.toDouble() }.toFloat().coerceAtLeast(0.0001f)
+    val description = com.orbit.pedometer.domain.ChartA11y.donut(
+        segments = segments.map { it.label to it.value },
+        centerLabel = centerLabel,
+    )
 
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier.semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = strokeWidth.toPx()
             val diameter = size.minDimension - stroke

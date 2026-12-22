@@ -31,6 +31,8 @@ data class WalkSnapshot(
     val usingGps: Boolean = false,
     val locationDenied: Boolean = false,
     val resyncs: Int = 0,
+    /** Dernier pas réellement observé dans cette session (0 = aucun). */
+    val lastStepAtMillis: Long = 0L,
 ) {
     val distanceKm: Double get() = distanceMeters / 1000.0
     val currentSpeedKmh: Double get() = currentSpeedMps * 3.6

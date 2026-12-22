@@ -17,11 +17,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +40,7 @@ import com.orbit.pedometer.domain.walk.WalkMath
 import com.orbit.pedometer.domain.walk.WalkRecord
 import com.orbit.pedometer.domain.walk.WalkSplit
 import com.orbit.pedometer.ui.components.EmptyState
+import com.orbit.pedometer.ui.components.OrbitIconButton
 import com.orbit.pedometer.ui.components.Glyph
 import com.orbit.pedometer.ui.components.GlyphIcon
 import com.orbit.pedometer.ui.components.HeroPanel
@@ -50,8 +56,10 @@ fun WalkDetailScreen(
     online: Boolean,
     onBack: () -> Unit,
     mapContent: WalkMapSlot? = null,
+    onRename: (String?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var renaming by remember { mutableStateOf(false) }
     val palette = LocalOrbitPalette.current
     Column(
         modifier = modifier
@@ -76,9 +84,10 @@ fun WalkDetailScreen(
                 )
             }
             Spacer(Modifier.size(12.dp))
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.walk_detail_title),
+                    text = record?.title?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.walk_detail_title),
                     style = MaterialTheme.typography.headlineSmall,
                     color = palette.textPrimary,
                 )
@@ -89,6 +98,14 @@ fun WalkDetailScreen(
                         color = palette.textMuted,
                     )
                 }
+            }
+            if (record != null) {
+                OrbitIconButton(
+                    icon = Icons.Filled.Edit,
+                    contentDescription = stringResource(R.string.walk_rename_action),
+                    onClick = { renaming = true },
+                    tint = palette.textSecondary,
+                )
             }
         }
 
@@ -166,6 +183,22 @@ fun WalkDetailScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GlyphIcon(Glyph.STATS, palette.cyan, Modifier.size(16.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = stringResource(R.string.walk_cadence_label),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = com.orbit.pedometer.domain.WalkCadence.label(record.steps, record.durationMillis),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.cyan,
+                )
+            }
             if (record.movingMillis > 0L) {
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -205,6 +238,35 @@ fun WalkDetailScreen(
         }
 
         Spacer(Modifier.height(28.dp))
+    }
+
+    if (renaming && record != null) {
+        var draft by remember(record.id) { mutableStateOf(record.title.orEmpty()) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text(stringResource(R.string.walk_rename_title)) },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(48) },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.walk_rename_hint)) },
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        onRename(draft.trim().ifBlank { null })
+                        renaming = false
+                    },
+                ) { Text(stringResource(R.string.walk_rename_confirm)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { renaming = false }) {
+                    Text(stringResource(R.string.backup_password_cancel))
+                }
+            },
+        )
     }
 }
 

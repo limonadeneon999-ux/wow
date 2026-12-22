@@ -28,6 +28,8 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 import com.orbit.pedometer.core.OrbitLog
+import com.orbit.pedometer.walk.WalkSessionManager
+import com.orbit.pedometer.walk.WalkSessionService
 
 /**
  * Service de premier plan qui écoute `TYPE_STEP_COUNTER`.
@@ -52,6 +54,14 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
     private var lastNotificationAt = 0L
     private var lastGoalNotifiedDay: String? = null
     private var notificationsEnabled = true
+    private var autoWalkEnabled = false
+    private var detector: Sensor? = null
+    private var detectorCount = 0L
+    private var counterBaseline: Float? = null
+    private var detectorBaseline = 0L
+    private var lastSensorNote: String? = null
+    private var lastNoteAt = 0L
+    private val cadence = com.orbit.pedometer.domain.CadenceDetector()
 
     private val dayCheck = object : Runnable {
         override fun run() {
@@ -64,12 +74,14 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         running = true
         TrackingNotifications.ensureChannels(this)
         sensor = SensorSupport.stepCounterSensor(this)
+        detector = SensorSupport.stepDetectorSensor(this)
         startInForeground()
         lifecycleScope.launch {
             val settings = container.settingsRepository.current()
             goal = settings.dailyGoal
             paused = settings.trackingPaused
             notificationsEnabled = settings.notificationsEnabled
+            autoWalkEnabled = settings.autoWalkEnabled
             lastGoalNotifiedDay = settings.lastGoalNotifiedDay
             container.stepsRepository.closeDayIfNeeded()
             currentSteps = container.stepsRepository.todaySteps()
@@ -113,6 +125,12 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
 
     override fun onSensorChanged(event: SensorEvent) {
         if (paused) return
+        if (event.sensor.type == Sensor.TYPE_STEP_DETECTOR) {
+            detectorCount += 1
+            SensorJournal.record(this, "detector count=$detectorCount")
+            maybePublishSensorNote()
+            return
+        }
         val value = event.values.firstOrNull() ?: return
         if (!value.isFinite()) return
         // Le capteur peut répéter la même valeur (regroupement, écran éteint) :
@@ -129,7 +147,15 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
                 currentSteps = result.todaySteps
                 if (result.update.delta > 0) {
                     maybeNotifyGoal(result.todaySteps)
+                    val now = System.currentTimeMillis()
+                    val spm = cadence.onSteps(result.todaySteps, now)
+                    SensorJournal.record(
+                        this@StepTrackingService,
+                        "counter value=$value today=${result.todaySteps} delta=${result.update.delta} cadence=${spm.toInt()}",
+                    )
+                    maybeStartAutoWalk(spm, now)
                 }
+                maybePublishSensorNote()
                 withContext(Dispatchers.Main) { updateNotification(force = false) }
             } catch (error: Exception) {
                 OrbitLog.e(TAG, "Échec de l'enregistrement d'une lecture de pas", error)
@@ -158,12 +184,49 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         val target = sensor ?: return
         val manager = getSystemService(SensorManager::class.java) ?: return
         registered = manager.registerListener(this, target, SensorManager.SENSOR_DELAY_NORMAL)
+        // Le détecteur ne sert qu'à contrôler le compteur : jamais à additionner.
+        detector?.let { manager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
     }
 
     private fun unregisterSensor() {
         if (!registered) return
         getSystemService(SensorManager::class.java)?.unregisterListener(this)
         registered = false
+        counterBaseline = null
+        detectorBaseline = detectorCount
+    }
+
+    /** Compare compteur et détecteur ; publie une note seulement en cas d'écart réel. */
+    private fun maybePublishSensorNote() {
+        val counter = lastRawValue
+        if (counter == null) return
+        val baseline = counterBaseline
+        if (baseline == null || counter < baseline) {
+            counterBaseline = counter
+            detectorBaseline = detectorCount
+            return
+        }
+        val counterDelta = (counter - baseline).toLong()
+        val detectorDelta = detectorCount - detectorBaseline
+        val note = com.orbit.pedometer.domain.SensorReconciliation.note(counterDelta, detectorDelta)
+        val now = System.currentTimeMillis()
+        if (note != lastSensorNote && now - lastNoteAt > 10 * 60_000L) {
+            lastSensorNote = note
+            lastNoteAt = now
+            container.sensorNotes.value = note
+            SensorJournal.record(this, "note=$note counterDelta=$counterDelta detectorDelta=$detectorDelta")
+        }
+    }
+
+    /** Démarrage automatique d'une marche sur cadence soutenue, jamais sans mouvement. */
+    private fun maybeStartAutoWalk(spm: Double, nowMillis: Long) {
+        if (!autoWalkEnabled) return
+        if (WalkSessionManager.isRunning) return
+        if (sensor == null || !ActivityRecognitionPermission.isGranted(this)) return
+        if (!com.orbit.pedometer.domain.AutoWalk.shouldStart(spm, cadence.movingForMillis(nowMillis))) return
+        cadence.reset()
+        SensorJournal.record(this, "auto-walk start cadence=${spm.toInt()}")
+        WalkSessionService.start(this)
     }
 
     /** Reprise automatique après une pause temporaire, sans alarme dédiée. */
