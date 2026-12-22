@@ -43,6 +43,13 @@
   avant `performClick()` ; pas de Mockito → extraire une fonction pure ;
   `OrbitViewModelTest` : délais portés à 15 s (faux échec sous charge de la suite).
 
+## ORBIT facts worth keeping
+- `SettingsScreen` parameters are positional-required: adding one means updating every test call site (InsightsUiTest, UiAuditTest, UiScreensTest).
+- `SectionHeader` renders `title.uppercase()`; `Fr.longDate` capitalizes; default stride = `Distance.DEFAULT_STRIDE_METERS` (0.75).
+- `StepCounterEngine.rollover` zeroes `lastEventEpochMillis`; cross-day catch-up is now flagged via `crossDayGapMinSteps` (500) + `lastEventBeforeRollover`.
+- Never overwrite an existing test file blindly — `RingSemanticsTest` already existed with 4 tests.
+- `tools/build-apk.sh` writes to repo-root `dist/` (not `orbit/dist/`).
+
 ## Working notes
 - Voir `.openhands/memory/2026-12-22.md`.
 
@@ -115,3 +122,14 @@
   correctifs non publiés dans l'index Maven joignable).
 - `--rerun` (Gradle 8) force la réexécution d'une tâche : indispensable avant
   de déclarer une suite verte (sinon UP-TO-DATE, rien ne s'exécute).
+
+## ORBIT (Android pedometer) — /workspace/project/wow/orbit
+
+- Stack: Kotlin + Compose + Material 3 + Room + DataStore; minSdk 26 / targetSdk 35; Pixel 8 standard.
+- Build: `source $HOME/orbit-env.sh && ./gradlew :app:testDebugUnitTest` (suite ~343 tests, 40 classes, all green), `:app:lintDebug` (0 errors / ~135 warnings), `bash tools/build-apk.sh`.
+- APK output goes to **repo-root** `../dist/` (`/workspace/project/wow/dist/ORBIT-Pedometer-debug.apk`) + MANIFESTE-VERSION.json + SHA256SUMS — not `orbit/dist`.
+- Improvement registry: `orbit/docs/AMELIORATIONS-REGISTRE.md`; target 300 = delivered rows + planned items (planned renumbered on every batch; keep arithmetic exact).
+- Feature-duplication traps found: HomeScreen already shares the daily summary (`Insights.dailySummaryText` + Partager/Copier) and HistoryScreen already has quick shortcuts (semaine/mois/année) and month total — check before adding "new" features.
+- Room/DAO tests: in-memory `Room.inMemoryDatabaseBuilder(context, OrbitDatabase::class.java).allowMainThreadQueries()`; DataStore tests: `PreferenceDataStoreFactory.create(scope, produceFile = { File(tempFolder.newFolder(), "x.preferences_pb") })`.
+- Compose UI tests: Robolectric `@Config(sdk = [34], qualifiers = "w411dp-h914dp-xxhdpi")`; use `mainClock.autoAdvance = false` + `advanceTimeBy(1500)` for animated screens.
+- strings.xml: escape `'` as `\'`; avoid bare `%` in strings (lint StringFormatInvalid) → use `&#160;%`.
