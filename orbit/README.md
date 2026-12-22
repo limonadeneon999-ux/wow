@@ -22,8 +22,27 @@ Application native Kotlin + Jetpack Compose + Material 3, **hors ligne**,
 | Carte | Tuiles OpenStreetMap via MapLibre : HTTPS, attribution permanente, User-Agent applicatif, aucune clé d'API, aucun préchargement. Hors ligne, ORBIT bascule automatiquement sur le radar local. |
 | Widget | Widget d'écran d'accueil : pas du jour, objectif, jauge et distance estimée, mis à jour par le service de suivi. |
 | Bilan du soir | Un seul message par jour après 20 h, si le suivi est actif et que des pas ont été mesurés. |
-| Paramètres | Objectif, thème (sombre / clair / automatique), fond de marche (carte ou radar), notifications, longueur de foulée, export CSV, suppression des données, informations. |
+| Paramètres | Objectif, thème (sombre / clair / automatique), fond de marche (carte ou radar), notifications, marche automatique, alerte de marche longue, longueur de foulée, export CSV/JSON/GPX, sauvegarde chiffrée et restauration, journal de capteur (debug), suppression des données, informations. |
 | Langue | Français canadien, interface entièrement traduite. |
+
+---
+
+## 1 bis. Nouveautés de la V1.10 « Marche et fiabilité »
+
+- **Marche automatique** : démarrage après 45 s de cadence réelle (≥ 90 pas/min), pause seule après 40 s d'arrêt, reprise sur cadence soutenue. Désactivée par défaut.
+- **Mode économie** pendant une marche longue : GPS moins fréquent, alerte optionnelle « marche très longue » une seule fois.
+- **Marches** : nom personnalisé, cadence moyenne (pas/min), fractions kilométriques et mini-carte statique du tracé dans l'historique.
+- **Sauvegarde chiffrée** (AES-GCM 256, clé dérivée PBKDF2, 120 000 itérations) exportable et réimportable ; le mot de passe n'est jamais conservé.
+- **Étiquettes de journée** : travail, vacances, maladie, repos, déplacement — stockées localement.
+- **Historique** : zoom sur la semaine, comparaison honnête de deux journées (aucun écart affiché sans base de comparaison).
+- **Réussites** : palier des 10 000 pas avec animation dédiée, répartition des réussites débloquées par mois.
+- **Fiabilité du capteur** : contrôle croisé compteur / détecteur (`SensorReconciliation`), journal de capteur exportable **en debug uniquement**.
+- **Interface** : bannière de mise à jour fermable, escalade vers les réglages Android quand la permission est refusée en boucle, TalkBack sur l'anneau, la semaine et le calendrier.
+- **Tests** : 576 tests unitaires et d'interface, 80 classes, 0 échec.
+
+Limites assumées : l'interface reste uniquement en français canadien (aucune traduction
+en ou es n'est livrée) ; aucun test n'a été exécuté sur un Pixel 8 physique dans cet
+environnement.
 
 ---
 

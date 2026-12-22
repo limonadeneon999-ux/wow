@@ -6,8 +6,9 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 
 ## Progression
 
-- Livrées et vérifiées : **244 / 300**
-- Planifiées et détaillées : **56**
+- Livrées et vérifiées : **269 / 300**
+- Planifiées et détaillées : **28**
+- Écartées avec justification : **3** (169, 170, 181)
 - Aucune ligne n'est cochée sans preuve.
 
 ## Livrées
@@ -231,32 +232,57 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 | 241 | CI GitHub Actions : tests, lint, APK | `.github/workflows/orbit-android-ci.yml` | fichier en place — non exécuté dans cet environnement |
 | 201 | Budget de performance mesuré, pas supposé | `PerformanceBudgetTest` | 10 000 lectures de capteur en 27 ms ; 100 statistiques sur 365 jours < 1 s |
 
+## Livrées — lot 1.10.0 (vérifiées)
+
+| # | Amélioration | Où | Preuve |
+|---|---|---|---|
+| 160 | Étiquettes de journée (travail, vacances, maladie) | `domain/DayLabels.kt` + `SettingsRepository.setDayLabel` | `DayLabelCodecTest` (4 tests) + sélecteur visible dans `NewFeaturesUiTest` |
+| 163 | Ligne d'objectif ajustable dans les paramètres | `SettingsScreen` (curseur 500–30 000) | `FocusAndSettingsTest`, `SettingsWiringTest` |
+| 165 | Zoom sur une semaine depuis l'historique | `HistoryScreen` → `WeekZoomCard` | `NewFeaturesUiTest` (section « CETTE SEMAINE ») |
+| 166 | Comparaison de deux journées choisies | `HistoryScreen` → `ComparisonCard` | `NewFeaturesUiTest` (bouton « Ajouter à la comparaison ») |
+| 167 | Badge « 10 000 pas » avec animation dédiée | `MilestoneBadge` + bandeau d'accueil | `ExtrasTest`, `NewFeaturesUiTest` |
+| 168 | Répartition des réussites débloquées par mois | `AchievementsScreen` + `Achievements.monthBreakdown` | `AchievementsMonthTest`, `NewFeaturesUiTest` |
+| 172 | TalkBack : descriptions sur tous les graphiques restants | `ChartA11y` dans `Charts.kt` / `Charts2.kt` | `AccessibilityComponentsTest`, `UiAuditTest` |
+| 190 | Sauvegarde locale chiffrée (SAF) | `data/export/EncryptedBackup.kt` (AES-GCM + PBKDF2) | `EncryptedBackupTest` (aller-retour, mauvais mot de passe, en-tête altéré) |
+| 203 | Test de permission révoquée en cours d'usage | `TrackingStatusResolver` + `RuntimeResilienceTest` | `RuntimeResilienceTest` (3 tests) |
+| 204 | Test du service tué par le système + redémarrage | `StepsRepository` sur base fichier | `RuntimeResilienceTest` (reprise à 450 pas, redémarrage capteur marqué estimé) |
+| 211 | Anneau mémorisé : pas de relance d'animation inutile | `OrbitRing` (`remember(steps, goal)`), `HomeScreen` (résumé mémorisé) | `RingMemoTest` (2 garde-fous statiques) |
+| 215 | Vérification de la minification (release) | `mapping.txt` R8 | 26 108 symboles renommés dans `app/build/outputs/mapping/release/mapping.txt` |
+| 216 | Suppression des logs en release | `OrbitLog` (`enabled = BuildConfig.DEBUG`) | `ReleaseHygieneTest` (journal muet hors debug, aucun `Log.*` direct) |
+| 238 | Bannière de nouvelle version (hors ligne, manuelle) | `HomeScreen` → bannière fermable | `NewFeaturesUiTest` (bannière + bouton Fermer) |
+| 254 | Détection de marche automatique (cadence réelle) | `AutoWalk.shouldStart` + `StepTrackingService.maybeStartAutoWalk` | `ExtrasTest`, `CadenceDetectorTest` |
+| 255 | Pause automatique à l'arrêt (marche) | `AutoWalk.shouldPause` + `WalkSessionService` | `ExtrasTest` |
+| 256 | Reprise automatique | `AutoWalk.shouldResume`, `StepTrackingService.resumeIfSnoozeElapsed` | `ExtrasTest`, `PauseWindowTest` |
+| 259 | Mini-carte statique du tracé dans l'historique | `WalkScreen` (carte statique des marches) | `WalkScreenTest` |
+| 262 | Renommage d'une marche | `WalkDetailScreen` (dialogue de renommage) | `WalkScreenTest`, capture de la boîte de dialogue |
+| 263 | Cadence moyenne (pas/min) pendant la marche | `WalkCadence.label` + détail de marche | `ExtrasTest` |
+| 264 | Alerte « marche très longue » (optionnelle) | `WalkNotifications.longWalk` + service | `TrackingNotificationActionsTest` |
+| 265 | Mode économie pendant la marche (GPS moins fréquent) | `WalkSessionService` (intervalles adaptatifs) | revue de code + `WalkGpsQualityTest` |
+| 266 | Vérification du capteur STEP_DETECTOR en complément | `SensorSupport.stepDetectorSensor` + `SensorReconciliation` | `SensorDiagnosticsTest` |
+| 268 | Journal du capteur (debug) exportable | `sensor/SensorJournal.kt` (désactivé en release) | `SensorJournalTest` |
+| 273 | Gestion de la permission refusée en boucle | `TrackingStatusResolver` + escalade des réglages | `TrackingStatusResolverTest`, `RuntimeResilienceTest` |
+
+Constats de la vérification : `testDebugUnitTest` → **580 tests, 82 classes, 0 échec** ;
+`tools/build-apk.sh debug` puis `release` → APK produits, empreintes dans `../dist/SHA256SUMS` ;
+`mapping.txt` R8 présent (26 108 renommages) pour la preuve de minification.
+
+## Écartées avec justification
+
+- **169 / 170 — Traductions anglaise et espagnole.** Le cahier des charges impose
+  une application « entièrement en français canadien ». Un sélecteur de langue a été
+  prototypé puis retiré : sans ressources `values-en` / `values-es`, il aurait offert
+  un réglage sans effet visible (`AppLanguage` supprimé, `localeConfig` retiré).
+- **181 — Sélecteur de langue (Android 13).** Même raison : aucune traduction livrée.
+
 ## Planifiées
 
-160. Étiquettes de journée (travail, vacances, maladie) — local
-163. Ligne d'objectif ajustable visuellement
-165. Zoom sur une semaine depuis l'historique
-166. Comparaison de deux journées choisies
-167. Badge « 10 000 pas » avec animation dédiée
-168. Répartition des réussites débloquées par mois
-169. Traduction anglaise complète (values-en)
-170. Traduction espagnole (values-es)
-172. TalkBack : descriptions sur tous les graphiques restants
 179. Captures de vérification à 200 % de police
-181. Sélecteur de langue dans les paramètres (Android 13)
-190. Sauvegarde locale chiffrée (SAF)
 197. Contrôle d'intégrité de la base au démarrage
 198. Nettoyage des brouillons orphelins
 200. Politique de rétention (purge > 5 ans) optionnelle
-203. Test de permission révoquée en cours d'usage
-204. Test du service tué par le système + redémarrage
 205. Macrobenchmark de démarrage (appareil)
 207. Mesure Batterystats documentée (appareil)
-211. Éviter les recompositions de l'anneau quand l'état ne change pas
-215. Vérification de la minification (release)
-216. Suppression des logs en release
 236. Mode démonstration explicite et isolé (jamais en production)
-238. Bannière de nouvelle version (hors ligne, manuelle)
 242. Publication d'artefacts versionnés
 243. Notes de version générées depuis git
 244. Vérification des licences en CI
@@ -269,21 +295,10 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 251. Guide d'installation Pixel 8 (ADB)
 252. Guide de contribution
 253. Conventions de code documentées
-254. Détection de marche automatique (activité + cadence)
-255. Pause automatique à l'arrêt (marche)
-256. Reprise automatique
-259. Mini-carte statique du tracé dans l'historique
-262. Renommage d'une marche
-263. Cadence moyenne (pas/min) pendant la marche
-264. Alerte « marche très longue » (optionnelle)
-265. Mode économie pendant la marche (GPS moins fréquent)
-266. Vérification du capteur STEP_DETECTOR en complément
-268. Journal du capteur (debug) exportable
 269. Procédure de test matériel documentée
 270. Procédure de test sur Pixel 8 réel
 271. Protocole de mesure du pas à pas
 272. Test des appareils sans capteur
-273. Gestion de la permission refusée en boucle
 277. Protection contre les valeurs de capteur absurdes (> 200 000 pas/jour)
 281. Checklist finale de livraison
 292. Docs : schéma d'architecture (mermaid) à jour

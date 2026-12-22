@@ -552,3 +552,22 @@ signature v2 et alignement vérifiés.
   trois jours sans données désormais branchés.
 - APK debug + release + AAB reconstruits, `apksigner` v2 vérifié,
   empreintes dans `dist/SHA256SUMS`.
+
+## 22 décembre 2026 — lot 1.10.0 « Marche et fiabilité »
+
+- Marche automatique sur cadence réelle, pause/reprise seules, mode économie et
+  alerte de marche longue.
+- Marches : renommage, cadence, fractions kilométriques, mini-carte dans l'historique.
+- Sauvegarde chiffrée (AES-GCM + PBKDF2) exportable et réimportable via SAF.
+- Étiquettes de journée, zoom semaine, comparaison de deux journées, palier 10 000,
+  réussites par mois, bannière de mise à jour.
+- Fiabilité : contrôle croisé compteur/détecteur, journal de capteur en debug,
+  escalade quand une permission est refusée en boucle, anneau mémorisé.
+- Tests ajoutés : `RuntimeResilienceTest` (3), `ReleaseHygieneTest` (3),
+  `RingMemoTest` (2), `FontScaleAuditTest` (5), `DayLabelCodecTest` (4) ;
+  `NewFeaturesUiTest` corrigé (défilement avant assertion, en-têtes en majuscules).
+- Suite complète : 580 tests, 82 classes, 0 échec.
+- Sélecteur de langue retiré : aucune traduction en/es livrée, l'application reste
+  entièrement en français canadien (169, 170 et 181 écartées avec justification).
+- Livraison : `dist/ORBIT-Pedometer-debug.apk` (38 880 016 octets,
+  SHA-256 `5cbad55191a879fa56470a6f977a5c499d5e1a903592693b428e6f6506f8ce4c`).
