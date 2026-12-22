@@ -29,9 +29,15 @@ private val OrbitShapes = Shapes(
 @Composable
 fun OrbitTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    highContrast: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val palette = if (darkTheme) DarkOrbitPalette else LightOrbitPalette
+    val palette = when {
+        highContrast && darkTheme -> HighContrastDarkOrbitPalette
+        highContrast -> HighContrastLightOrbitPalette
+        darkTheme -> DarkOrbitPalette
+        else -> LightOrbitPalette
+    }
 
     val scheme = if (darkTheme) {
         darkColorScheme(

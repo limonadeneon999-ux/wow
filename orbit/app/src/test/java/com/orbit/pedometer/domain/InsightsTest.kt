@@ -389,4 +389,21 @@ class InsightsTest {
         // Écart-type d'échantillon de 10 000 et 2 000 : 5 657 arrondi.
         assertEquals(5_657L, Insights.stepVariability(days))
     }
+
+    @Test
+    fun `la semaine commence le lundi et s arrete aujourd hui`() {
+        val today = LocalDate.parse("2026-12-24") // jeudi
+        val days = listOf(
+            day("2026-12-21", 1_000), // lundi
+            day("2026-12-23", 2_000),
+            day("2026-12-24", 500),
+            day("2026-12-20", 9_000), // dimanche précédent
+            day("2026-12-25", 9_000), // futur
+        )
+        assertEquals(3_500L, Insights.weeklyProgress(days, today))
+        assertEquals(0L, Insights.weeklyProgress(emptyList(), today))
+        assertEquals(7, Insights.weeklyPercent(3_500, 50_000))
+        assertEquals(120, Insights.weeklyPercent(60_000, 50_000))
+        assertEquals(0, Insights.weeklyPercent(1_000, 0))
+    }
 }

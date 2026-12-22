@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
                 com.orbit.pedometer.data.prefs.ThemeMode.LIGHT -> false
                 com.orbit.pedometer.data.prefs.ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
-            OrbitTheme(darkTheme = darkTheme) {
+            OrbitTheme(darkTheme = darkTheme, highContrast = state.settings.highContrast) {
                 OrbitApp(viewModel = viewModel, state = state)
             }
         }
@@ -354,6 +354,8 @@ private fun OrbitApp(
                         state = state,
                         onBack = { navController.popBackStack() },
                         onSetGoal = viewModel::setGoal,
+                        onSetWeeklyGoal = viewModel::setWeeklyGoal,
+                        onSetHighContrast = viewModel::setHighContrast,
                         onSetTheme = viewModel::setTheme,
                         onSetNotifications = viewModel::setNotifications,
                         onSetStride = viewModel::setStride,

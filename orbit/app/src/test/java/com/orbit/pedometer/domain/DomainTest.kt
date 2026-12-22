@@ -272,4 +272,18 @@ class FormattersTest {
         assertEquals("Objectif atteint, belle journée", Fr.dayMessage(8_200, 8_000, true))
         assertEquals("Journée exceptionnelle", Fr.dayMessage(17_000, 8_000, true))
     }
+
+    @Test
+    fun `l objectif hebdomadaire est borne`() {
+        assertEquals(
+            com.orbit.pedometer.data.prefs.UserSettings.MIN_WEEKLY_GOAL,
+            com.orbit.pedometer.data.prefs.UserSettings.sanitizeWeeklyGoal(0),
+        )
+        assertEquals(
+            com.orbit.pedometer.data.prefs.UserSettings.MAX_WEEKLY_GOAL,
+            com.orbit.pedometer.data.prefs.UserSettings.sanitizeWeeklyGoal(999_999),
+        )
+        assertEquals(50_000, com.orbit.pedometer.data.prefs.UserSettings.sanitizeWeeklyGoal(50_000))
+        assertEquals(50_000, com.orbit.pedometer.data.prefs.UserSettings.DEFAULT_WEEKLY_GOAL)
+    }
 }

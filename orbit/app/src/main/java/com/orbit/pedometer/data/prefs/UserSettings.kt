@@ -9,6 +9,7 @@ enum class MapMode { MAP, RADAR }
 
 data class UserSettings(
     val dailyGoal: Int = DEFAULT_DAILY_GOAL,
+    val weeklyGoal: Int = DEFAULT_WEEKLY_GOAL,
     val theme: ThemeMode = ThemeMode.DARK,
     val notificationsEnabled: Boolean = true,
     val strideMeters: Double = Distance.DEFAULT_STRIDE_METERS,
@@ -16,13 +17,21 @@ data class UserSettings(
     val lastGoalNotifiedDay: String? = null,
     val mapMode: MapMode = MapMode.MAP,
     val lastSummaryNotifiedDay: String? = null,
+    val highContrast: Boolean = false,
+    val dynamicColor: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_DAILY_GOAL = 8_000
         const val MIN_GOAL = 500
         const val MAX_GOAL = 60_000
         const val GOAL_STEP = 500
+        const val DEFAULT_WEEKLY_GOAL = 50_000
+        const val MIN_WEEKLY_GOAL = 3_500
+        const val MAX_WEEKLY_GOAL = 420_000
+        const val WEEKLY_GOAL_STEP = 3_500
 
         fun sanitizeGoal(goal: Int): Int = goal.coerceIn(MIN_GOAL, MAX_GOAL)
+
+        fun sanitizeWeeklyGoal(goal: Int): Int = goal.coerceIn(MIN_WEEKLY_GOAL, MAX_WEEKLY_GOAL)
     }
 }

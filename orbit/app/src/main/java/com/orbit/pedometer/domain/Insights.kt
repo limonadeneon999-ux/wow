@@ -129,6 +129,18 @@ object Insights {
     fun goalPercent(steps: Long, goal: Int): Int =
         if (goal <= 0) 0 else ((steps * 100.0) / goal).toInt()
 
+    /** Pas cumulés depuis le lundi de la semaine en cours (bornes ISO). */
+    fun weeklyProgress(days: List<DaySteps>, today: LocalDate): Long {
+        val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        return days
+            .filter { !it.date.isBefore(monday) && !it.date.isAfter(today) }
+            .sumOf { it.steps }
+    }
+
+    /** Progression vers l'objectif hebdomadaire, non plafonnée. */
+    fun weeklyPercent(steps: Long, weeklyGoal: Int): Int =
+        if (weeklyGoal <= 0) 0 else ((steps * 100.0) / weeklyGoal).toInt()
+
     /** Phrase de synthèse sur les sept derniers jours, sans valeur inventée. */
     fun weekSummary(days: List<DaySteps>, today: LocalDate): String? {
         val window = days.filter { !it.date.isBefore(today.minusDays(6)) && !it.date.isAfter(today) }

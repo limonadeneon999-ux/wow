@@ -73,8 +73,10 @@ fun SettingsScreen(
     state: OrbitUiState,
     onBack: () -> Unit,
     onSetGoal: (Int) -> Unit,
+    onSetWeeklyGoal: (Int) -> Unit = {},
     onSetTheme: (ThemeMode) -> Unit,
     onSetNotifications: (Boolean) -> Unit,
+    onSetHighContrast: (Boolean) -> Unit = {},
     onSetStride: (Double) -> Unit,
     onSetPaused: (Boolean) -> Unit,
     onExport: () -> Unit,
@@ -175,6 +177,48 @@ fun SettingsScreen(
         Spacer(Modifier.height(14.dp))
 
         OrbitCard {
+            SectionHeader(title = stringResource(R.string.settings_weekly_section))
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StepButton(
+                    symbol = "−",
+                    contentDescription = stringResource(R.string.settings_weekly_decrease),
+                    enabled = settings.weeklyGoal > UserSettings.MIN_WEEKLY_GOAL,
+                    onClick = { onSetWeeklyGoal(settings.weeklyGoal - UserSettings.WEEKLY_GOAL_STEP) },
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = Fr.number(settings.weeklyGoal),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = palette.textPrimary,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_weekly_unit),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted,
+                    )
+                }
+                StepButton(
+                    symbol = "+",
+                    contentDescription = stringResource(R.string.settings_weekly_increase),
+                    enabled = settings.weeklyGoal < UserSettings.MAX_WEEKLY_GOAL,
+                    onClick = { onSetWeeklyGoal(settings.weeklyGoal + UserSettings.WEEKLY_GOAL_STEP) },
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.settings_weekly_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        OrbitCard {
             SectionHeader(title = stringResource(R.string.settings_theme_section))
             Spacer(Modifier.height(12.dp))
             SegmentedControl(
@@ -232,6 +276,13 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_notifications_hint),
                 checked = settings.notificationsEnabled,
                 onCheckedChange = onSetNotifications,
+            )
+            Divider()
+            ToggleRow(
+                title = stringResource(R.string.settings_high_contrast),
+                subtitle = stringResource(R.string.settings_high_contrast_hint),
+                checked = settings.highContrast,
+                onCheckedChange = onSetHighContrast,
             )
             Divider()
             Row(verticalAlignment = Alignment.CenterVertically) {

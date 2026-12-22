@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
@@ -98,7 +100,9 @@ fun SectionHeader(
             text = title.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             color = palette.textMuted,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .semantics { contentDescription = title },
         )
         trailing?.invoke()
     }

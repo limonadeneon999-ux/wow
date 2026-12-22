@@ -48,6 +48,19 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.LAST_SUMMARY] = day }
     }
 
+    suspend fun setWeeklyGoal(goal: Int) {
+        val sanitized = UserSettings.sanitizeWeeklyGoal(goal)
+        dataStore.edit { it[Keys.WEEKLY_GOAL] = sanitized }
+    }
+
+    suspend fun setHighContrast(enabled: Boolean) {
+        dataStore.edit { it[Keys.HIGH_CONTRAST] = enabled }
+    }
+
+    suspend fun setDynamicColor(enabled: Boolean) {
+        dataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    }
+
     suspend fun setMapMode(mode: MapMode) {
         dataStore.edit { it[Keys.MAP_MODE] = mode.name }
     }
@@ -69,10 +82,18 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             MapMode.entries.firstOrNull { it.name == stored }
         } ?: MapMode.MAP,
         lastSummaryNotifiedDay = this[Keys.LAST_SUMMARY],
+        weeklyGoal = UserSettings.sanitizeWeeklyGoal(
+            this[Keys.WEEKLY_GOAL] ?: UserSettings.DEFAULT_WEEKLY_GOAL,
+        ),
+        highContrast = this[Keys.HIGH_CONTRAST] ?: false,
+        dynamicColor = this[Keys.DYNAMIC_COLOR] ?: false,
     )
 
     private object Keys {
         val DAILY_GOAL = intPreferencesKey("daily_goal")
+        val WEEKLY_GOAL = intPreferencesKey("weekly_goal")
+        val HIGH_CONTRAST = booleanPreferencesKey("high_contrast")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val THEME = stringPreferencesKey("theme_mode")
         val NOTIFICATIONS = booleanPreferencesKey("notifications_enabled")
         val STRIDE = doublePreferencesKey("stride_meters")

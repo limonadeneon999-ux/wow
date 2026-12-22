@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
@@ -22,6 +23,7 @@ import com.orbit.pedometer.ui.screens.SettingsScreen
 import com.orbit.pedometer.ui.screens.StatsScreen
 import com.orbit.pedometer.ui.theme.OrbitTheme
 import java.time.LocalDate
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -281,5 +283,50 @@ class InsightsUiTest {
         )
         composeRule.onNodeWithText("Jour le plus actif", substring = true, ignoreCase = true).assertExists()
         composeRule.onNodeWithText("±", substring = true).assertExists()
+    }
+
+    @Test
+    fun `les statistiques affichent objectif hebdomadaire et repartition`() {
+        val days = listOf(day(0, 9_000), day(1, 5_000), day(2, 11_000))
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) { StatsScreen(state = state(days)) }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Objectif de la semaine", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("Répartition des journées", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("Objectif atteint", substring = true, ignoreCase = true).assertExists()
+    }
+
+    @Test
+    fun `les parametres exposent objectif hebdomadaire et contraste eleve`() {
+        var weekly = 0
+        var contrast: Boolean? = null
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                SettingsScreen(
+                    state = state(listOf(day(1, 8_000))),
+                    onBack = {},
+                    onSetGoal = {},
+                    onSetWeeklyGoal = { weekly = it },
+                    onSetHighContrast = { contrast = it },
+                    onSetTheme = {},
+                    onSetNotifications = {},
+                    onSetStride = {},
+                    onSetPaused = {},
+                    onExport = {},
+                    onDeleteAll = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Objectif de la semaine", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNodeWithContentDescription("Augmenter l'objectif hebdomadaire").performClick()
+        assertEquals(53_500, weekly)
+
+        composeRule.onNodeWithText("Contraste élevé", substring = true).assertExists()
+        composeRule.onNode(hasText("Contraste élevé", substring = true)).performClick()
+        assertEquals(true, contrast)
     }
 }

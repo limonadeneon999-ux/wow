@@ -102,13 +102,14 @@ class UiAuditTest {
         name: String,
         dark: Boolean = true,
         fontScale: Float = 1f,
+        highContrast: Boolean = false,
         content: @androidx.compose.runtime.Composable () -> Unit,
     ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
-                OrbitTheme(darkTheme = dark) {
+                OrbitTheme(darkTheme = dark, highContrast = highContrast) {
                     OrbitBackground {
                         content()
                     }
@@ -195,8 +196,8 @@ class UiAuditTest {
         report.clear()
     }
 
-    private fun home(dark: Boolean, fontScale: Float = 1f) {
-        renderScreen("Accueil", dark, fontScale) {
+    private fun home(dark: Boolean, fontScale: Float = 1f, highContrast: Boolean = false) {
+        renderScreen("Accueil", dark, fontScale, highContrast) {
             HomeScreen(
                 state = sampleState(),
                 onOpenSettings = {},
@@ -525,5 +526,15 @@ class UiAuditTest {
     @Test
     fun `audit police 1 virgule 3 bis clair settings`() {
         settings(dark = false, fontScale = 1.3f)
+    }
+
+    @Test
+    fun `audit accueil contraste eleve sombre`() {
+        home(dark = true, highContrast = true)
+    }
+
+    @Test
+    fun `audit accueil contraste eleve clair`() {
+        home(dark = false, highContrast = true)
     }
 }

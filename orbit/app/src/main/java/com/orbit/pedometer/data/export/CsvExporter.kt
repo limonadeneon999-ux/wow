@@ -37,5 +37,15 @@ class CsvExporter(private val repository: StepsRepository) {
             }
         }
 
-    fun suggestedFileName(today: String): String = "orbit-pas-$today.csv"
+    fun suggestedFileName(today: String): String = suggestedName(today)
+
+    /** Nom horodaté, sans caractère réservé sur aucun système de fichiers. */
+    fun suggestedFileName(stamp: java.time.LocalDateTime): String = suggestedName(stamp)
+
+    companion object {
+        fun suggestedName(today: String): String = "orbit-pas-$today.csv"
+
+        fun suggestedName(stamp: java.time.LocalDateTime): String =
+            "orbit-pas-${stamp.toLocalDate()}_%02d-%02d.csv".format(stamp.hour, stamp.minute)
+    }
 }

@@ -2,6 +2,8 @@ package com.orbit.pedometer.ui
 
 import androidx.compose.ui.graphics.Color
 import com.orbit.pedometer.ui.theme.DarkOrbitPalette
+import com.orbit.pedometer.ui.theme.HighContrastDarkOrbitPalette
+import com.orbit.pedometer.ui.theme.HighContrastLightOrbitPalette
 import com.orbit.pedometer.ui.theme.LightOrbitPalette
 import com.orbit.pedometer.ui.theme.OrbitPalette
 import org.junit.Assert.assertTrue
@@ -78,6 +80,31 @@ class PaletteContrastTest {
                 "$theme onAccent sur cyan : %.2f".format(ratio(p.onAccent, p.cyan)),
                 ratio(p.onAccent, p.cyan) >= 4.5,
             )
+        }
+    }
+
+    @Test
+    fun `les variantes haute lisibilite atteignent AAA sur le texte`() {
+        listOf(
+            "sombre" to HighContrastDarkOrbitPalette,
+            "clair" to HighContrastLightOrbitPalette,
+        ).forEach { (theme, p) ->
+            assertMinimum(p, "$theme texte principal", p.textPrimary, 7.0)
+            assertMinimum(p, "$theme texte secondaire", p.textSecondary, 7.0)
+            assertMinimum(p, "$theme texte atténué", p.textMuted, 7.0)
+        }
+    }
+
+    @Test
+    fun `les accents de la variante haute lisibilite restent lisibles`() {
+        listOf(
+            "sombre" to HighContrastDarkOrbitPalette,
+            "clair" to HighContrastLightOrbitPalette,
+        ).forEach { (theme, p) ->
+            assertMinimum(p, "$theme cyan", p.cyan, 4.5)
+            assertMinimum(p, "$theme violet", p.violet, 4.5)
+            assertMinimum(p, "$theme turquoise", p.turquoise, 4.5)
+            assertMinimum(p, "$theme alerte", p.warning, 4.5)
         }
     }
 }

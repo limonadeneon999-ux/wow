@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -407,6 +408,97 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                         label = stringResource(R.string.markers_variability),
                         value = stringResource(R.string.markers_variability_value, Fr.number(it)),
                     )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+        }
+
+        val weeklySteps = remember(stats.days, state.today) {
+            Insights.weeklyProgress(stats.days, state.today)
+        }
+        val weeklyGoal = state.settings.weeklyGoal
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.stats_weekly_title))
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = Fr.compactNumber(weeklySteps),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = palette.textPrimary,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(
+                        R.string.stats_weekly_value,
+                        Fr.number(weeklySteps),
+                        Fr.number(weeklyGoal.toLong()),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "${Insights.weeklyPercent(weeklySteps, weeklyGoal)} %",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.cyan,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            ThinProgress(
+                progress = if (weeklyGoal <= 0) 0f
+                else (weeklySteps.toFloat() / weeklyGoal).coerceIn(0f, 1f),
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        val bands = remember(stats.days, state.goal) {
+            Insights.goalBands(stats.days, state.goal)
+        }
+        if (bands.sum() > 0) {
+            OrbitCard {
+                SectionHeader(title = stringResource(R.string.stats_distribution_title))
+                Spacer(Modifier.height(10.dp))
+                val bandLabels = listOf(
+                    stringResource(R.string.stats_distribution_band_one),
+                    stringResource(R.string.stats_distribution_band_two),
+                    stringResource(R.string.stats_distribution_band_three),
+                    stringResource(R.string.stats_distribution_band_four),
+                )
+                val bandColors = listOf(palette.textMuted, palette.violet, palette.cyan, palette.turquoise)
+                val maxCount = bands.max().coerceAtLeast(1)
+                bandLabels.forEachIndexed { index, label ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary,
+                            modifier = Modifier.width(118.dp),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(9.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(palette.ringTrack),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(bands[index].toFloat() / maxCount)
+                                    .height(9.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(bandColors[index]),
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = Fr.number(bands[index].toLong()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textPrimary,
+                        )
+                    }
+                    if (index < bandLabels.lastIndex) Spacer(Modifier.height(8.dp))
                 }
             }
 

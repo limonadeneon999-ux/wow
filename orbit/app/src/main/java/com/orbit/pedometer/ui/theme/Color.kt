@@ -69,3 +69,46 @@ val LightOrbitPalette = OrbitPalette(
 )
 
 val LocalOrbitPalette = staticCompositionLocalOf { DarkOrbitPalette }
+
+/** Variante « contraste élevé » : texte AAA (≥ 7:1) sur les trois fonds. */
+val HighContrastDarkOrbitPalette = OrbitPalette(
+    background = Color(0xFF000000),
+    backgroundTop = Color(0xFF05080F),
+    backgroundBottom = Color(0xFF000000),
+    surface = Color(0xFF0A0E18),
+    surfaceHigh = Color(0xFF141C2E),
+    surfaceGlass = Color(0xFF0E1421),
+    outline = Color(0xFF46587F),
+    cyan = Color(0xFF4DE8FF),
+    violet = Color(0xFFB39BFF),
+    turquoise = Color(0xFF4DFFD2),
+    textPrimary = Color(0xFFFFFFFF),
+    textSecondary = Color(0xFFC7D3EA),
+    textMuted = Color(0xFFA3B0CC),
+    ringTrack = Color(0xFF2A3450),
+    success = Color(0xFF4DFFD2),
+    warning = Color(0xFFFFD08A),
+    onAccent = Color(0xFF000000),
+    isDark = true,
+)
+
+val HighContrastLightOrbitPalette = OrbitPalette(
+    background = Color(0xFFFFFFFF),
+    backgroundTop = Color(0xFFFFFFFF),
+    backgroundBottom = Color(0xFFF6F8FD),
+    surface = Color(0xFFFFFFFF),
+    surfaceHigh = Color(0xFFE4EAF6),
+    surfaceGlass = Color(0xFFF1F5FC),
+    outline = Color(0xFF8A99B8),
+    cyan = Color(0xFF005C7D),
+    violet = Color(0xFF4A2FB8),
+    turquoise = Color(0xFF06695A),
+    textPrimary = Color(0xFF000000),
+    textSecondary = Color(0xFF1F2A44),
+    textMuted = Color(0xFF333F5C),
+    ringTrack = Color(0xFFC9D4E8),
+    success = Color(0xFF06695A),
+    warning = Color(0xFF7A4700),
+    onAccent = Color(0xFFFFFFFF),
+    isDark = false,
+)

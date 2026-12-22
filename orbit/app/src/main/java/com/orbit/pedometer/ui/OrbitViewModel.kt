@@ -218,6 +218,14 @@ class OrbitViewModel(
         }
     }
 
+    fun setWeeklyGoal(goal: Int) {
+        viewModelScope.launch { container.settingsRepository.setWeeklyGoal(goal) }
+    }
+
+    fun setHighContrast(enabled: Boolean) {
+        viewModelScope.launch { container.settingsRepository.setHighContrast(enabled) }
+    }
+
     fun setTheme(mode: ThemeMode) {
         viewModelScope.launch { container.settingsRepository.setTheme(mode) }
     }
