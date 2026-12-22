@@ -10,7 +10,7 @@
   `source ~/orbit-env.sh && gradle :app:assembleDebug` (Gradle système 8.x,
   SDK 35 à `~/android-sdk`). `orbit/local.properties` non versionné.
 - Tests : `source ~/orbit-env.sh && ./gradlew :app:testDebugUnitTest --rerun`
-  → **300 tests JVM/Robolectric (33 classes)**, 0 échec (état 2026-12-22).
+  → **468 tests JVM/Robolectric (62 classes)**, 0 échec (état 2026-12-22).
   Le wrapper Gradle 8.11.1 est généré mais téléchargerait une distribution.
 - Pièges du sandbox :
   - `captureToImage()` (Compose) échoue sous Robolectric ici (timeout
@@ -31,9 +31,17 @@
 
 ## État courant (2026-12-22)
 
-- Version **1.9.2** ; registre `orbit/docs/AMELIORATIONS-REGISTRE.md` = **126 / 300**
-  livrées (174 planifiées). Ne jamais cocher une ligne sans test ou mesure citée.
-- Lint `:app:lintDebug` : 0 erreur, 134 avertissements.
+- Version **1.9.9** (versionCode 20) ; registre `orbit/docs/AMELIORATIONS-REGISTRE.md`
+  = **216 / 300** livrées (84 planifiées). Ne jamais cocher une ligne sans test ou
+  mesure citée ; le script de vérif. d'unicité des numéros est décrit dans le log
+  du 2026-12-22 (livrées et planifiées ne doivent jamais partager un numéro).
+- Lint `:app:lintDebug` : 0 erreur, 136 avertissements.
+- Release : `:app:assembleRelease` (R8) + `:app:bundleRelease`, signature lue dans
+  `orbit/keystore.properties` (ignoré par Git ; clé dans `/tmp/orbit-release.jks`
+  ici). Baseline profile dans `orbit/app/src/main/baseline-prof.txt`.
+- Script de livraison : `orbit/tools/build-apk.sh [debug|release]` → APK + SHA-256
+  + `dist/MANIFESTE-<variante>.md`. CI : `.github/workflows/orbit-android-ci.yml`
+  (racine du dépôt, `working-directory: orbit`), écrite mais pas exécutée ici.
 - Raccourcis d'application construits **à l'exécution** (`ui/shortcuts/OrbitShortcuts`) :
   un `shortcuts.xml` statique casse avec le suffixe `.debug`. `reportShortcutUsed` est appelé.
 - Tuile QS `sensor/PauseTileService` (permission vérifiée par test + `aapt2 dump xmltree`).
