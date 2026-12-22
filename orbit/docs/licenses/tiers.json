@@ -1,0 +1,50 @@
+{
+  "_doc": "Règles de licence des dépendances du classpath release. Chaque module résolu doit correspondre à une règle ; tools/check-licenses.py échoue sinon. Aucune règle ne doit être ajoutée sans vérifier la licence réelle du projet amont.",
+  "regles": [
+    {
+      "prefixe": "androidx.",
+      "licence": "Apache-2.0",
+      "source": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "prefixe": "org.jetbrains.kotlin",
+      "licence": "Apache-2.0",
+      "source": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "prefixe": "org.jetbrains:annotations",
+      "licence": "Apache-2.0",
+      "source": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "prefixe": "com.squareup.okhttp3",
+      "licence": "Apache-2.0",
+      "source": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "prefixe": "com.squareup.okio",
+      "licence": "Apache-2.0",
+      "source": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "prefixe": "com.google.guava",
+      "licence": "Apache-2.0",
+      "source": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "prefixe": "com.google.code.gson",
+      "licence": "Apache-2.0",
+      "source": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "prefixe": "com.jakewharton.timber",
+      "licence": "Apache-2.0",
+      "source": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "prefixe": "org.maplibre.gl",
+      "licence": "BSD-2-Clause",
+      "source": "https://github.com/maplibre/maplibre-gl-native/blob/main/LICENSE.md"
+    }
+  ]
+}

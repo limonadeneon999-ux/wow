@@ -42,10 +42,16 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('orbit/**/*.gradle*', 'orbit/gradle/**') }}
 
+      - name: Formatage Kotlin (ktlint)
+        run: ./gradlew :app:ktlintCheck --console=plain
+
       - name: Tests unitaires
         run: ./gradlew :app:testDebugUnitTest --console=plain
 
-      - name: Lint
+      - name: Couverture (seuils bloquants)
+        run: ./gradlew :app:jacocoDebugCoverage --console=plain
+
+      - name: Lint Android
         run: ./gradlew :app:lintDebug --console=plain
 
       - name: Assembler l'APK debug
@@ -59,6 +65,7 @@ jobs:
           path: |
             orbit/app/build/reports/
             orbit/app/build/test-results/
+            orbit/app/build/screenshots/
           if-no-files-found: ignore
 
       - name: Publier l'APK
@@ -66,3 +73,39 @@ jobs:
         with:
           name: ORBIT-debug-apk
           path: orbit/app/build/outputs/apk/debug/*.apk
+
+  securite:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: orbit
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer le JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Installer le SDK Android
+        uses: android-actions/setup-android@v3
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('orbit/**/*.gradle*', 'orbit/gradle/**') }}
+
+      - name: Résoudre le classpath release
+        run: |
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath \
+            --console=plain > "$RUNNER_TEMP/classpath.txt"
+
+      - name: Licences des dépendances
+        run: python3 tools/check-licenses.py "$RUNNER_TEMP/classpath.txt"
+
+      - name: Vulnérabilités connues (OSV)
+        run: python3 tools/osv-scan.py "$RUNNER_TEMP/classpath.txt"

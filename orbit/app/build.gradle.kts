@@ -5,14 +5,17 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    jacoco
+    id("org.jlleitschuh.gradle.ktlint") version "12.1.1"
 }
 
 // Signature de production : les secrets restent hors du dépôt
 // (keystore.properties est ignoré par Git ; la CI utilise des secrets).
 val keystorePropsFile = rootProject.file("keystore.properties")
-val keystoreProps = Properties().apply {
-    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
-}
+val keystoreProps =
+    Properties().apply {
+        if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
+    }
 
 android {
     namespace = "com.orbit.pedometer"
@@ -26,8 +29,8 @@ android {
         applicationId = "com.orbit.pedometer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "1.10.0"
+        versionCode = 23
+        versionName = "1.11.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("fr", "fr-rCA")
     }
@@ -43,12 +46,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystorePropsFile.exists()) {
-                signingConfig = signingConfigs.create("release") {
-                    storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
-                    storePassword = keystoreProps.getProperty("storePassword")
-                    keyAlias = keystoreProps.getProperty("keyAlias")
-                    keyPassword = keystoreProps.getProperty("keyPassword")
-                }
+                signingConfig =
+                    signingConfigs.create("release") {
+                        storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                        storePassword = keystoreProps.getProperty("storePassword")
+                        keyAlias = keystoreProps.getProperty("keyAlias")
+                        keyPassword = keystoreProps.getProperty("keyPassword")
+                    }
             }
         }
     }
@@ -79,13 +83,97 @@ android {
     }
 
     lint {
+        // La CI est bloquante sur les erreurs ; les avertissements restent visibles
+        // dans le rapport sans interdire la livraison.
         warningsAsErrors = false
-        abortOnError = false
+        abortOnError = true
+        checkDependencies = true
     }
 }
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+jacoco {
+    toolVersion = "0.8.12"
+}
+
+tasks.withType<Test>().configureEach {
+    extensions.configure<org.gradle.testing.jacoco.plugins.JacocoTaskExtension> {
+        isIncludeNoLocationClasses = true
+        excludes = listOf("jdk.internal.*")
+    }
+}
+
+/** Couverture des tests JVM (Robolectric inclus) sur les classes debug. */
+val jacocoDebugReport by tasks.registering(JacocoReport::class) {
+    dependsOn("testDebugUnitTest")
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+        csv.required.set(false)
+    }
+    val excludes =
+        listOf(
+            "**/R.class", "**/R$*.class", "**/BuildConfig.*", "**/Manifest*.*",
+            "**/*_Factory.*", "**/*_Impl.*", "**/*Dao_Impl.*", "**/OrbitDatabase_Impl.*",
+            "**/*ComposableSingletons*.*",
+        )
+    classDirectories.setFrom(
+        fileTree(layout.buildDirectory.dir("tmp/kotlin-classes/debug")) { exclude(excludes) },
+        fileTree(layout.buildDirectory.dir("intermediates/javac/debug/compileDebugJavaWithJavac/classes")) { exclude(excludes) },
+    )
+    sourceDirectories.setFrom(files("src/main/java", "src/main/kotlin"))
+    executionData.setFrom(layout.buildDirectory.file("jacoco/testDebugUnitTest.exec"))
+}
+
+tasks.register<JacocoCoverageVerification>("jacocoDebugCoverage") {
+    dependsOn("jacocoDebugReport")
+    violationRules {
+        rule {
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = "0.65".toBigDecimal()
+            }
+            limit {
+                counter = "INSTRUCTION"
+                value = "COVEREDRATIO"
+                minimum = "0.62".toBigDecimal()
+            }
+            limit {
+                counter = "METHOD"
+                value = "COVEREDRATIO"
+                minimum = "0.62".toBigDecimal()
+            }
+            limit {
+                counter = "CLASS"
+                value = "COVEREDRATIO"
+                minimum = "0.65".toBigDecimal()
+            }
+        }
+    }
+    val excludes =
+        listOf(
+            "**/R.class", "**/R$*.class", "**/BuildConfig.*", "**/Manifest*.*",
+            "**/*_Factory.*", "**/*_Impl.*", "**/*Dao_Impl.*", "**/OrbitDatabase_Impl.*",
+            "**/*ComposableSingletons*.*",
+        )
+    classDirectories.setFrom(
+        fileTree(layout.buildDirectory.dir("tmp/kotlin-classes/debug")) { exclude(excludes) },
+        fileTree(layout.buildDirectory.dir("intermediates/javac/debug/compileDebugJavaWithJavac/classes")) { exclude(excludes) },
+    )
+    sourceDirectories.setFrom(files("src/main/java", "src/main/kotlin"))
+    executionData.setFrom(layout.buildDirectory.file("jacoco/testDebugUnitTest.exec"))
+}
+
+ktlint {
+    android.set(false)
+    ignoreFailures.set(false)
+    filter {
+        exclude { it.file.path.contains("/build/") }
+    }
 }
 
 dependencies {

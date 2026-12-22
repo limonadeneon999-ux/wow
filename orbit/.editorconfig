@@ -1,0 +1,20 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+indent_style = space
+indent_size = 4
+max_line_length = 160
+# Les tests expliquent souvent un argument par un commentaire en fin de ligne ;
+# cette règle n'apporte rien ici et n'est pas auto-correctible.
+ktlint_standard_comment-wrapping = disabled
+ktlint_standard_argument-list-wrapping = disabled
+# Compose impose des fonctions en PascalCase (@Composable) et certains fichiers
+# regroupent plusieurs objets liés ; renommer casserait la convention Compose.
+ktlint_standard_function-naming = disabled
+ktlint_standard_filename = disabled

@@ -1,0 +1,101 @@
+# Historique des versions d'ORBIT
+
+Document généré par `tools/release-notes.sh` depuis l'historique Git du
+dossier `orbit/` ; ne pas éditer à la main.
+
+## ORBIT 1.10.0
+
+- Livraison ORBIT 1.10.0 : version 22, registre 269/300, rapport et APK (`eefdb8d`, 2026-12-22)
+- Tests ORBIT 1.10.0 : résilience, hygiene de release, étiquettes, police 200 % (`b4303be`, 2026-12-22)
+- ORBIT 1.10.0 : marche automatique, sauvegarde chiffrée, historique enrichi (`6ca3173`, 2026-12-22)
+
+## ORBIT 1.9.10
+
+- ORBIT 1.9.10 : objectif préservé, arbitrage capteur, import/export, réglages réels (`7c3724d`, 2026-12-22)
+
+## ORBIT 1.9.9
+
+- ORBIT 1.9.9 : mode focus, actions de notification, widget thématisé et release signée (216/300) (`8ad530a`, 2026-12-22)
+
+## ORBIT 1.9.8
+
+- ORBIT 1.9.8 : confidentialité, journal des versions, fraîcheur de mesure et stockage (188/300) (`dffa7cd`, 2026-12-22)
+
+## ORBIT 1.9.7
+
+- ORBIT 1.9.7 : fiabilité de l'horloge, agrégats O(log n), licences et réinitialisation ciblée (172/300) (`f337c91`, 2026-12-22)
+
+## ORBIT 1.9.6
+
+- ORBIT 1.9.6 — écran de bienvenue et garde-fous des préférences (159/300) (`aad9637`, 2026-12-22)
+
+## ORBIT 1.9.5
+
+- ORBIT 1.9.5 — filtre de période, réussites réinitialisables, diagnostic copiable (157/300) (`9b4b196`, 2026-12-22)
+
+## ORBIT 1.9.4
+
+- ORBIT 1.9.4 — recherche de date, export CSV des marches, champ de saisie accessible (154/300) (`d981475`, 2026-12-22)
+
+## ORBIT 1.9.3
+
+- ORBIT 1.9.3 — accessibilité, stockage, rétention, docs et script de build (150/300) (`35cf241`, 2026-12-22)
+
+## ORBIT 1.9.2
+
+- ORBIT 1.9.2 — export CSV testé, journée incomplète vérifiée (126/300) (`6d796bc`, 2026-12-22)
+
+## ORBIT 1.9.1
+
+- ORBIT 1.9.1 — réduction des animations, état TalkBack de l'anneau (123/300) (`fea3498`, 2026-12-22)
+
+## ORBIT 1.9.0
+
+- ORBIT 1.9.0 « Raccourcis et preuves » — 28 améliorations (115/300) (`24fade6`, 2026-12-22)
+
+## ORBIT 1.8.0
+
+- ORBIT 1.8.0 « Repères du mois » — records, total cumulé, FAQ, retour à aujourd'hui (`8a46bc2`, 2026-12-22)
+
+## ORBIT 1.7.0
+
+- ORBIT 1.7.0 — APK, registre à 81/300 et documentation (`118931b`, 2026-12-22)
+- ORBIT 1.7.0 « Lisibilité » — objectif hebdomadaire, répartition, contraste élevé (`42b7e75`, 2026-12-22)
+
+## ORBIT 1.6.0
+
+- ORBIT 1.6.0 — APK, registre à 71/300 et documentation (`18aa166`, 2026-12-22)
+- ORBIT 1.6.0 « Repères » — synthèse hebdomadaire, projection, variabilité (`e94c56e`, 2026-12-22)
+
+## ORBIT 1.5.0
+
+- ORBIT 1.5.0 — APK, registre à 63/300 et documentation (`6c456d0`, 2026-12-22)
+- ORBIT 1.5.0 « Mesure » — régularité, top 5, résumé partageable, contraste (`f735516`, 2026-12-22)
+
+## ORBIT 1.4.0
+
+- ORBIT 1.4.0 — APK, registre des 300 améliorations et documentation (`d84aedf`, 2026-12-22)
+- ORBIT 1.4.0 « Profil » — journée type, profil hebdo, repères (`e41dfa7`, 2026-12-22)
+
+## ORBIT 1.3.0
+
+- ORBIT 1.3.0 — APK reconstruit et documentation de la passe (`12fcb72`, 2026-12-22)
+- ORBIT 1.3.0 « Aurore » — lecture de la journée (`ea2df4a`, 2026-12-22)
+
+## ORBIT 1.2.1
+
+- ORBIT 1.2.1 — APK reconstruit, empreintes et documentation à jour (`8678c3e`, 2026-12-22)
+- ORBIT 1.2.1 — récupération idempotente et test de récupération stabilisé (`2f699ba`, 2026-12-22)
+
+## ORBIT 1.2.0
+
+- ORBIT 1.2.0 — audit des dépendances, licences et sécurité (`c685a9a`, 2026-12-22)
+- ORBIT 1.2.0 — documentation, version et APK vérifié (`943f072`, 2026-12-22)
+- ORBIT V1.2 — accessibilité 48 dp et audit d'interface étendu (`1d9f9d8`, 2026-12-22)
+- ORBIT V1.2 — moteur, marche et persistance fiabilisés (`066ce3b`, 2026-12-22)
+- ORBIT V1.1 — ordre de sauvegarde du brouillon et résumé borné (`2abf8c3`, 2026-12-22)
+- ORBIT V1.1 — records de marche, widget, bilan du soir (`572ae70`, 2026-12-22)
+- ORBIT V1.1 — carte OpenStreetMap réelle et mode marche fiabilisé (`8884faf`, 2026-12-22)
+- ORBIT — accessibilité 48 dp, réduction des animations et skills design (`e1d887f`, 2026-12-22)
+- ORBIT — audit d'interface en mode clair sur tous les écrans (`d44a834`, 2026-12-22)
+- ORBIT — podomètre Pixel 8 : capteur réel, mode marche GPS et design premium (`a3f7a3c`, 2026-12-22)

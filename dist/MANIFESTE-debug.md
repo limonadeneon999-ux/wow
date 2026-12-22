@@ -1,11 +1,11 @@
 # Manifeste de livraison — ORBIT (debug)
 
 - Fichier : `ORBIT-Pedometer-debug.apk`
-- Taille : 38880016 octets
-- SHA-256 : `5cbad55191a879fa56470a6f977a5c499d5e1a903592693b428e6f6506f8ce4c`
-- Version : 1.10.0 (versionCode 22)
-- Construit le : 2026-12-22T22:00:02Z (UTC)
-- Tests unitaires : 580, 0 échec(s)
+- Taille : 38775498 octets
+- SHA-256 : `3fd970c6b37dc6e1e6cb4b5e130702f992a5589d5c117fe220a736f187e7aef9`
+- Version : 1.11.0 (versionCode 23)
+- Construit le : 2026-12-22T23:46:33Z (UTC)
+- Tests unitaires : 590, 0 échec(s)
 - Rapport : `app/build/reports/tests/testDebugUnitTest/index.html`
 
 Vérifier l'empreinte avant installation :
