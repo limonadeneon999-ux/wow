@@ -1,9 +1,7 @@
 package com.orbit.pedometer.ui.screens
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +24,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,9 +38,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orbit.pedometer.R
+import com.orbit.pedometer.data.prefs.MapMode
 import com.orbit.pedometer.domain.Fr
 import com.orbit.pedometer.domain.walk.WalkMath
 import com.orbit.pedometer.domain.walk.WalkRecord
@@ -63,24 +65,50 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/** Emplacement de carte injecté par l'activité (MapLibre), absent en test. */
+typealias WalkMapSlot = @Composable (Modifier, Boolean, () -> Unit) -> Unit
+
 @Composable
 fun WalkScreen(
     snapshot: WalkSnapshot,
     recentWalks: List<WalkRecord>,
     trackingReady: Boolean,
     locationGranted: Boolean,
+    mapMode: MapMode,
+    onSetMapMode: (MapMode) -> Unit,
     onBack: () -> Unit,
     onStart: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
     onRequestLocation: () -> Unit,
+    onOpenWalk: (Long) -> Unit = {},
+    summary: WalkRecord? = null,
+    onDismissSummary: () -> Unit = {},
+    online: Boolean = true,
+    mapContent: WalkMapSlot? = null,
     modifier: Modifier = Modifier,
 ) {
+    if (summary != null) {
+        WalkSummary(
+            record = summary,
+            dark = LocalOrbitPalette.current.isDark,
+            online = online,
+            mapContent = mapContent,
+            onDismiss = onDismissSummary,
+            modifier = modifier,
+        )
+        return
+    }
+
     if (snapshot.active) {
         ActiveWalkContent(
             snapshot = snapshot,
             locationGranted = locationGranted,
+            mapMode = mapMode,
+            onSetMapMode = onSetMapMode,
+            online = online,
+            mapContent = mapContent,
             onBack = onBack,
             onPause = onPause,
             onResume = onResume,
@@ -104,6 +132,7 @@ fun WalkScreen(
                 recentWalks = recentWalks,
                 onStart = onStart,
                 onRequestLocation = onRequestLocation,
+                onOpenWalk = onOpenWalk,
             )
             Spacer(Modifier.height(28.dp))
         }
@@ -113,20 +142,13 @@ fun WalkScreen(
 @Composable
 private fun WalkHeader(onBack: () -> Unit, snapshot: WalkSnapshot) {
     val palette = LocalOrbitPalette.current
-    val interaction = remember { MutableInteractionSource() }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .pressScale(interaction, pressedScale = 0.9f)
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(palette.surface.copy(alpha = if (palette.isDark) 0.75f else 1f))
-                .clickable(
-                    interactionSource = interaction,
-                    indication = LocalIndication.current,
-                    role = Role.Button,
-                    onClick = onBack,
-                ),
+                .background(palette.surfaceHigh.copy(alpha = 0.9f))
+                .clickable(role = Role.Button, onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -135,15 +157,22 @@ private fun WalkHeader(onBack: () -> Unit, snapshot: WalkSnapshot) {
                 tint = palette.textPrimary,
             )
         }
-        Spacer(Modifier.size(10.dp))
-        Text(
-            text = stringResource(R.string.walk_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = palette.textPrimary,
-            modifier = Modifier.weight(1f),
-        )
-        if (snapshot.active) {
-            StatusPill(paused = snapshot.paused)
+        Spacer(Modifier.size(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.walk_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = palette.textPrimary,
+            )
+            Text(
+                text = if (snapshot.active) {
+                    stringResource(R.string.walk_in_progress)
+                } else {
+                    stringResource(R.string.walk_idle_subtitle)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+            )
         }
     }
 }
@@ -176,6 +205,7 @@ private fun IdleWalkContent(
     recentWalks: List<WalkRecord>,
     onStart: () -> Unit,
     onRequestLocation: () -> Unit,
+    onOpenWalk: (Long) -> Unit,
 ) {
     val palette = LocalOrbitPalette.current
     val haptics = LocalHapticFeedback.current
@@ -279,7 +309,7 @@ private fun IdleWalkContent(
         }
     } else {
         recentWalks.forEach { record ->
-            WalkHistoryCard(record)
+            WalkHistoryCard(record = record, onClick = { onOpenWalk(record.id) })
             Spacer(Modifier.height(10.dp))
         }
     }
@@ -289,6 +319,10 @@ private fun IdleWalkContent(
 private fun ActiveWalkContent(
     snapshot: WalkSnapshot,
     locationGranted: Boolean,
+    mapMode: MapMode,
+    onSetMapMode: (MapMode) -> Unit,
+    online: Boolean,
+    mapContent: WalkMapSlot?,
     onBack: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -297,6 +331,10 @@ private fun ActiveWalkContent(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalOrbitPalette.current
+    val haptics = LocalHapticFeedback.current
+    var follow by remember { mutableStateOf(true) }
+    var confirmStop by remember { mutableStateOf(false) }
+    val useMap = mapMode == MapMode.MAP && mapContent != null && online
     val timerStyle = MaterialTheme.typography.displaySmall.copy(
         fontFeatureSettings = "tnum",
         fontWeight = FontWeight.Light,
@@ -304,20 +342,24 @@ private fun ActiveWalkContent(
     )
 
     Box(modifier = modifier.fillMaxSize()) {
-        RouteMap(
-            route = snapshot.route,
-            modifier = Modifier.fillMaxSize(),
-            live = true,
-            radar = true,
-        )
+        if (useMap) {
+            mapContent?.invoke(Modifier.fillMaxSize(), follow) { follow = false }
+        } else {
+            RouteMap(
+                route = snapshot.route,
+                modifier = Modifier.fillMaxSize(),
+                live = true,
+                radar = true,
+            )
+        }
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(150.dp)
+                .height(170.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(palette.background.copy(alpha = 0.92f), Color.Transparent),
+                        listOf(palette.background.copy(alpha = 0.94f), Color.Transparent),
                     ),
                 ),
         )
@@ -325,10 +367,10 @@ private fun ActiveWalkContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(280.dp)
+                .height(300.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, palette.background.copy(alpha = 0.94f)),
+                        listOf(Color.Transparent, palette.background.copy(alpha = 0.96f)),
                     ),
                 ),
         )
@@ -341,6 +383,31 @@ private fun ActiveWalkContent(
         ) {
             Spacer(Modifier.height(6.dp))
             WalkHeader(onBack = onBack, snapshot = snapshot)
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusPill(paused = snapshot.paused)
+                Spacer(Modifier.size(8.dp))
+                GpsPill(snapshot = snapshot, locationGranted = locationGranted)
+                Spacer(Modifier.weight(1f))
+                MapModeSwitch(
+                    mode = if (useMap) MapMode.MAP else MapMode.RADAR,
+                    enabled = mapContent != null && online,
+                    onChange = onSetMapMode,
+                )
+            }
+            if (useMap && !follow) {
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RoundChip(
+                        glyph = Glyph.TARGET,
+                        text = stringResource(R.string.map_recenter),
+                        onClick = { follow = true },
+                    )
+                }
+            }
         }
 
         Column(
@@ -368,7 +435,10 @@ private fun ActiveWalkContent(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = stringResource(R.string.walk_pace_line, formatPace(snapshot.averageSpeedMps)),
+                            text = stringResource(
+                                R.string.walk_pace_line,
+                                WalkMath.formatPace(snapshot.averageSpeedMps).removeSuffix(" /km"),
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary,
                         )
@@ -391,6 +461,15 @@ private fun ActiveWalkContent(
                     )
                     DashDivider()
                     DashMetric(
+                        value = Fr.decimal(snapshot.currentSpeedKmh, 1),
+                        label = stringResource(R.string.walk_current_speed_short),
+                        accent = palette.warning,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DashMetric(
                         value = Fr.decimal(snapshot.averageSpeedKmh, 1),
                         label = stringResource(R.string.walk_avg_speed_short),
                         accent = palette.turquoise,
@@ -398,9 +477,16 @@ private fun ActiveWalkContent(
                     )
                     DashDivider()
                     DashMetric(
-                        value = Fr.decimal(snapshot.currentSpeedKmh, 1),
-                        label = stringResource(R.string.walk_current_speed_short),
-                        accent = palette.warning,
+                        value = Fr.decimal(snapshot.maxSpeedKmh, 1),
+                        label = stringResource(R.string.walk_max_short),
+                        accent = palette.cyan,
+                        modifier = Modifier.weight(1f),
+                    )
+                    DashDivider()
+                    DashMetric(
+                        value = WalkMath.formatDuration(snapshot.movingMillis),
+                        label = stringResource(R.string.walk_moving_short),
+                        accent = palette.violet,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -410,13 +496,16 @@ private fun ActiveWalkContent(
                         text = stringResource(
                             if (snapshot.paused) R.string.walk_resume else R.string.walk_pause,
                         ),
-                        onClick = if (snapshot.paused) onResume else onPause,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (snapshot.paused) onResume() else onPause()
+                        },
                         filled = false,
                         modifier = Modifier.weight(1f),
                     )
                     OrbitButton(
                         text = stringResource(R.string.walk_stop),
-                        onClick = onStop,
+                        onClick = { confirmStop = true },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -447,9 +536,161 @@ private fun ActiveWalkContent(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .clickable(role = Role.Button, onClick = onRequestLocation)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                 }
+            }
+
+            if (useMap) {
+                Text(
+                    text = stringResource(R.string.map_attribution),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+
+    if (confirmStop) {
+        ConfirmStopDialog(
+            onConfirm = {
+                confirmStop = false
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onStop()
+            },
+            onDismiss = { confirmStop = false },
+        )
+    }
+}
+
+@Composable
+private fun GpsPill(snapshot: WalkSnapshot, locationGranted: Boolean) {
+    val palette = LocalOrbitPalette.current
+    val (text, tint) = when {
+        !locationGranted -> stringResource(R.string.walk_gps_title) to palette.warning
+        !snapshot.usingGps -> stringResource(R.string.walk_gps_waiting) to palette.textMuted
+        snapshot.gpsAccuracyMeters > 0f -> stringResource(
+            R.string.walk_gps_accuracy,
+            snapshot.gpsAccuracyMeters.roundToInt().toString(),
+        ) to palette.cyan
+        else -> stringResource(R.string.walk_gps_waiting) to palette.textMuted
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(palette.surface.copy(alpha = 0.85f))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlowDot(color = tint, size = 6.dp)
+        Spacer(Modifier.size(6.dp))
+        Text(text = text, style = MaterialTheme.typography.labelSmall, color = tint)
+    }
+}
+
+@Composable
+private fun MapModeSwitch(
+    mode: MapMode,
+    enabled: Boolean,
+    onChange: (MapMode) -> Unit,
+) {
+    val palette = LocalOrbitPalette.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(palette.surface.copy(alpha = 0.9f))
+            .padding(3.dp),
+    ) {
+        listOf(
+            MapMode.MAP to stringResource(R.string.map_mode_map),
+            MapMode.RADAR to stringResource(R.string.map_mode_radar),
+        ).forEach { (target, label) ->
+            val selected = mode == target
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (selected) palette.cyan.copy(alpha = 0.22f) else Color.Transparent)
+                    .clickable(
+                        role = Role.Button,
+                        enabled = target != MapMode.MAP || enabled,
+                    ) { onChange(target) }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = when {
+                        selected -> palette.cyan
+                        target == MapMode.MAP && !enabled -> palette.textMuted.copy(alpha = 0.5f)
+                        else -> palette.textSecondary
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundChip(glyph: Glyph, text: String, onClick: () -> Unit) {
+    val palette = LocalOrbitPalette.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(palette.surface.copy(alpha = 0.92f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlyphIcon(glyph, palette.cyan, Modifier.size(16.dp))
+        Spacer(Modifier.size(8.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.cyan,
+        )
+    }
+}
+
+@Composable
+private fun ConfirmStopDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val palette = LocalOrbitPalette.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.55f))
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        OrbitCard(modifier = Modifier.padding(horizontal = 26.dp)) {
+            Text(
+                text = stringResource(R.string.walk_confirm_stop_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = palette.textPrimary,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.walk_confirm_stop_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary,
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OrbitButton(
+                    text = stringResource(R.string.walk_cancel),
+                    onClick = onDismiss,
+                    filled = false,
+                    modifier = Modifier.weight(1f),
+                )
+                OrbitButton(
+                    text = stringResource(R.string.walk_confirm_stop_yes),
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -468,14 +709,14 @@ private fun DashMetric(
             text = value,
             style = MaterialTheme.typography.titleMedium,
             color = palette.textPrimary,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(3.dp))
         Text(
             text = label.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+            style = MaterialTheme.typography.labelSmall,
             color = accent.copy(alpha = 0.9f),
-            maxLines = 1,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -485,45 +726,21 @@ private fun DashDivider() {
     val palette = LocalOrbitPalette.current
     Box(
         modifier = Modifier
-            .width(1.dp)
-            .height(26.dp)
-            .background(palette.outline.copy(alpha = 0.6f)),
+            .size(width = 1.dp, height = 26.dp)
+            .background(palette.outline),
     )
 }
 
 @Composable
-private fun WalkHistoryCard(record: WalkRecord) {
+private fun WalkHistoryCard(record: WalkRecord, onClick: () -> Unit) {
     val palette = LocalOrbitPalette.current
-    val date = Instant.ofEpochMilli(record.startedAtMillis)
-        .atZone(ZoneId.systemDefault())
-        .toLocalDate()
-
-    OrbitCard(contentPadding = PaddingValues(14.dp)) {
+    OrbitCard(
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(66.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(palette.surfaceHigh.copy(alpha = 0.6f)),
-            ) {
-                if (record.route.size >= 2) {
-                    RouteMap(
-                        route = record.route,
-                        modifier = Modifier.fillMaxSize(),
-                        live = false,
-                        showScale = false,
-                        showGrid = false,
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        GlyphIcon(Glyph.ROUTE, palette.textMuted, Modifier.size(20.dp))
-                    }
-                }
-            }
-            Spacer(Modifier.size(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = Fr.shortDate(date),
+                    text = formatWalkDate(record.startedAtMillis),
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.textPrimary,
                 )
@@ -536,14 +753,17 @@ private fun WalkHistoryCard(record: WalkRecord) {
                         Fr.number(record.steps),
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary,
+                    color = palette.textMuted,
                 )
-                Spacer(Modifier.height(2.dp))
+            }
+            Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = stringResource(
-                        R.string.walk_history_speed,
-                        Fr.decimal(record.averageSpeedKmh, 1),
-                    ),
+                    text = Fr.decimal(record.averageSpeedKmh, 1),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.cyan,
+                )
+                Text(
+                    text = "km/h",
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted,
                 )
@@ -552,11 +772,125 @@ private fun WalkHistoryCard(record: WalkRecord) {
     }
 }
 
-/** Allure en minutes par kilomètre, calculée depuis la vitesse moyenne réelle. */
-private fun formatPace(metersPerSecond: Double): String {
-    if (metersPerSecond < 0.2) return "—"
-    val secondsPerKm = 1_000.0 / metersPerSecond
-    val minutes = (secondsPerKm / 60).toInt()
-    val seconds = (secondsPerKm % 60).roundToInt().coerceAtMost(59)
-    return String.format(Locale.CANADA_FRENCH, "%d:%02d", minutes, seconds)
+@Composable
+private fun WalkSummary(
+    record: WalkRecord,
+    dark: Boolean,
+    online: Boolean,
+    mapContent: WalkMapSlot?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalOrbitPalette.current
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
+    ) {
+        Spacer(Modifier.height(24.dp))
+        Text(
+            text = stringResource(R.string.walk_summary_title),
+            style = MaterialTheme.typography.headlineMedium,
+            color = palette.textPrimary,
+        )
+        Text(
+            text = formatWalkDate(record.startedAtMillis),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted,
+        )
+        Spacer(Modifier.height(16.dp))
+
+        OrbitCard(contentPadding = PaddingValues(0.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp),
+            ) {
+                if (record.route.size >= 2 && online && mapContent != null) {
+                    mapContent(Modifier.fillMaxSize(), false) {}
+                } else {
+                    RouteMap(
+                        route = record.route,
+                        modifier = Modifier.fillMaxSize(),
+                        live = false,
+                        radar = record.route.size < 2,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        HeroPanel(modifier = Modifier.fillMaxWidth()) {
+            Row {
+                SummaryMetric(
+                    value = Fr.kilometers(record.distanceKm),
+                    label = stringResource(R.string.walk_distance),
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryMetric(
+                    value = Fr.number(record.steps),
+                    label = stringResource(R.string.walk_steps),
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryMetric(
+                    value = WalkMath.formatDuration(record.durationMillis),
+                    label = stringResource(R.string.walk_duration),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row {
+                SummaryMetric(
+                    value = Fr.decimal(record.averageSpeedKmh, 1),
+                    label = stringResource(R.string.walk_avg_speed_short),
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryMetric(
+                    value = WalkMath.formatPace(record.averageSpeedMps),
+                    label = stringResource(R.string.walk_pace),
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryMetric(
+                    value = Fr.decimal(record.maxSpeedKmh, 1),
+                    label = stringResource(R.string.walk_max_short),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        PrimaryActionButton(
+            text = stringResource(R.string.walk_summary_close),
+            glyph = Glyph.CHECK,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onDismiss,
+        )
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun SummaryMetric(value: String, label: String, modifier: Modifier = Modifier) {
+    val palette = LocalOrbitPalette.current
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge,
+            color = palette.textPrimary,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+internal fun formatWalkDate(millis: Long): String {
+    val date = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+    return date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM · HH:mm", Locale.CANADA_FRENCH))
 }

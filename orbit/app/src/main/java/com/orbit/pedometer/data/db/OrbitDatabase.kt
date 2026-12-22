@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AchievementUnlockEntity::class,
         WalkSessionEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class OrbitDatabase : RoomDatabase() {
@@ -42,9 +42,21 @@ abstract class OrbitDatabase : RoomDatabase() {
             }
         }
 
+        /** Ajoute le temps en mouvement et la vitesse maximale des marches. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `walk_sessions` ADD COLUMN `movingMillis` INTEGER NOT NULL DEFAULT 0",
+                )
+                db.execSQL(
+                    "ALTER TABLE `walk_sessions` ADD COLUMN `maxSpeedMps` REAL NOT NULL DEFAULT 0",
+                )
+            }
+        }
+
         fun build(context: Context): OrbitDatabase =
             Room.databaseBuilder(context, OrbitDatabase::class.java, "orbit.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

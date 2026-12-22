@@ -50,6 +50,9 @@ interface WalkSessionDao {
     @Query("SELECT * FROM walk_sessions ORDER BY startedAt DESC LIMIT :limit")
     suspend fun getRecent(limit: Int): List<WalkSessionEntity>
 
+    @Query("SELECT * FROM walk_sessions WHERE id = :id")
+    suspend fun getById(id: Long): WalkSessionEntity?
+
     @Insert
     suspend fun insert(session: WalkSessionEntity): Long
 

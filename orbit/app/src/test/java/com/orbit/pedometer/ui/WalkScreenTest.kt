@@ -38,6 +38,8 @@ class WalkScreenTest {
                     recentWalks = recent,
                     trackingReady = true,
                     locationGranted = locationGranted,
+                    mapMode = com.orbit.pedometer.data.prefs.MapMode.RADAR,
+                    onSetMapMode = {},
                     onBack = {},
                     onStart = {},
                     onPause = {},

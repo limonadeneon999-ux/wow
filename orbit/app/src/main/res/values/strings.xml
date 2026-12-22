@@ -202,4 +202,35 @@
     <!-- Commun -->
     <string name="stat_separator">·</string>
     <string name="days_abbrev">j</string>
+
+    <!-- Carte et mode marche V1.1 -->
+    <string name="map_mode_map">Carte</string>
+    <string name="map_mode_radar">Radar</string>
+    <string name="map_attribution">© OpenStreetMap contributors</string>
+    <string name="map_recenter">Recentrer sur ma position</string>
+    <string name="map_offline_notice">Sans réseau, ORBIT affiche le radar. Aucune tuile n\'est téléchargée en arrière-plan.</string>
+    <string name="map_tiles_note">Fond © OpenStreetMap contributors. Seules les tuiles visibles sont demandées.</string>
+    <string name="walk_moving_time">En mouvement</string>
+    <string name="walk_max_speed">Vitesse max</string>
+    <string name="walk_pace">Allure</string>
+    <string name="walk_gps_accuracy">Précision ±%1$s m</string>
+    <string name="walk_gps_waiting">Recherche du signal GPS…</string>
+    <string name="walk_gps_lost">Signal GPS perdu</string>
+    <string name="walk_confirm_stop_title">Terminer la marche ?</string>
+    <string name="walk_confirm_stop_body">La marche sera enregistrée dans votre historique local.</string>
+    <string name="walk_confirm_stop_yes">Terminer et enregistrer</string>
+    <string name="walk_cancel">Continuer</string>
+    <string name="walk_summary_title">Marche terminée</string>
+    <string name="walk_summary_close">Fermer</string>
+    <string name="walk_detail_title">Détail de la marche</string>
+    <string name="walk_splits_title">Fractions kilométriques</string>
+    <string name="walk_split_km">km %1$d</string>
+    <string name="walk_route_caption">Parcours enregistré sur cet appareil, jamais envoyé.</string>
+    <string name="walk_recovered">Marche récupérée après une interruption</string>
+    <string name="walk_moving_short">Mouv.</string>
+    <string name="walk_pace_short">Allure</string>
+    <string name="walk_max_short">Max</string>
+    <string name="settings_map_mode">Fond pendant la marche</string>
+    <string name="settings_map_mode_desc">Carte OpenStreetMap ou radar ORBIT.</string>
+    <string name="settings_map_privacy">La carte en ligne demande les tuiles visibles à OpenStreetMap : votre zone approximative est révélée au fournisseur. Votre parcours, lui, reste sur votre téléphone.</string>
 </resources>

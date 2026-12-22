@@ -10,6 +10,10 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        ndk {
+            // Pixel 8 = arm64 ; x86_64 pour l'émulateur. Réduit fortement la taille de l'APK.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
         applicationId = "com.orbit.pedometer"
         minSdk = 26
         targetSdk = 35
@@ -69,6 +73,8 @@ ksp {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.maplibre.android)
+    implementation(libs.okhttp)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

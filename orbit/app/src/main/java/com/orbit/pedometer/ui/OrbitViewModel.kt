@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.orbit.pedometer.core.AppContainer
+import com.orbit.pedometer.data.prefs.MapMode
 import com.orbit.pedometer.data.prefs.ThemeMode
 import com.orbit.pedometer.data.prefs.UserSettings
 import com.orbit.pedometer.domain.Achievement
@@ -62,6 +63,7 @@ sealed interface OrbitEvent {
     data class AchievementUnlocked(val achievement: Achievement) : OrbitEvent
     data class ExportFinished(val success: Boolean, val days: Int) : OrbitEvent
     data object DataDeleted : OrbitEvent
+    data object WalkRecovered : OrbitEvent
 }
 
 private data class PermissionSnapshot(
@@ -84,6 +86,17 @@ class OrbitViewModel(
 
     private val _events = MutableSharedFlow<OrbitEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<OrbitEvent> = _events
+
+    /** Marche qui vient de se terminer : affichée en résumé. */
+    private val _summary = MutableStateFlow<WalkRecord?>(null)
+    val summary: StateFlow<WalkRecord?> = _summary
+
+    /** Marche ouverte en détail (null = aucun détail). */
+    private val _detail = MutableStateFlow<WalkRecord?>(null)
+    val detail: StateFlow<WalkRecord?> = _detail
+
+    private var waitingForSummary = false
+    private var lastTopWalkId: Long? = null
 
     val uiState: StateFlow<OrbitUiState> = combine(
         container.stepsRepository.history,
@@ -115,6 +128,19 @@ class OrbitViewModel(
     )
 
     init {
+        recoverDraft()
+
+        viewModelScope.launch {
+            container.walkRepository.observeRecent(1).collect { records ->
+                val top = records.firstOrNull()
+                if (top != null && waitingForSummary && top.id != lastTopWalkId) {
+                    waitingForSummary = false
+                    _summary.value = top
+                }
+                lastTopWalkId = top?.id
+            }
+        }
+
         viewModelScope.launch {
             container.stepsRepository.history.collect { history ->
                 val stats = HistoryStats(history, container.clock.today())
@@ -201,13 +227,59 @@ class OrbitViewModel(
         }
     }
 
+    /** Enregistre une marche interrompue par la mort du processus. */
+    private fun recoverDraft() {
+        if (WalkSessionManager.isRunning) return
+        viewModelScope.launch {
+            val draft = runCatching { container.walkDraftStore.load() }.getOrNull() ?: return@launch
+            val snapshot = WalkSnapshot(
+                active = false,
+                startedAtMillis = draft.startedAtMillis,
+                elapsedMillis = draft.elapsedMillis,
+                movingMillis = draft.movingMillis,
+                steps = draft.steps,
+                distanceMeters = draft.distanceMeters,
+                averageSpeedMps = draft.averageSpeedMps,
+                maxSpeedMps = draft.maxSpeedMps,
+                route = draft.route,
+                usingGps = draft.route.size >= 2,
+            )
+            runCatching { container.walkRepository.save(snapshot, draft.updatedAtMillis) }
+                .onSuccess {
+                    container.walkDraftStore.clear()
+                    _events.tryEmit(OrbitEvent.WalkRecovered)
+                }
+        }
+    }
+
+    fun dismissSummary() {
+        _summary.value = null
+    }
+
+    fun openWalk(id: Long) {
+        viewModelScope.launch {
+            _detail.value = runCatching { container.walkRepository.find(id) }.getOrNull()
+        }
+    }
+
+    fun closeWalk() {
+        _detail.value = null
+    }
+
+    fun setMapMode(mode: MapMode) {
+        viewModelScope.launch { container.settingsRepository.setMapMode(mode) }
+    }
+
     fun startWalk() = WalkSessionService.start(appContext)
 
     fun pauseWalk() = WalkSessionService.pause(appContext)
 
     fun resumeWalk() = WalkSessionService.resume(appContext)
 
-    fun stopWalk() = WalkSessionService.stop(appContext)
+    fun stopWalk() {
+        waitingForSummary = true
+        WalkSessionService.stop(appContext)
+    }
 
     fun deleteAllData() {
         viewModelScope.launch {

@@ -25,8 +25,13 @@ class WalkRepository(private val database: OrbitDatabase) {
                 averageSpeedMps = snapshot.averageSpeedMps,
                 route = WalkMath.encodeRoute(snapshot.route),
                 usedGps = snapshot.usingGps,
+                movingMillis = snapshot.movingMillis,
+                maxSpeedMps = snapshot.maxSpeedMps,
             ),
         )
+
+    suspend fun find(id: Long): WalkRecord? =
+        database.walkSessionDao().getById(id)?.toDomain()
 
     suspend fun clearAll() = database.walkSessionDao().deleteAll()
 }
@@ -40,4 +45,7 @@ private fun WalkSessionEntity.toDomain(): WalkRecord = WalkRecord(
     durationMillis = durationMillis,
     averageSpeedMps = averageSpeedMps,
     route = WalkMath.decodeRoute(route),
+    movingMillis = movingMillis,
+    maxSpeedMps = maxSpeedMps,
+    usedGps = usedGps,
 )

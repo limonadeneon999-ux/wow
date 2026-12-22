@@ -40,6 +40,7 @@ class WalkSessionService : Service() {
     private var ticker: Job? = null
     private var locationListener: LocationListener? = null
     private var locationManager: LocationManager? = null
+    private var lastNotificationAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -54,10 +55,14 @@ class WalkSessionService : Service() {
         when (intent?.action) {
             ACTION_PAUSE -> {
                 WalkSessionManager.pause(System.currentTimeMillis())
+                // Aucun point n'est accepté pendant la pause : couper le GPS
+                // évite de consommer la batterie pour rien.
+                stopLocationUpdates()
                 WalkNotifications.update(this, WalkSessionManager.state.value)
             }
             ACTION_RESUME -> {
                 WalkSessionManager.resume(System.currentTimeMillis())
+                startLocationUpdates()
                 WalkNotifications.update(this, WalkSessionManager.state.value)
             }
             ACTION_STOP -> finishSession()
@@ -88,6 +93,7 @@ class WalkSessionService : Service() {
         val settings = container.settingsRepository.current()
         val todaySteps = container.stepsRepository.todaySteps()
         WalkSessionManager.begin(settings.strideMeters, todaySteps, System.currentTimeMillis())
+        container.walkDraftStore.begin()
         startStepCollection()
         startLocationUpdates()
         startTicker()
@@ -111,14 +117,14 @@ class WalkSessionService : Service() {
         locationManager = manager
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
-                WalkSessionManager.pushLocation(
-                    GeoPoint(
-                        latitude = location.latitude,
-                        longitude = location.longitude,
-                        accuracyMeters = if (location.hasAccuracy()) location.accuracy else 99f,
-                        timeMillis = System.currentTimeMillis(),
-                    ),
+                val point = GeoPoint(
+                    latitude = location.latitude,
+                    longitude = location.longitude,
+                    accuracyMeters = if (location.hasAccuracy()) location.accuracy else 99f,
+                    timeMillis = location.time.takeIf { it > 0L } ?: System.currentTimeMillis(),
                 )
+                WalkSessionManager.pushLocation(point)
+                container.walkDraftStore.append(point)
             }
 
             override fun onProviderEnabled(provider: String) = Unit
@@ -169,8 +175,15 @@ class WalkSessionService : Service() {
         ticker = scope.launch {
             while (isActive) {
                 delay(1_000L)
-                WalkSessionManager.refresh(System.currentTimeMillis())
-                WalkNotifications.update(this@WalkSessionService, WalkSessionManager.state.value)
+                val now = System.currentTimeMillis()
+                WalkSessionManager.refresh(now)
+                val snapshot = WalkSessionManager.state.value
+                container.walkDraftStore.updateStats(snapshot, now)
+                // Une notification par seconde serait inutilement bavarde.
+                if (now - lastNotificationAt >= NOTIFICATION_INTERVAL_MS) {
+                    lastNotificationAt = now
+                    WalkNotifications.update(this@WalkSessionService, snapshot)
+                }
             }
         }
     }
@@ -186,8 +199,12 @@ class WalkSessionService : Service() {
     }
 
     private fun persist(snapshot: WalkSnapshot?) {
-        if (snapshot == null) return
+        if (snapshot == null) {
+            container.walkDraftStore.clear()
+            return
+        }
         val endedAt = System.currentTimeMillis()
+        container.walkDraftStore.clear()
         container.applicationScope.launch {
             runCatching { container.walkRepository.save(snapshot, endedAt) }
                 .onFailure { Log.e(TAG, "Enregistrement de la marche impossible", it) }
@@ -215,6 +232,7 @@ class WalkSessionService : Service() {
 
     companion object {
         private const val TAG = "WalkSessionService"
+        private const val NOTIFICATION_INTERVAL_MS = 5_000L
 
         const val ACTION_START = "com.orbit.pedometer.action.WALK_START"
         const val ACTION_PAUSE = "com.orbit.pedometer.action.WALK_PAUSE"

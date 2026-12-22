@@ -61,13 +61,18 @@ import com.orbit.pedometer.ui.components.OrbitBackground
 import com.orbit.pedometer.ui.navigation.OrbitBottomBar
 import com.orbit.pedometer.ui.navigation.OrbitDestination
 import com.orbit.pedometer.ui.navigation.SETTINGS_ROUTE
+import com.orbit.pedometer.ui.navigation.WALK_DETAIL_ROUTE
 import com.orbit.pedometer.ui.navigation.WALK_ROUTE
 import com.orbit.pedometer.ui.screens.AchievementsScreen
 import com.orbit.pedometer.ui.screens.HistoryScreen
 import com.orbit.pedometer.ui.screens.HomeScreen
 import com.orbit.pedometer.ui.screens.SettingsScreen
 import com.orbit.pedometer.ui.screens.StatsScreen
+import com.orbit.pedometer.ui.screens.WalkDetailScreen
 import com.orbit.pedometer.ui.screens.WalkScreen
+import com.orbit.pedometer.ui.map.OrbitWalkMap
+import com.orbit.pedometer.ui.map.isOnline
+import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import com.orbit.pedometer.location.LocationPermission
 import com.orbit.pedometer.sensor.TrackingStatus
 import kotlinx.coroutines.launch
@@ -112,6 +117,9 @@ private fun OrbitApp(
 
     val walkState by viewModel.walkState.collectAsStateWithLifecycle()
     val walkHistory by viewModel.walkHistory.collectAsStateWithLifecycle()
+    val walkSummary by viewModel.summary.collectAsStateWithLifecycle()
+    val walkDetail by viewModel.detail.collectAsStateWithLifecycle()
+    val online = isOnline(context)
     val scope = rememberCoroutineScope()
     var pendingWalkStart by remember { mutableStateOf(false) }
 
@@ -122,6 +130,7 @@ private fun OrbitApp(
     val exportSuccess = stringResource(R.string.export_success)
     val exportFailure = stringResource(R.string.export_failure)
     val dataDeleted = stringResource(R.string.data_deleted)
+    val walkRecovered = stringResource(R.string.walk_recovered)
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -205,6 +214,7 @@ private fun OrbitApp(
                         if (event.success) exportSuccess.format(event.days) else exportFailure,
                     )
                 OrbitEvent.DataDeleted -> snackbarHostState.showSnackbar(dataDeleted)
+                OrbitEvent.WalkRecovered -> snackbarHostState.showSnackbar(walkRecovered)
             }
         }
     }
@@ -214,7 +224,10 @@ private fun OrbitApp(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (currentRoute != SETTINGS_ROUTE && currentRoute != WALK_ROUTE) {
+            if (currentRoute != SETTINGS_ROUTE &&
+                currentRoute != WALK_ROUTE &&
+                currentRoute != WALK_DETAIL_ROUTE
+            ) {
                 OrbitBottomBar(
                     currentRoute = currentRoute,
                     onNavigate = { destination ->
@@ -276,11 +289,15 @@ private fun OrbitApp(
                     AchievementsScreen(state = state)
                 }
                 composable(WALK_ROUTE) {
+                    val dark = LocalOrbitPalette.current.isDark
+                    val liveRoute = walkState.route
                     WalkScreen(
                         snapshot = walkState,
                         recentWalks = walkHistory,
                         trackingReady = state.trackingStatus == TrackingStatus.ACTIVE,
                         locationGranted = LocationPermission.isGranted(context),
+                        mapMode = state.settings.mapMode,
+                        onSetMapMode = viewModel::setMapMode,
                         onBack = { navController.popBackStack() },
                         onStart = startWalk,
                         onPause = viewModel::pauseWalk,
@@ -289,6 +306,45 @@ private fun OrbitApp(
                         onRequestLocation = {
                             pendingWalkStart = false
                             locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        },
+                        onOpenWalk = { id ->
+                            viewModel.openWalk(id)
+                            navController.navigate(WALK_DETAIL_ROUTE)
+                        },
+                        summary = walkSummary,
+                        onDismissSummary = viewModel::dismissSummary,
+                        online = online,
+                        mapContent = { modifier, follow, onGesture ->
+                            OrbitWalkMap(
+                                route = liveRoute,
+                                current = liveRoute.lastOrNull(),
+                                follow = follow,
+                                dark = dark,
+                                modifier = modifier,
+                                onUserGesture = onGesture,
+                            )
+                        },
+                    )
+                }
+                composable(WALK_DETAIL_ROUTE) {
+                    val dark = LocalOrbitPalette.current.isDark
+                    val record = walkDetail
+                    WalkDetailScreen(
+                        record = record,
+                        online = online,
+                        onBack = {
+                            viewModel.closeWalk()
+                            navController.popBackStack()
+                        },
+                        mapContent = { modifier, follow, onGesture ->
+                            OrbitWalkMap(
+                                route = record?.route.orEmpty(),
+                                current = record?.route?.lastOrNull(),
+                                follow = follow,
+                                dark = dark,
+                                modifier = modifier,
+                                onUserGesture = onGesture,
+                            )
                         },
                     )
                 }
@@ -303,6 +359,7 @@ private fun OrbitApp(
                         onSetPaused = viewModel::setPaused,
                         onExport = { exportLauncher.launch(viewModel.csvFileName()) },
                         onDeleteAll = viewModel::deleteAllData,
+                        onSetMapMode = viewModel::setMapMode,
                     )
                 }
             }

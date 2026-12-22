@@ -11,6 +11,7 @@ import com.orbit.pedometer.data.WalkRepository
 import com.orbit.pedometer.data.db.OrbitDatabase
 import com.orbit.pedometer.data.export.CsvExporter
 import com.orbit.pedometer.data.prefs.SettingsRepository
+import com.orbit.pedometer.walk.WalkDraftStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,5 +34,6 @@ class AppContainer(context: Context) {
     val stepsRepository = StepsRepository(database, settingsRepository, clock)
     val achievementsRepository = AchievementsRepository(database.achievementUnlockDao(), clock)
     val walkRepository = WalkRepository(database)
+    val walkDraftStore = WalkDraftStore(appContext)
     val csvExporter = CsvExporter(stepsRepository)
 }

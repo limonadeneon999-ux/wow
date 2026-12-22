@@ -4,6 +4,9 @@ import com.orbit.pedometer.domain.Distance
 
 enum class ThemeMode { DARK, LIGHT, SYSTEM }
 
+/** Fond affiché pendant une marche : carte réelle ou radar ORBIT. */
+enum class MapMode { MAP, RADAR }
+
 data class UserSettings(
     val dailyGoal: Int = DEFAULT_DAILY_GOAL,
     val theme: ThemeMode = ThemeMode.DARK,
@@ -11,6 +14,7 @@ data class UserSettings(
     val strideMeters: Double = Distance.DEFAULT_STRIDE_METERS,
     val trackingPaused: Boolean = false,
     val lastGoalNotifiedDay: String? = null,
+    val mapMode: MapMode = MapMode.MAP,
 ) {
     companion object {
         const val DEFAULT_DAILY_GOAL = 8_000

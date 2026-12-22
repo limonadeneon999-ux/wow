@@ -44,6 +44,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.PAUSED] = paused }
     }
 
+    suspend fun setMapMode(mode: MapMode) {
+        dataStore.edit { it[Keys.MAP_MODE] = mode.name }
+    }
+
     suspend fun setLastGoalNotifiedDay(day: String) {
         dataStore.edit { it[Keys.LAST_GOAL_NOTIFIED] = day }
     }
@@ -57,6 +61,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         strideMeters = Distance.sanitizeStride(this[Keys.STRIDE] ?: Distance.DEFAULT_STRIDE_METERS),
         trackingPaused = this[Keys.PAUSED] ?: false,
         lastGoalNotifiedDay = this[Keys.LAST_GOAL_NOTIFIED],
+        mapMode = this[Keys.MAP_MODE]?.let { stored ->
+            MapMode.entries.firstOrNull { it.name == stored }
+        } ?: MapMode.MAP,
     )
 
     private object Keys {
@@ -66,5 +73,6 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val STRIDE = doublePreferencesKey("stride_meters")
         val PAUSED = booleanPreferencesKey("tracking_paused")
         val LAST_GOAL_NOTIFIED = stringPreferencesKey("last_goal_notified_day")
+        val MAP_MODE = stringPreferencesKey("map_mode")
     }
 }

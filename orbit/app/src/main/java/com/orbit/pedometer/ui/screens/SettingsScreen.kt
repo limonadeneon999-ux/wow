@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.BuildConfig
 import com.orbit.pedometer.R
+import com.orbit.pedometer.data.prefs.MapMode
 import com.orbit.pedometer.data.prefs.ThemeMode
 import com.orbit.pedometer.data.prefs.UserSettings
 import com.orbit.pedometer.domain.Distance
@@ -73,6 +74,7 @@ fun SettingsScreen(
     onSetPaused: (Boolean) -> Unit,
     onExport: () -> Unit,
     onDeleteAll: () -> Unit,
+    onSetMapMode: (MapMode) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalOrbitPalette.current
@@ -183,6 +185,27 @@ fun SettingsScreen(
             Spacer(Modifier.height(10.dp))
             Text(
                 text = stringResource(R.string.settings_theme_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.settings_map_mode))
+            Spacer(Modifier.height(12.dp))
+            SegmentedControl(
+                options = listOf(
+                    MapMode.MAP to stringResource(R.string.map_mode_map),
+                    MapMode.RADAR to stringResource(R.string.map_mode_radar),
+                ),
+                selected = settings.mapMode,
+                onSelect = onSetMapMode,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.settings_map_privacy),
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textMuted,
             )
