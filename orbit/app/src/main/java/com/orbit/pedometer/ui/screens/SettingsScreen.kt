@@ -47,12 +47,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import com.orbit.pedometer.sensor.SensorLabel
 import com.orbit.pedometer.domain.Diagnostics
 import com.orbit.pedometer.domain.formatFileSize
 import com.orbit.pedometer.domain.Licence
@@ -89,6 +91,7 @@ fun SettingsScreen(
     onSetHighContrast: (Boolean) -> Unit = {},
     onSetDynamicColor: (Boolean) -> Unit = {},
     onSetReduceMotion: (Boolean) -> Unit = {},
+    onSetSummaryHour: (Int) -> Unit = {},
     onSetStride: (Double) -> Unit,
     onSetPaused: (Boolean) -> Unit,
     onExport: () -> Unit,
@@ -298,6 +301,26 @@ fun SettingsScreen(
                 checked = settings.notificationsEnabled,
                 onCheckedChange = onSetNotifications,
             )
+            Divider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp)
+                    .semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_sensor_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = state.sensorLabel.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state.sensorLabel == SensorLabel.NONE) palette.warning else palette.cyan,
+                )
+            }
             if (settings.notificationsEnabled && !state.systemNotificationsEnabled) {
                 Text(
                     text = stringResource(R.string.settings_notifications_blocked),
@@ -306,6 +329,13 @@ fun SettingsScreen(
                     modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 8.dp),
                 )
             }
+            Divider()
+            HourRow(
+                title = stringResource(R.string.settings_summary_hour),
+                subtitle = stringResource(R.string.settings_summary_hour_hint),
+                hour = settings.summaryHour,
+                onChange = onSetSummaryHour,
+            )
             Divider()
             ToggleRow(
                 title = stringResource(R.string.settings_reduce_motion),
@@ -656,6 +686,49 @@ private fun PresetChip(value: Int, selected: Boolean, onClick: () -> Unit) {
             text = Fr.number(value),
             style = MaterialTheme.typography.labelMedium,
             color = if (selected) palette.cyan else palette.textMuted,
+        )
+    }
+}
+
+/** Choix de l'heure du bilan, au pas d'une heure, annoncé par TalkBack. */
+@Composable
+private fun HourRow(
+    title: String,
+    subtitle: String,
+    hour: Int,
+    onChange: (Int) -> Unit,
+) {
+    val palette = LocalOrbitPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+            Spacer(Modifier.height(3.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+        }
+        StepButton(
+            symbol = "−",
+            contentDescription = stringResource(R.string.settings_summary_hour_less),
+            enabled = hour > 0,
+            onClick = { onChange(hour - 1) },
+        )
+        Text(
+            text = "%02d h".format(hour),
+            style = MaterialTheme.typography.titleMedium,
+            color = palette.cyan,
+            modifier = Modifier
+                .padding(horizontal = 10.dp)
+                .semantics { stateDescription = "%02d h".format(hour) },
+        )
+        StepButton(
+            symbol = "+",
+            contentDescription = stringResource(R.string.settings_summary_hour_more),
+            enabled = hour < 23,
+            onClick = { onChange(hour + 1) },
         )
     }
 }

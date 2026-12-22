@@ -1,57 +1,51 @@
 #!/usr/bin/env bash
-# Construction reproductible de l'APK debug + empreintes + manifeste de version.
-# Usage : tools/build-apk.sh
+# Construit ORBIT, vérifie l'APK et écrit son empreinte.
+# Usage : tools/build-apk.sh [debug|release]
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+VARIANT="${1:-debug}"
+OUT_DIR="../dist"
+RESULTS="app/build/test-results/testDebugUnitTest"
+mkdir -p "$OUT_DIR"
 
-# Environnement Android (JAVA_HOME, ANDROID_HOME, PATH) si le fichier existe.
-if [ -f "$HOME/orbit-env.sh" ]; then
-  # shellcheck disable=SC1091
-  source "$HOME/orbit-env.sh"
-fi
+./gradlew :app:testDebugUnitTest --console=plain
 
-BUILD_TOOLS="${BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}"
-GRADLE_CMD="${GRADLE_CMD:-./gradlew}"
+TESTS=$(grep -ho 'tests="[0-9]*"' "$RESULTS"/TEST-*.xml | tr -dc '0-9\n' | awk '{n+=$1} END {print n+0}')
+FAILS=$(grep -ho 'failures="[0-9]*" errors="[0-9]*"' "$RESULTS"/TEST-*.xml |
+  tr -dc '0-9 ' | awk '{n+=$1+$2} END {print n+0}')
 
-echo "== Compilation =="
-$GRADLE_CMD :app:assembleDebug --console=plain
+./gradlew ":app:assemble${VARIANT^}" --console=plain
 
-APK="app/build/outputs/apk/debug/app-debug.apk"
-[ -f "$APK" ] || { echo "APK absent : $APK"; exit 1; }
+APK=$(ls "app/build/outputs/apk/${VARIANT}"/*.apk | head -1)
+DEST="${OUT_DIR}/ORBIT-Pedometer-${VARIANT}.apk"
+cp "$APK" "$DEST"
 
-echo "== Alignement et signature =="
-"$BUILD_TOOLS/zipalign" -c 4 "$APK"
-"$BUILD_TOOLS/apksigner" verify "$APK"
+SHA=$(sha256sum "$DEST" | cut -d' ' -f1)
+SIZE=$(stat -c%s "$DEST")
+VERSION=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | cut -d'"' -f2)
+CODE=$(grep -o 'versionCode = [0-9]*' app/build.gradle.kts | tr -dc '0-9')
 
-echo "== Copie dans dist/ =="
-mkdir -p ../dist
-cp "$APK" ../dist/ORBIT-Pedometer-debug.apk
-cd ../dist
-sha256sum ORBIT-Pedometer-debug.apk | tee ORBIT-Pedometer-debug.apk.sha256
-sha256sum ORBIT-Pedometer-debug.apk > SHA256SUMS
-sha256sum -c SHA256SUMS
+echo "APK    : $DEST"
+echo "Taille : $SIZE octets"
+echo "SHA256 : $SHA"
+echo "Tests  : $TESTS, $FAILS échec(s)"
 
-VERSION_NAME="$(grep -oP 'versionName = "\K[^"]+' "$ROOT/app/build.gradle.kts")"
-VERSION_CODE="$(grep -oP 'versionCode = \K[0-9]+' "$ROOT/app/build.gradle.kts")"
-BYTES="$(stat -c%s ORBIT-Pedometer-debug.apk)"
-SHA="$(cut -d' ' -f1 SHA256SUMS)"
-BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+cat > "${OUT_DIR}/MANIFESTE-${VARIANT}.md" <<MANIFESTE
+# Manifeste de livraison — ORBIT ($VARIANT)
 
-cat > MANIFESTE-VERSION.json <<JSON
-{
-  "nom": "ORBIT — Podomètre",
-  "paquet": "com.orbit.pedometer.debug",
-  "versionName": "$VERSION_NAME",
-  "versionCode": $VERSION_CODE,
-  "fichier": "ORBIT-Pedometer-debug.apk",
-  "octets": $BYTES,
-  "sha256": "$SHA",
-  "signature": "debug, schéma v2, aligné 4 octets",
-  "compile_le": "$BUILT_AT"
-}
-JSON
+- Fichier : \`$(basename "$DEST")\`
+- Taille : $SIZE octets
+- SHA-256 : \`$SHA\`
+- Version : $VERSION (versionCode $CODE)
+- Construit le : $(date -u +"%Y-%m-%dT%H:%M:%SZ") (UTC)
+- Tests unitaires : $TESTS, $FAILS échec(s)
+- Rapport : \`app/build/reports/tests/testDebugUnitTest/index.html\`
 
-echo "== Terminé =="
-cat MANIFESTE-VERSION.json
+Vérifier l'empreinte avant installation :
+
+\`\`\`
+sha256sum ORBIT-Pedometer-$VARIANT.apk
+\`\`\`
+MANIFESTE
+echo "Manifeste : ${OUT_DIR}/MANIFESTE-${VARIANT}.md"

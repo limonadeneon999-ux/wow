@@ -9,6 +9,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.orbit.pedometer.core.ApkFingerprint
+import com.orbit.pedometer.core.OrbitLog
+import com.orbit.pedometer.data.db.DatabaseHealth
+import com.orbit.pedometer.walk.OrphanDrafts
 import com.orbit.pedometer.core.AppContainer
 import com.orbit.pedometer.data.prefs.MapMode
 import com.orbit.pedometer.data.prefs.ThemeMode
@@ -22,6 +25,7 @@ import com.orbit.pedometer.domain.WalkStats
 import com.orbit.pedometer.domain.walk.WalkRecord
 import com.orbit.pedometer.domain.walk.WalkSnapshot
 import com.orbit.pedometer.sensor.ActivityRecognitionPermission
+import com.orbit.pedometer.sensor.SensorLabel
 import com.orbit.pedometer.sensor.SensorSupport
 import com.orbit.pedometer.sensor.StepTrackingService
 import com.orbit.pedometer.sensor.TrackingStatus
@@ -55,6 +59,8 @@ data class OrbitUiState(
     val achievements: List<Achievement> = emptyList(),
     val unlockDates: Map<String, Long> = emptyMap(),
     val trackingStatus: TrackingStatus = TrackingStatus.ACTIVE,
+    /** Capteur matériel réellement disponible sur cet appareil. */
+    val sensorLabel: SensorLabel = SensorLabel.NONE,
     val walkStats: WalkStats = WalkStats.empty(),
     val storage: StorageInfo = StorageInfo.EMPTY,
     /** Heure locale (0–23) : sert à la salutation et se rafraîchit chaque minute. */
@@ -150,6 +156,10 @@ class OrbitViewModel(
             stats = stats,
             achievements = Achievements.evaluate(stats),
             unlockDates = unlocks,
+            sensorLabel = SensorLabel.detect(
+                counter = SensorSupport.hasStepCounter(appContext),
+                detector = SensorSupport.hasStepDetector(appContext),
+            ),
             trackingStatus = TrackingStatusResolver.resolve(
                 hasSensor = perms.hasSensor,
                 hasPermission = perms.hasPermission,
@@ -183,6 +193,14 @@ class OrbitViewModel(
     val apkFingerprint: StateFlow<String> = _apkFingerprint
 
     init {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val health = DatabaseHealth.check(container.database)
+            if (health != DatabaseHealth.Result.OK) {
+                OrbitLog.w("ORBIT", "Intégrité de la base : $health")
+            }
+            val purged = OrphanDrafts.purge(appContext.filesDir, container.clock.nowMillis())
+            if (purged > 0) OrbitLog.d("ORBIT", "$purged brouillon(s) orphelin(s) supprimé(s)")
+        }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val sourceDir = runCatching { appContext.applicationInfo.sourceDir }.getOrNull()
             val digest = sourceDir?.let { path -> ApkFingerprint.sha256(java.io.File(path)) }
@@ -303,6 +321,10 @@ class OrbitViewModel(
 
     fun setNotifications(enabled: Boolean) {
         viewModelScope.launch { container.settingsRepository.setNotificationsEnabled(enabled) }
+    }
+
+    fun setSummaryHour(hour: Int) {
+        viewModelScope.launch { container.settingsRepository.setSummaryHour(hour) }
     }
 
     fun setStride(meters: Double) {

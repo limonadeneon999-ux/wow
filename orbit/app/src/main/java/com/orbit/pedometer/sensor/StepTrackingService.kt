@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import com.orbit.pedometer.OrbitApplication
 import com.orbit.pedometer.core.AppContainer
 import com.orbit.pedometer.data.prefs.UserSettings
+import com.orbit.pedometer.domain.PauseWindow
 import com.orbit.pedometer.domain.SummaryPolicy
 import com.orbit.pedometer.widget.OrbitWidgetProvider
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,15 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
                 return Service.START_NOT_STICKY
             }
             ACTION_TOGGLE_PAUSE -> lifecycleScope.launch { togglePause() }
+            ACTION_SNOOZE_PAUSE -> lifecycleScope.launch {
+                val until = PauseWindow.until(System.currentTimeMillis())
+                container.settingsRepository.setTrackingPaused(true, System.currentTimeMillis())
+                container.settingsRepository.setPausedUntil(until)
+                paused = true
+                lastRawValue = null
+                applyTrackingState()
+                updateNotification(force = true)
+            }
             else -> lifecycleScope.launch {
                 container.stepsRepository.closeDayIfNeeded()
                 val settings = container.settingsRepository.current()
@@ -156,6 +166,19 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         registered = false
     }
 
+    /** Reprise automatique après une pause temporaire, sans alarme dédiée. */
+    private suspend fun resumeIfSnoozeElapsed() {
+        val settings = container.settingsRepository.current()
+        if (!PauseWindow.shouldResume(settings.trackingPaused, settings.pausedUntilMillis, System.currentTimeMillis())) {
+            return
+        }
+        container.settingsRepository.setTrackingPaused(false)
+        paused = false
+        lastRawValue = null
+        applyTrackingState()
+        updateNotification(force = true)
+    }
+
     private suspend fun togglePause() {
         val settings = container.settingsRepository.current()
         val newPaused = !settings.trackingPaused
@@ -167,10 +190,13 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
     }
 
     private suspend fun refreshDayBoundary() {
+        resumeIfSnoozeElapsed()
         container.stepsRepository.closeDayIfNeeded()
         currentSteps = container.stepsRepository.todaySteps()
         updateNotification(force = true)
         maybeNotifyDailySummary()
+        // Le widget doit basculer sur la nouvelle journée sans attendre un pas.
+        com.orbit.pedometer.widget.OrbitWidgetProvider.requestUpdate(this, force = true)
         scheduleDayCheck()
     }
 
@@ -181,12 +207,15 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
     private suspend fun maybeNotifyDailySummary() {
         val now = java.time.ZonedDateTime.now(ZoneId.systemDefault())
         val today = now.toLocalDate().toString()
+        val settings = container.settingsRepository.current()
         val shouldNotify = SummaryPolicy.shouldNotify(
             hour = now.hour,
             steps = currentSteps,
             notificationsEnabled = notificationsEnabled,
-            lastNotifiedDay = container.settingsRepository.current().lastSummaryNotifiedDay,
+            lastNotifiedDay = settings.lastSummaryNotifiedDay,
             today = today,
+            summaryHour = settings.summaryHour,
+            goal = goal,
         )
         if (!shouldNotify) return
         container.settingsRepository.setLastSummaryNotifiedDay(today)
@@ -254,6 +283,7 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         const val ACTION_START = "com.orbit.pedometer.action.START"
         const val ACTION_STOP = "com.orbit.pedometer.action.STOP"
         const val ACTION_TOGGLE_PAUSE = "com.orbit.pedometer.action.TOGGLE_PAUSE"
+        const val ACTION_SNOOZE_PAUSE = "com.orbit.pedometer.action.SNOOZE_PAUSE"
 
         @Volatile
         private var running = false

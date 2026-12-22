@@ -62,6 +62,7 @@ import com.orbit.pedometer.ui.components.OrbitBackground
 import com.orbit.pedometer.ui.navigation.OrbitBottomBar
 import com.orbit.pedometer.ui.navigation.OrbitDestination
 import com.orbit.pedometer.ui.shortcuts.OrbitShortcuts
+import com.orbit.pedometer.ui.navigation.FOCUS_ROUTE
 import com.orbit.pedometer.ui.navigation.CHANGELOG_ROUTE
 import com.orbit.pedometer.ui.navigation.PRIVACY_ROUTE
 import com.orbit.pedometer.ui.navigation.SETTINGS_ROUTE
@@ -73,6 +74,7 @@ import com.orbit.pedometer.ui.navigation.WALK_DETAIL_ROUTE
 import com.orbit.pedometer.ui.navigation.WALK_ROUTE
 import com.orbit.pedometer.ui.screens.AchievementsScreen
 import com.orbit.pedometer.ui.screens.HistoryScreen
+import com.orbit.pedometer.ui.screens.FocusScreen
 import com.orbit.pedometer.ui.screens.HomeScreen
 import com.orbit.pedometer.ui.screens.SettingsScreen
 import com.orbit.pedometer.ui.screens.StatsScreen
@@ -336,6 +338,7 @@ private fun OrbitApp(
                         onResumeTracking = { viewModel.setPaused(false) },
                         onOpenStats = { navController.navigate(OrbitDestination.STATS.route) },
                         onOpenWalk = { navController.navigate(WALK_ROUTE) },
+                        onOpenFocus = { navController.navigate(FOCUS_ROUTE) },
                         walkActive = walkState.active,
                         celebrationTick = celebrationTick,
                     )
@@ -421,6 +424,7 @@ private fun OrbitApp(
                         onSetReduceMotion = viewModel::setReduceMotion,
                         onSetTheme = viewModel::setTheme,
                         onSetNotifications = viewModel::setNotifications,
+                        onSetSummaryHour = viewModel::setSummaryHour,
                         onSetStride = viewModel::setStride,
                         onSetPaused = viewModel::setPaused,
                         onExport = { exportLauncher.launch(viewModel.csvFileName()) },
@@ -442,6 +446,9 @@ private fun OrbitApp(
                         onBack = { navController.popBackStack() },
                         footer = stringResource(R.string.privacy_footer),
                     )
+                }
+                composable(FOCUS_ROUTE) {
+                    FocusScreen(state = state, onExit = { navController.popBackStack() })
                 }
                 composable(CHANGELOG_ROUTE) {
                     ChangelogScreen(

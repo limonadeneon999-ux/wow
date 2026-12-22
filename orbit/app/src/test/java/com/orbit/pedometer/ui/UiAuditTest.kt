@@ -248,6 +248,59 @@ class UiAuditTest {
     fun `audit accueil sombre`() = home(dark = true)
 
     @Test
+    fun `audit accueil police triple`() {
+        renderScreen("Accueil x3", fontScale = 3f) {
+            HomeScreen(
+                state = sampleState(),
+                onOpenSettings = {},
+                onRequestPermission = {},
+                onOpenSystemSettings = {},
+                onResumeTracking = {},
+                onOpenStats = {},
+                celebrationTick = 0,
+            )
+        }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit statistiques police triple`() {
+        renderScreen("Statistiques x3", fontScale = 3f) { StatsScreen(state = sampleState()) }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit historique police triple`() {
+        renderScreen("Historique x3", fontScale = 3f) { HistoryScreen(state = sampleState()) }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit reussites police triple`() {
+        renderScreen("Reussites x3", fontScale = 3f) { AchievementsScreen(state = sampleState()) }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit parametres police triple`() {
+        renderScreen("Parametres x3", fontScale = 3f) {
+            SettingsScreen(
+                state = sampleState(),
+                onBack = {},
+                onSetGoal = {},
+                onSetTheme = {},
+                onSetNotifications = {},
+                onSetStride = {},
+                onSetPaused = {},
+                onExport = {},
+                onDeleteAll = {},
+                onResetPreferences = {},
+            )
+        }
+        dumpReport()
+    }
+
+    @Test
     fun `audit accueil clair`() = home(dark = false)
 
     @Test

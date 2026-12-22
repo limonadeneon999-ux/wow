@@ -298,6 +298,10 @@
     <string name="widget_goal_placeholder">Objectif —</string>
     <string name="widget_steps_placeholder">0</string>
     <string name="widget_caption_placeholder">—</string>
+    <string name="widget_streak_placeholder">—</string>
+    <string name="widget_streak">Série %1$d j</string>
+    <string name="widget_pause">Suspendre le suivi</string>
+    <string name="widget_resume">Reprendre le suivi</string>
     <string name="widget_goal_line">Objectif %1$s</string>
     <string name="widget_caption">%1$s · %2$d %% de l\'objectif</string>
     <string name="widget_description">Vos pas du jour, votre objectif et votre distance estimée. Aucune donnée ne quitte le téléphone.</string>
@@ -331,6 +335,14 @@
     <string name="tile_pause_label">Suivi ORBIT</string>
     <string name="tile_pause_active">Suivi en cours</string>
     <string name="tile_pause_paused">Suivi suspendu</string>
+    <string name="focus_hint">Mode focus : l\'essentiel, sans distraction.</string>
+    <string name="focus_exit">Quitter le mode focus</string>
+    <string name="focus_open">Mode focus</string>
+    <string name="settings_summary_hour">Bilan du soir</string>
+    <string name="settings_summary_hour_hint">Heure du résumé, seulement si l\'objectif n\'est pas atteint</string>
+    <string name="settings_summary_hour_less">Une heure plus tôt</string>
+    <string name="settings_summary_hour_more">Une heure plus tard</string>
+    <string name="settings_sensor_label">Capteur utilisé</string>
     <string name="settings_reduce_motion">Réduire les animations</string>
     <string name="settings_reduce_motion_hint">Anneau et cartes deviennent statiques. Le réglage système « supprimer les animations » reste toujours respecté.</string>
     <string name="ring_state_reached">Objectif atteint</string>

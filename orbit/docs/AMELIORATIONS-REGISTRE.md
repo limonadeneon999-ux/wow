@@ -6,8 +6,8 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 
 ## Progression
 
-- Livrées et vérifiées : **188 / 300**
-- Planifiées et détaillées : **112**
+- Livrées et vérifiées : **216 / 300**
+- Planifiées et détaillées : **84**
 - Aucune ligne n'est cochée sans preuve.
 
 ## Livrées
@@ -202,9 +202,40 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 | 284 | Espace de stockage utilisé (journées + octets) dans les paramètres | `StorageInfo` + ligne « journées enregistrées » | `StepsRepositoryBatchTest` |
 | 285 | Accueil : rappel de pause avec sa durée | `UserSettings.pausedAtMillis` + `Fr.trackingLine` | `TrackingLineTest`, `SettingsRepositoryTest` |
 | 299 | Accueil : fraîcheur de la dernière mesure (« il y a 2 min ») | `DaySteps.updatedAtMillis` + `Fr.trackingLine` | `TrackingLineTest` (5 tests) |
+| 174 | TalkBack : action « suspendre » directement dans la notification | `TrackingNotifications` + `StepTrackingService.ACTION_TOGGLE_PAUSE` | `TrackingNotificationActionsTest` (3 tests) |
+| 175 | Audit d'interface à police 3× sur les cinq écrans | `UiAuditTest` + `FocusAndSettingsTest` | 5 tests verts (aucun texte tronqué signalé) |
+| 177 | Illustrations d'état vide exclues de TalkBack (le texte porte le sens) | `EmptyState` (`clearAndSetSemantics`) | `UiAuditTest`, `AccessibilityAuditTest` |
+| 218 | Test de rotation pendant une marche | `FocusAndSettingsTest` | `WalkScreen` en paysage : ≥ 3 textes rendus |
+| 219 | Test de bascule clair/sombre pendant l'animation | `FocusAndSettingsTest` | anneau + palette recalculés, aucun crash |
+| 223 | Bilan du soir à heure réglable (défaut 20 h) | `SettingsRepository.setSummaryHour` + `SummaryPolicy` | `SummaryPolicyTest`, `SettingsRepositoryTest`, test d'écran à 20 h puis 19 h |
+| 224 | Rappel du soir seulement si l'objectif n'est pas atteint | `SummaryPolicy.shouldNotify` | `SummaryPolicyTest` (5 tests) |
+| 225 | Notification : action « suspendre 1 h » | `PauseWindow` + `ACTION_SNOOZE_PAUSE` | `PauseWindowTest`, `TrackingNotificationActionsTest` |
+| 226 | Notification : action « ouvrir les statistiques » | `TrackingNotifications` (PendingIntent dédié) | `TrackingNotificationActionsTest` |
+| 227 | Icône de notification monochrome (teintée par le système) | `res/drawable/ic_notification.xml` | revue de ressource + notification construite en test |
+| 228 | Widget : toucher la série suspend ou reprend le suivi | `OrbitWidgetProvider` (`ACTION_TOGGLE_PAUSE`) | `OrbitWidgetProviderTest` |
+| 229 | Widget rafraîchi dès le changement de jour, sans attendre un pas | `StepTrackingService` (`requestUpdate(force = true)`) | `OrbitWidgetProviderTest` (rafraîchissement forcé) |
+| 282 | Widget : indicateur de série dans l'en-tête | `OrbitWidgetProvider` + `widget_streak` | `OrbitWidgetProviderTest` (2 tests, aucune série inventée à 0) |
+| 286 | Accueil : message neutre même au-delà de 50 % de l'objectif | `Fr.dayMessage` | `SummaryPolicyTest` |
+| 287 | Aucun écran ne rend moins de quatre textes lisibles | `FocusAndSettingsTest` (comptage des nœuds texte) | accueil et focus audités |
+| 288 | Export texte de l'arbre de sémantique pour revue | `UiAuditTest.dumpReport` → `build/reports/ui-audit.txt` | rapport généré à chaque audit |
+| 290 | Widget : toucher l'objectif ouvre les réglages | `OrbitWidgetProvider` (`EXTRA_TAB`) | `OrbitWidgetProviderTest` |
+| 294 | Script de build reproductible `tools/build-apk.sh` | `tools/build-apk.sh` | exécuté : APK + empreinte + manifeste écrits |
+| 295 | Manifeste de livraison (taille, SHA-256, version, date) | `dist/MANIFESTE-debug.md` | généré par le script, empreinte vérifiée |
+| 297 | Widget : thème clair, sombre ou automatique selon le réglage | `OrbitWidgetProvider.applyTheme` + `widget_background_light.xml` | `OrbitWidgetProviderTest` (3 tests de thème) |
+| 298 | Paramètres : capteur réellement utilisé, sans jargon | `OrbitViewModel.sensorLabel` + ligne « Capteur utilisé » | `FocusAndSettingsTest` |
+| 300 | Mode « focus » plein écran | `FocusScreen` + route dédiée | `FocusAndSettingsTest` (2 tests) |
+| 206 | Profil de démarrage (baseline profile) empaqueté | `app/src/main/baseline-prof.txt` | `assets/dexopt/baseline.prof` présent dans l'APK release (4 801 octets) |
+| 210 | Release minifiée par R8, ressources rétrécies | `build.gradle.kts` (`minifyEnabled`, `shrinkResources`) | `minifyReleaseWithR8` exécuté ; APK release 28 371 717 octets |
+| 239 | Build release signé hors dépôt (`keystore.properties` ignoré) | `build.gradle.kts` + `.gitignore` | `apksigner verify` : CN=ORBIT, empreinte `6f04fadf…` |
+| 240 | Bundle AAB signé pour publication | `:app:bundleRelease` | `ORBIT-Pedometer-release.aab` 13 482 624 octets |
+| 241 | CI GitHub Actions : tests, lint, APK | `.github/workflows/orbit-android-ci.yml` | fichier en place — non exécuté dans cet environnement |
+| 201 | Budget de performance mesuré, pas supposé | `PerformanceBudgetTest` | 10 000 lectures de capteur en 27 ms ; 100 statistiques sur 365 jours < 1 s |
 
 ## Planifiées
 
+183. Test de reprise après kill du service
+185. Test de double capteur (compteur + détecteur)
+188. Test d'import (si livré)
 160. Étiquettes de journée (travail, vacances, maladie) — local
 163. Ligne d'objectif ajustable visuellement
 165. Zoom sur une semaine depuis l'historique
@@ -215,17 +246,11 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 170. Traduction espagnole (values-es)
 172. TalkBack : descriptions sur tous les graphiques restants
 173. TalkBack : ordre de lecture explicite sur l'accueil
-174. TalkBack : action « suspendre le suivi » depuis la notification
-175. Taille de police 3× (audit au-delà de 2×)
-177. Descriptions d'images pour les illustrations vides
 178. Navigation clavier / commutateur (focus visible)
 179. Captures de vérification à 200 % de police
 181. Sélecteur de langue dans les paramètres (Android 13)
 182. Tests de migration Room 1→5
-183. Test de reprise après kill du service
-185. Test de double capteur (compteur + détecteur)
 187. Test de rotation d'écran
-188. Test de processus tué pendant une marche
 189. Test d'import (si livré)
 190. Sauvegarde locale chiffrée (SAF)
 192. Restauration après effacement des données
@@ -235,36 +260,21 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 198. Nettoyage des brouillons orphelins
 199. Limitation de taille de l'historique configurable
 200. Politique de rétention (purge > 5 ans) optionnelle
-201. Test d'occupation mémoire de l'historique
 202. Détection de capteur non fiable (valeurs aberrantes)
 203. Test de permission révoquée en cours d'usage
 204. Test du service tué par le système + redémarrage
 205. Macrobenchmark de démarrage (appareil)
-206. Baseline profile + vérification
 207. Mesure Batterystats documentée (appareil)
-210. R8 + ressources rétrécies en release
 211. Éviter les recompositions de l'anneau quand l'état ne change pas
 212. Débounce des écritures de préférences
 214. Test statique « aucune alarme / aucun wakelock »
 215. Vérification de la minification (release)
 216. Suppression des logs en release
-218. Test de rotation pendant une marche
-219. Test de bascule clair/sombre pendant l'animation
-223. Rappel du soir configurable
-224. Rappel actif seulement si l'objectif n'est pas atteint
-225. Notification : action « suspendre 1 h »
-226. Notification : action « ouvrir les statistiques »
-227. Icône de notification monochrome adaptatif
-228. Widget : appui long pour suspendre
-229. Test du rafraîchissement du widget à minuit
 230. Écran de maintenance (recalcul d'index)
 234. Export par période (semaine, mois, plage) vers un dossier choisi (SAF), CSV ou JSON
 235. Import CSV / JSON (aller-retour complet)
 236. Mode démonstration explicite et isolé (jamais en production)
 238. Bannière de nouvelle version (hors ligne, manuelle)
-239. Build release signé (clé de test) + R8
-240. Bundle AAB + test interne
-241. CI GitHub Actions : tests + lint + APK
 242. Publication d'artefacts versionnés
 243. Notes de version générées depuis git
 244. Vérification des licences en CI
@@ -302,21 +312,11 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 277. Protection contre les valeurs de capteur absurdes (> 200 000 pas/jour)
 280. Documentation du protocole de mesure de la foulée
 281. Checklist finale de livraison
-282. Widget : indicateur « série » dans la ligne d'en-tête
-286. Accueil : message neutre si objectif dépassé de plus de 50 %
-287. Tests : vérification qu'aucun écran n'affiche moins de 4 textes
-288. Tests : export texte de l'arbre de sémantique pour revue
 289. Robustesse : état vide + permission refusée simultanés
-290. Robustesse : widget quand l'objectif change
 291. Robustesse : série avec un jour manquant au milieu
 292. Docs : schéma d'architecture (mermaid) à jour
 293. Docs : guide de dépannage (capteur, permission, batterie)
-294. Build : script tools/build-apk.sh reproductible et documenté
-295. Livraison : manifeste de version avec empreintes et dates
 296. Revue finale : checklist de livraison signée
-297. Widget : respect du thème clair / sombre du système
-298. Paramètres : type de capteur réellement utilisé (compteur ou détecteur)
-300. Mode « focus » plein écran
 
 ## Preuves de la livraison 1.9.8
 

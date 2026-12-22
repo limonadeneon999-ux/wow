@@ -16,6 +16,10 @@ data class UserSettings(
     val trackingPaused: Boolean = false,
     /** Instant de la mise en pause, 0 si le suivi est actif. */
     val pausedAtMillis: Long = 0L,
+    /** Fin d'une pause temporaire demandée depuis la notification (0 = aucune). */
+    val pausedUntilMillis: Long = 0L,
+    /** Heure du bilan du soir, de 0 à 23. */
+    val summaryHour: Int = 20,
     val lastGoalNotifiedDay: String? = null,
     val mapMode: MapMode = MapMode.MAP,
     val lastSummaryNotifiedDay: String? = null,

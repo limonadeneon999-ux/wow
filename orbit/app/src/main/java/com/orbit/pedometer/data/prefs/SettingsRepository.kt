@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.orbit.pedometer.domain.Distance
+import com.orbit.pedometer.domain.SummaryPolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -41,10 +42,18 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.STRIDE] = Distance.sanitizeStride(meters) }
     }
 
+    /** Programme la reprise automatique à la fin de la pause temporaire. */
+    suspend fun setPausedUntil(untilMillis: Long) = dataStore.edit { it[Keys.PAUSED_UNTIL] = untilMillis }
+
+    suspend fun setSummaryHour(hour: Int) = dataStore.edit {
+        it[Keys.SUMMARY_HOUR] = hour.coerceIn(0, 23)
+    }
+
     suspend fun setTrackingPaused(paused: Boolean, atMillis: Long = System.currentTimeMillis()) {
         dataStore.edit {
             it[Keys.PAUSED] = paused
             if (paused) it[Keys.PAUSED_AT] = atMillis else it.remove(Keys.PAUSED_AT)
+            if (!paused) it.remove(Keys.PAUSED_UNTIL)
         }
     }
 
@@ -99,6 +108,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         strideMeters = Distance.sanitizeStride(this[Keys.STRIDE] ?: Distance.DEFAULT_STRIDE_METERS),
         trackingPaused = this[Keys.PAUSED] ?: false,
         pausedAtMillis = this[Keys.PAUSED_AT] ?: 0L,
+        pausedUntilMillis = this[Keys.PAUSED_UNTIL] ?: 0L,
+        summaryHour = (this[Keys.SUMMARY_HOUR] ?: SummaryPolicy.SUMMARY_HOUR).coerceIn(0, 23),
         lastGoalNotifiedDay = this[Keys.LAST_GOAL_NOTIFIED],
         mapMode = this[Keys.MAP_MODE]?.let { stored ->
             MapMode.entries.firstOrNull { it.name == stored }
@@ -127,6 +138,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val STRIDE = doublePreferencesKey("stride_meters")
         val PAUSED = booleanPreferencesKey("tracking_paused")
         val PAUSED_AT = longPreferencesKey("tracking_paused_at")
+        val PAUSED_UNTIL = longPreferencesKey("tracking_paused_until")
+        val SUMMARY_HOUR = intPreferencesKey("summary_hour")
         val LAST_GOAL_NOTIFIED = stringPreferencesKey("last_goal_notified_day")
         val MAP_MODE = stringPreferencesKey("map_mode")
         val LAST_SUMMARY = stringPreferencesKey("last_summary_notified_day")

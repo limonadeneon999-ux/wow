@@ -60,7 +60,7 @@ class StepsRepositoryBatchTest {
         )
         val clock = object : Clock {
             override fun nowMillis(): Long =
-                today.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+                today.atTime(9, 0).atZone(zone).toInstant().toEpochMilli() + nowOffset
 
             override fun zone(): ZoneId = zone
         }
@@ -71,6 +71,12 @@ class StepsRepositoryBatchTest {
     fun tearDown() {
         db.close()
         scope.cancel()
+    }
+
+    private var nowOffset = 0L
+
+    private fun nowPlus(delta: Long) {
+        nowOffset += delta
     }
 
     private fun day(offset: Int, steps: Long, goal: Int = 8_000) = DaySteps(
@@ -134,6 +140,35 @@ class StepsRepositoryBatchTest {
         assertEquals(5, repository.storedDayCount())
         val bytes = repository.databaseBytes()
         assertTrue("taille inconnue", bytes != null && bytes >= 0L)
+    }
+
+    @Test
+    fun `changer l objectif du jour ne reecrit pas les journees passees`() = runBlocking {
+        repository.importDays(listOf(day(1, 4_000, goal = 8_000), day(2, 9_000, goal = 8_000)))
+        repository.ingest(SensorReading(value = 100f, eventEpochMillis = 1_000L, bootMarker = 7L))
+        nowPlus(60_000L)
+        repository.ingest(SensorReading(value = 250f, eventEpochMillis = 61_000L, bootMarker = 7L))
+
+        repository.updateTodayGoal(12_000)
+
+        val days = repository.snapshot().associateBy { it.date }
+        assertEquals(12_000, days[today]!!.goal)
+        assertEquals(150L, days[today]!!.steps)
+        assertEquals(8_000, days[today.minusDays(1)]!!.goal)
+        assertEquals(8_000, days[today.minusDays(2)]!!.goal)
+    }
+
+    @Test
+    fun `une restauration apres effacement remet exactement les memes journees`() = runBlocking {
+        val original = listOf(day(0, 1_234), day(1, 5_678), day(2, 9_012))
+        repository.importDays(original)
+        repository.clearAll()
+        assertEquals(0, repository.storedDayCount())
+
+        repository.importDays(original)
+
+        val restored = repository.snapshot().associate { it.date to it.steps }
+        original.forEach { assertEquals(it.steps, restored[it.date]) }
     }
 
     @Test

@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -82,12 +83,14 @@ fun HomeScreen(
     onResumeTracking: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenWalk: () -> Unit = {},
+    onOpenFocus: () -> Unit = {},
     walkActive: Boolean = false,
     celebrationTick: Int,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalOrbitPalette.current
     val haptics = LocalHapticFeedback.current
+    val focusLabel = stringResource(R.string.focus_open)
     var celebrate by remember { mutableStateOf(false) }
 
     LaunchedEffect(celebrationTick) {
@@ -108,6 +111,18 @@ fun HomeScreen(
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             OrbitWordmark(Modifier.weight(1f))
+            IconButton(
+                onClick = onOpenFocus,
+                modifier = Modifier
+                    .size(48.dp)
+                    .semantics { contentDescription = focusLabel },
+            ) {
+                Text(
+                    text = "⛶",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.textSecondary,
+                )
+            }
             IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Filled.Settings,

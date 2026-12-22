@@ -87,4 +87,25 @@ class GoalGapStatsTest {
         assertEquals(3, stats.consecutiveDaysWithoutGoal())
         assertEquals(1, stats.currentStreak())
     }
+
+    @Test
+    fun `une journee manquante au milieu interrompt la serie`() {
+        val stats = HistoryStats(
+            listOf(day(today, 500), day(today.minusDays(2), 4_000), day(today.minusDays(3), 4_000)),
+            today,
+        )
+        // Hier n'a aucune mesure : la série s'arrête à aujourd'hui.
+        assertEquals(1, stats.currentStreak())
+        assertEquals(1, stats.consecutiveDaysWithoutGoal())
+    }
+
+    @Test
+    fun `la serie repart apres un trou sans effacer les anciennes donnees`() {
+        val stats = HistoryStats(
+            listOf(day(today, 500), day(today.minusDays(1), 600), day(today.minusDays(4), 7_000)),
+            today,
+        )
+        assertEquals(2, stats.currentStreak())
+        assertEquals(3, stats.days.size)
+    }
 }

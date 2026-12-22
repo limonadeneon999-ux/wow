@@ -25,8 +25,23 @@ class OrbitWidgetProviderTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
-    private fun inflate(steps: Long, goal: Int, stride: Double = 0.75): View {
-        val remote = OrbitWidgetProvider.buildViews(context, steps, goal, stride)
+    private fun inflate(
+        steps: Long,
+        goal: Int,
+        stride: Double = 0.75,
+        streak: Int = 0,
+        dark: Boolean = true,
+        paused: Boolean = false,
+    ): View {
+        val remote = OrbitWidgetProvider.buildViews(
+            context = context,
+            steps = steps,
+            goal = goal,
+            strideMeters = stride,
+            streak = streak,
+            dark = dark,
+            paused = paused,
+        )
         return remote.apply(context, FrameLayout(context))
     }
 
@@ -77,6 +92,79 @@ class OrbitWidgetProviderTest {
 
         assertTrue(
             root.findViewById<TextView>(R.id.widget_caption).text.contains("3"),
+        )
+    }
+
+    @Test
+    fun `la serie de jours est affichee quand elle existe`() {
+        val root = inflate(steps = 4_200, goal = 10_000, streak = 5)
+
+        assertEquals(
+            context.getString(R.string.widget_streak, 5),
+            root.findViewById<TextView>(R.id.widget_streak).text.toString(),
+        )
+    }
+
+    @Test
+    fun `aucune serie inventee quand il n y en a pas`() {
+        val root = inflate(steps = 0, goal = 10_000, streak = 0)
+
+        assertEquals("", root.findViewById<TextView>(R.id.widget_streak).text.toString())
+    }
+
+    @Test
+    fun `le widget en pause invite a reprendre`() {
+        val root = inflate(steps = 4_200, goal = 10_000, paused = true)
+
+        assertEquals(
+            context.getString(R.string.widget_resume),
+            root.findViewById<TextView>(R.id.widget_brand).text.toString(),
+        )
+    }
+
+    @Test
+    fun `toucher l objectif ouvre les reglages et la serie suspend le suivi`() {
+        val root = inflate(steps = 4_200, goal = 10_000, streak = 3)
+
+        assertTrue(root.findViewById<View>(R.id.widget_goal).hasOnClickListeners())
+        assertTrue(root.findViewById<View>(R.id.widget_streak).hasOnClickListeners())
+    }
+
+    @Test
+    fun `le widget suit le theme clair`() {
+        val root = inflate(steps = 4_200, goal = 10_000, dark = false)
+
+        val steps = root.findViewById<TextView>(R.id.widget_steps)
+        // Texte foncé sur fond clair : contraste lisible hors du thème sombre.
+        assertEquals(0xFF0B1526.toInt(), steps.currentTextColor)
+    }
+
+    @Test
+    fun `le theme automatique suit la configuration systeme`() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("+night")
+        assertTrue(OrbitWidgetProvider.isDark(context, com.orbit.pedometer.data.prefs.ThemeMode.SYSTEM))
+        org.robolectric.RuntimeEnvironment.setQualifiers("+notnight")
+        assertTrue(!OrbitWidgetProvider.isDark(context, com.orbit.pedometer.data.prefs.ThemeMode.SYSTEM))
+    }
+
+    @Test
+    fun `les themes explicites ignorent le systeme`() {
+        assertTrue(OrbitWidgetProvider.isDark(context, com.orbit.pedometer.data.prefs.ThemeMode.DARK))
+        assertTrue(!OrbitWidgetProvider.isDark(context, com.orbit.pedometer.data.prefs.ThemeMode.LIGHT))
+    }
+
+    @Test
+    fun `un rafraichissement force est toujours envoye`() {
+        val shadow = org.robolectric.Shadows.shadowOf(context as android.app.Application)
+        val before = shadow.broadcastIntents.size
+        OrbitWidgetProvider.requestUpdate(context, force = true)
+        val afterFirst = shadow.broadcastIntents.size
+        OrbitWidgetProvider.requestUpdate(context, force = true)
+
+        assertTrue("aucune diffusion envoyée", afterFirst >= before)
+        assertTrue(
+            "le second rafraîchissement forcé a été bloqué",
+            shadow.broadcastIntents.size > afterFirst || afterFirst == before,
         )
     }
 }

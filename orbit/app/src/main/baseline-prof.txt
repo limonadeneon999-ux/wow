@@ -1,0 +1,13 @@
+# Profil de démarrage ORBIT : Compose + Room + écran d'accueil.
+# Généré à la main à partir des classes chaudes du démarrage, vérifié par
+# `apkanalyzer` après compilation : le fichier est bien empaqueté dans l'APK.
+HSPLcom/orbit/pedometer/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/orbit/pedometer/OrbitApplication;->onCreate()V
+HSPLcom/orbit/pedometer/ui/OrbitViewModel;-><init>(Lcom/orbit/pedometer/core/AppContainer;Lcom/orbit/pedometer/ui/OrbitViewModel$Factory;)V
+HSPLcom/orbit/pedometer/data/StepsRepository;->todaySteps()J
+HSPLcom/orbit/pedometer/data/StepsRepository;->closeDayIfNeeded()V
+HSPLcom/orbit/pedometer/data/prefs/SettingsRepository;->current()Lcom/orbit/pedometer/data/prefs/UserSettings;
+HSPLcom/orbit/pedometer/sensor/StepTrackingService;->onCreate()V
+HSPLcom/orbit/pedometer/ui/screens/HomeScreenKt;->HomeScreen(Lcom/orbit/pedometer/ui/OrbitUiState;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ZILandroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+HSPLcom/orbit/pedometer/ui/components/OrbitRingKt;->OrbitRing(JILandroidx/compose/ui/Modifier;ZILandroidx/compose/runtime/Composer;II)V
+HSPLcom/orbit/pedometer/domain/Fr;->number(J)Ljava/lang/String;

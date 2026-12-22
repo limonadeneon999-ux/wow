@@ -11,6 +11,20 @@ object Changelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "1.9.9",
+            date = "2026-12-22",
+            items = listOf(
+                "Mode focus plein écran, accessible depuis l'accueil.",
+                "Notification : suspendre une heure et ouvrir les statistiques.",
+                "Heure du bilan du soir réglable ; aucun rappel si l'objectif est atteint.",
+                "Widget : série de jours, thème clair ou sombre, actions directes.",
+                "Widget rafraîchi dès le changement de jour, sans attendre un pas.",
+                "Paramètres : capteur réellement utilisé, affiché sans jargon.",
+                "Profil de démarrage (baseline profile) empaqueté dans l'APK.",
+                "Release minifiée avec R8, APK et AAB signés, CI GitHub Actions.",
+            ),
+        ),
+        ChangelogEntry(
             version = "1.9.8",
             date = "2026-12-22",
             items = listOf(

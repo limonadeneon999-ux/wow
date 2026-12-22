@@ -10,6 +10,8 @@ import androidx.core.app.NotificationCompat
 import com.orbit.pedometer.MainActivity
 import com.orbit.pedometer.R
 import com.orbit.pedometer.domain.Fr
+import com.orbit.pedometer.ui.navigation.OrbitDestination
+import com.orbit.pedometer.ui.shortcuts.OrbitShortcuts
 
 object TrackingNotifications {
     const val CHANNEL_TRACKING = "orbit_tracking"
@@ -103,6 +105,23 @@ object TrackingNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val snoozeIntent = PendingIntent.getService(
+            context,
+            4,
+            Intent(context, StepTrackingService::class.java).setAction(StepTrackingService.ACTION_SNOOZE_PAUSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val statsIntent = PendingIntent.getActivity(
+            context,
+            5,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(OrbitShortcuts.EXTRA_TAB, OrbitDestination.STATS.route)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
         val text = when {
             !hasSensor -> "Aucun capteur de pas détecté sur cet appareil"
             paused -> "Suivi suspendu — reprenez quand vous voulez"
@@ -127,6 +146,8 @@ object TrackingNotifications {
                 if (paused) "Reprendre" else "Suspendre",
                 toggleIntent,
             )
+            .addAction(0, "1 h", snoozeIntent)
+            .addAction(0, "Stats", statsIntent)
             .build()
     }
 

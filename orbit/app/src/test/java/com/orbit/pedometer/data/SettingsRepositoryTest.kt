@@ -130,4 +130,24 @@ class SettingsRepositoryTest {
         assertFalse(repository.current().trackingPaused)
         assertEquals(0L, repository.current().pausedAtMillis)
     }
+
+    @Test
+    fun `l heure du bilan est bornee entre 0 et 23`() = runBlocking {
+        repository.setSummaryHour(18)
+        assertEquals(18, repository.current().summaryHour)
+        repository.setSummaryHour(-3)
+        assertEquals(0, repository.current().summaryHour)
+        repository.setSummaryHour(42)
+        assertEquals(23, repository.current().summaryHour)
+    }
+
+    @Test
+    fun `la fin de pause est effacee a la reprise`() = runBlocking {
+        repository.setTrackingPaused(true, atMillis = 1L)
+        repository.setPausedUntil(1_700_000_000_000L)
+        assertEquals(1_700_000_000_000L, repository.current().pausedUntilMillis)
+
+        repository.setTrackingPaused(false, atMillis = 2L)
+        assertEquals(0L, repository.current().pausedUntilMillis)
+    }
 }

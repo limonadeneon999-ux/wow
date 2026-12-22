@@ -25,6 +25,15 @@
             android:textSize="11sp" />
 
         <TextView
+            android:id="@+id/widget_streak"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="10dp"
+            android:text="@string/widget_streak_placeholder"
+            android:textColor="#6FE3C8"
+            android:textSize="11sp" />
+
+        <TextView
             android:id="@+id/widget_goal"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

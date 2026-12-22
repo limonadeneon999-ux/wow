@@ -10,3 +10,8 @@ orbit/.kotlin/
 # Divers
 .DS_Store
 *.log
+
+# Signature de production (jamais versionnée)
+keystore.properties
+*.jks
+*.keystore

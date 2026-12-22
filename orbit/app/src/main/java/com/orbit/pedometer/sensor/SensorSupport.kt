@@ -20,6 +20,23 @@ object TrackingStatusResolver {
     }
 }
 
+/** Ce que l'appareil expose, dit sans jargon technique. */
+enum class SensorLabel(val text: String) {
+    COUNTER("Compteur de pas matériel"),
+    DETECTOR_ONLY("Détecteur de pas uniquement"),
+    NONE("Aucun capteur de pas"),
+
+    ;
+
+    companion object {
+        fun detect(counter: Boolean, detector: Boolean): SensorLabel = when {
+            counter -> COUNTER
+            detector -> DETECTOR_ONLY
+            else -> NONE
+        }
+    }
+}
+
 object SensorSupport {
     fun hasStepCounter(context: Context): Boolean {
         val manager = context.getSystemService(SensorManager::class.java) ?: return false

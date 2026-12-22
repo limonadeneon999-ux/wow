@@ -8,7 +8,7 @@ data class InfoSection(val title: String, val body: String)
  */
 object Privacy {
 
-    const val VERSION = "1.9.8"
+    const val VERSION = "1.9.9"
 
     val sections: List<InfoSection> = listOf(
         InfoSection(

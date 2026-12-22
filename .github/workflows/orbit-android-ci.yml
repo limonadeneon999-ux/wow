@@ -1,0 +1,68 @@
+name: ORBIT Android CI
+
+# Vérifie chaque poussée : tests unitaires, lint et APK debug.
+# Aucun secret n'est requis ; la signature de production reste locale.
+on:
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - "orbit/**"
+      - ".github/workflows/orbit-android-ci.yml"
+  pull_request:
+    paths:
+      - "orbit/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: orbit
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer le JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Installer le SDK Android
+        uses: android-actions/setup-android@v3
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('orbit/**/*.gradle*', 'orbit/gradle/**') }}
+
+      - name: Tests unitaires
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+
+      - name: Lint
+        run: ./gradlew :app:lintDebug --console=plain
+
+      - name: Assembler l'APK debug
+        run: ./gradlew :app:assembleDebug --console=plain
+
+      - name: Publier les rapports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-reports
+          path: |
+            orbit/app/build/reports/
+            orbit/app/build/test-results/
+          if-no-files-found: ignore
+
+      - name: Publier l'APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ORBIT-debug-apk
+          path: orbit/app/build/outputs/apk/debug/*.apk
