@@ -62,7 +62,13 @@ import com.orbit.pedometer.ui.components.OrbitBackground
 import com.orbit.pedometer.ui.navigation.OrbitBottomBar
 import com.orbit.pedometer.ui.navigation.OrbitDestination
 import com.orbit.pedometer.ui.shortcuts.OrbitShortcuts
+import com.orbit.pedometer.ui.navigation.CHANGELOG_ROUTE
+import com.orbit.pedometer.ui.navigation.PRIVACY_ROUTE
 import com.orbit.pedometer.ui.navigation.SETTINGS_ROUTE
+import com.orbit.pedometer.domain.Changelog
+import com.orbit.pedometer.domain.Privacy
+import com.orbit.pedometer.ui.screens.ChangelogScreen
+import com.orbit.pedometer.ui.screens.InfoScreen
 import com.orbit.pedometer.ui.navigation.WALK_DETAIL_ROUTE
 import com.orbit.pedometer.ui.navigation.WALK_ROUTE
 import com.orbit.pedometer.ui.screens.AchievementsScreen
@@ -146,6 +152,7 @@ private fun OrbitApp(
     val walkHistory by viewModel.walkHistory.collectAsStateWithLifecycle()
     val walkSummary by viewModel.summary.collectAsStateWithLifecycle()
     val walkDetail by viewModel.detail.collectAsStateWithLifecycle()
+    val apkFingerprint by viewModel.apkFingerprint.collectAsStateWithLifecycle()
     val online by rememberOnlineState(context)
     val scope = rememberCoroutineScope()
     var pendingWalkStart by remember { mutableStateOf(false) }
@@ -423,6 +430,23 @@ private fun OrbitApp(
                         onSetMapMode = viewModel::setMapMode,
                         onSetRetention = viewModel::setRetentionYears,
                         onResetAchievements = viewModel::resetAchievements,
+                        onOpenPrivacy = { navController.navigate(PRIVACY_ROUTE) },
+                        onOpenChangelog = { navController.navigate(CHANGELOG_ROUTE) },
+                        apkFingerprint = apkFingerprint,
+                    )
+                }
+                composable(PRIVACY_ROUTE) {
+                    InfoScreen(
+                        title = stringResource(R.string.privacy_title),
+                        sections = Privacy.sections,
+                        onBack = { navController.popBackStack() },
+                        footer = stringResource(R.string.privacy_footer),
+                    )
+                }
+                composable(CHANGELOG_ROUTE) {
+                    ChangelogScreen(
+                        entries = Changelog.entries,
+                        onBack = { navController.popBackStack() },
                     )
                 }
             }

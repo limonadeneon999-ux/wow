@@ -31,6 +31,21 @@ object Achievements {
     const val DAYS_30 = "days_30"
     const val EARLY_BIRD = "early_start"
 
+    /**
+     * Répartition mensuelle des réussites débloquées, dans le fuseau de
+     * l'utilisateur. Sert au récapitulatif « réussites par mois ».
+     */
+    fun byMonth(
+        unlockedEpochDays: List<Long>,
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    ): Map<java.time.YearMonth, Int> {
+        return unlockedEpochDays
+            .map { epochDay -> java.time.YearMonth.from(java.time.LocalDate.ofEpochDay(epochDay)) }
+            .groupingBy { month -> month }
+            .eachCount()
+            .toSortedMap()
+    }
+
     fun evaluate(stats: HistoryStats): List<Achievement> {
         val bestDay = stats.bestDay?.steps ?: 0L
         val week = stats.bestWeek()

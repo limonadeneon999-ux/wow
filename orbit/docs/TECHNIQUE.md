@@ -597,3 +597,54 @@ et mesure 4 000 agrégats sur 1 830 journées en moins d'une seconde.
 
 Comme au point 16.4, ces durées proviennent d'une JVM de bureau : elles
 valident l'ordre de grandeur, pas la fluidité sur un Pixel 8.
+
+## 18. Transparence, stockage et fraîcheur (V1.9.8)
+
+Cette version ajoute quatre blocs indépendants, tous couverts par des tests.
+
+### 18.1 Politique de confidentialité et journal des versions
+
+`domain/Privacy.kt` et `domain/Changelog.kt` contiennent du texte embarqué,
+sans aucun accès réseau. Les écrans `InfoScreen` et `ChangelogScreen`
+(`ui/screens/InfoScreen.kt`) les affichent depuis les paramètres, avec retour
+système et défilement. `ChangelogTest` vérifie que la première entrée
+correspond à `BuildConfig.VERSION_NAME` : une version livrée sans note de
+version fait échouer la suite.
+
+### 18.2 Fraîcheur de la mesure et durée de la pause
+
+`DaySteps.updatedAtMillis` expose l'horodatage de la dernière écriture d'une
+journée. `Fr.trackingLine` en déduit une ligne d'état sous le message
+d'accueil :
+
+- suivi actif : « Dernière mesure : il y a 2 min » (silence sous la minute) ;
+- suivi en pause : « Suivi en pause depuis 5 h » grâce à
+  `UserSettings.pausedAtMillis`, effacé à la reprise.
+
+La ligne n'affiche jamais de pas : elle décrit uniquement la fraîcheur de la
+donnée, pour éviter de faire croire à un comptage actif quand il ne l'est pas.
+
+### 18.3 Stockage et empreinte de l'APK
+
+Les paramètres affichent « N journées enregistrées · X Ko utilisés »
+(`StorageInfo`, `formatFileSize`). L'empreinte SHA-256 de l'APK installé est
+calculée une fois, hors du fil principal (`core/ApkFingerprint.kt`), puis
+affichée en forme courte (`BA78 16BF 8F01 CFEA`). Un utilisateur peut ainsi
+comparer l'empreinte affichée avec celle du fichier distribué.
+
+### 18.4 Pagination et écriture groupée
+
+`DayRecordDao.page(limit, offset)` trie du plus récent au plus ancien et
+`StepsRepository.historyPage` normalise les bornes (limite nulle → liste vide,
+décalage négatif → 0). `StepsRepository.importDays` écrit une liste de
+journées en une seule transaction, déduplique par date en gardant la valeur la
+plus haute et borne les valeurs négatives : utile pour une restauration ou un
+import futur, sans multiplier les accès disque.
+
+### 18.5 Notifications bloquées par Android
+
+`OrbitUiState.systemNotificationsEnabled` reflète
+`NotificationManagerCompat.areNotificationsEnabled()`. Si l'utilisateur a
+activé les notifications dans ORBIT mais les a coupées au niveau système, un
+avertissement explicite s'affiche sous le commutateur au lieu de laisser
+croire que le suivi en arrière-plan fonctionne.

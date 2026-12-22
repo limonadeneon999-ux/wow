@@ -20,6 +20,13 @@ interface DayRecordDao {
     @Query("SELECT * FROM day_records ORDER BY date ASC")
     suspend fun getAll(): List<DayRecordEntity>
 
+    /** Page d'historique, du plus récent au plus ancien (affichage paginé). */
+    @Query("SELECT * FROM day_records ORDER BY date DESC LIMIT :limit OFFSET :offset")
+    suspend fun page(limit: Int, offset: Int): List<DayRecordEntity>
+
+    @Query("SELECT COUNT(*) FROM day_records")
+    suspend fun count(): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(record: DayRecordEntity)
 

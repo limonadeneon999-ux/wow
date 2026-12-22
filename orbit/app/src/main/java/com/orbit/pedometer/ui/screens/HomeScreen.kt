@@ -138,6 +138,20 @@ fun HomeScreen(
             color = palette.textPrimary,
         )
 
+        Fr.trackingLine(
+            paused = state.settings.trackingPaused,
+            pausedAtMillis = state.settings.pausedAtMillis,
+            lastReadingAtMillis = state.lastReadingAt,
+            nowMillis = state.nowMillis,
+        )?.let { line ->
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = line,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted,
+            )
+        }
+
         Spacer(Modifier.height(16.dp))
 
         when (state.trackingStatus) {

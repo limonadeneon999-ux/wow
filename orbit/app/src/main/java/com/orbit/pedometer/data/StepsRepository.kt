@@ -97,6 +97,43 @@ class StepsRepository(
 
     suspend fun snapshot(): List<DaySteps> = db.dayRecordDao().getAll().map { it.toDomain() }
 
+    /** Page d'historique triée du plus récent au plus ancien. */
+    suspend fun historyPage(limit: Int, offset: Int): List<DaySteps> {
+        if (limit <= 0) return emptyList()
+        return db.dayRecordDao().page(limit, offset.coerceAtLeast(0)).map { it.toDomain() }
+    }
+
+    /**
+     * Écriture groupée (import, restauration) : une seule transaction, donc un
+     * seul passage disque pour N journées. Les doublons de date sont remplacés.
+     */
+    suspend fun importDays(days: List<DaySteps>): Int = mutex.withLock {
+        if (days.isEmpty()) return@withLock 0
+        val records = days
+            .groupBy { it.date }
+            .map { (_, sameDate) -> sameDate.maxByOrNull { it.steps }!! }
+            .map { day ->
+                DayRecordEntity(
+                    date = day.date.toString(),
+                    steps = day.steps.coerceAtLeast(0L),
+                    goal = UserSettings.sanitizeGoal(day.goal),
+                    activeMillis = day.activeMillis.coerceAtLeast(0L),
+                    approximate = day.approximate,
+                    updatedAt = clock.nowMillis(),
+                )
+            }
+        db.withTransaction { db.dayRecordDao().upsertAll(records) }
+        records.size
+    }
+
+    suspend fun storedDayCount(): Int = db.dayRecordDao().count()
+
+    /** Octets réellement occupés par la base, ou `null` si le chemin est inconnu. */
+    fun databaseBytes(): Long? {
+        val path = runCatching { db.openHelper.writableDatabase.path }.getOrNull() ?: return null
+        return runCatching { java.io.File(path).length() }.getOrNull()
+    }
+
     suspend fun currentTrackerState(): TrackerState? =
         db.trackerStateDao().get()?.toTrackerState()
 

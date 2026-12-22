@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.orbit.pedometer.core.ApkFingerprint
 import com.orbit.pedometer.core.AppContainer
 import com.orbit.pedometer.data.prefs.MapMode
 import com.orbit.pedometer.data.prefs.ThemeMode
@@ -58,6 +59,10 @@ data class OrbitUiState(
     val storage: StorageInfo = StorageInfo.EMPTY,
     /** Heure locale (0–23) : sert à la salutation et se rafraîchit chaque minute. */
     val hour: Int = 12,
+    /** Instant courant, rafraîchi chaque minute (libellés « il y a… »). */
+    val nowMillis: Long = 0L,
+    /** Faux quand l'utilisateur a coupé les notifications dans Android. */
+    val systemNotificationsEnabled: Boolean = true,
 ) {
     val progress: Float
         get() = if (goal <= 0) 0f else (todaySteps.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
@@ -67,6 +72,9 @@ data class OrbitUiState(
     val distanceKm: Double get() = Distance.kilometers(todaySteps, settings.strideMeters)
     val activeMinutes: Int get() = stats.todayRecord?.activeMinutes ?: 0
     val approximateToday: Boolean get() = stats.todayRecord?.approximate ?: false
+
+    /** Horodatage de la dernière mesure connue pour aujourd'hui. */
+    val lastReadingAt: Long? get() = stats.todayRecord?.updatedAtMillis?.takeIf { it > 0L }
     val dailyMilestones: List<Long> get() = Achievements.reachedMilestones(todaySteps)
     val nextMilestone: Long? get() = Achievements.nextMilestone(todaySteps)
 
@@ -148,6 +156,7 @@ class OrbitViewModel(
                 paused = settings.trackingPaused,
             ),
             walkStats = WalkStats(walks),
+            systemNotificationsEnabled = systemNotificationsEnabled,
             storage = StorageInfo(
                 days = history.size,
                 databaseBytes = appContext.getDatabasePath("orbit.db").length(),
@@ -157,14 +166,28 @@ class OrbitViewModel(
                     ?: 0L,
             ),
         )
-    }.combine(minuteTicks) { state, _ -> state.refreshedAt(container.clock) }
+    }.combine(minuteTicks) { state, _ ->
+        state.refreshedAt(container.clock).copy(nowMillis = container.clock.nowMillis())
+    }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = OrbitUiState(),
         )
 
+    /** Empreinte SHA-256 de l'APK installé, calculée une fois hors du fil principal. */
+    private var systemNotificationsEnabled: Boolean =
+        androidx.core.app.NotificationManagerCompat.from(appContext).areNotificationsEnabled()
+
+    private val _apkFingerprint = MutableStateFlow("")
+    val apkFingerprint: StateFlow<String> = _apkFingerprint
+
     init {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val sourceDir = runCatching { appContext.applicationInfo.sourceDir }.getOrNull()
+            val digest = sourceDir?.let { path -> ApkFingerprint.sha256(java.io.File(path)) }
+            _apkFingerprint.value = ApkFingerprint.short(digest).orEmpty()
+        }
         recoverDraft()
         applyRetention()
 

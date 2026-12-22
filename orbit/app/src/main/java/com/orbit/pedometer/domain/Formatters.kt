@@ -107,6 +107,52 @@ object Fr {
     }
 
     /** Message d'accueil dérivé de la progression réelle de la journée. */
+    /** Fraîcheur d'une mesure : « à l'instant », « il y a 2 min », « il y a 3 h ». */
+    fun relativeTime(sinceMillis: Long, nowMillis: Long): String {
+        if (sinceMillis <= 0L || nowMillis < sinceMillis) return "à l'instant"
+        val minutes = (nowMillis - sinceMillis) / 60_000L
+        return when {
+            minutes < 1L -> "à l'instant"
+            minutes < 60L -> "il y a $minutes min"
+            minutes < 24L * 60L -> "il y a ${minutes / 60L} h"
+            else -> "il y a ${minutes / (24L * 60L)} j"
+        }
+    }
+
+    /**
+     * Ligne d'état du suivi, affichée sous le message d'accueil :
+     * pause prolongée, ou fraîcheur de la dernière mesure. `null` = rien à dire.
+     */
+    fun trackingLine(
+        paused: Boolean,
+        pausedAtMillis: Long,
+        lastReadingAtMillis: Long?,
+        nowMillis: Long,
+    ): String? {
+        if (paused) {
+            if (pausedAtMillis <= 0L || nowMillis <= pausedAtMillis) return "Suivi en pause"
+            val hours = (nowMillis - pausedAtMillis) / 3_600_000L
+            return when {
+                hours < 1L -> "Suivi en pause depuis moins d'une heure"
+                hours < 48L -> "Suivi en pause depuis $hours h"
+                else -> "Suivi en pause depuis ${hours / 24L} j"
+            }
+        }
+        if (lastReadingAtMillis == null || lastReadingAtMillis <= 0L) return null
+        val minutes = (nowMillis - lastReadingAtMillis) / 60_000L
+        return if (minutes < 1L) null else "Dernière mesure : ${relativeTime(lastReadingAtMillis, nowMillis)}"
+    }
+
+    /** Distance courte : mètres sous 1 km, kilomètres au-delà. */
+    fun shortDistance(meters: Double): String {
+        if (meters < 0.0) return "0 m"
+        return if (meters < 1_000.0) {
+            "${meters.roundToInt()} m"
+        } else {
+            decimal(meters / 1_000.0, 2) + " km"
+        }
+    }
+
     fun dayMessage(steps: Long, goal: Int, hasSensorData: Boolean): String {
         if (!hasSensorData) return "En attente de vos premiers pas"
         if (goal <= 0) return "Bonne journée"

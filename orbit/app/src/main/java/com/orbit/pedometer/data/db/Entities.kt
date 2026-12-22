@@ -58,4 +58,5 @@ fun DayRecordEntity.toDomain(): DaySteps = DaySteps(
     goal = goal,
     activeMillis = activeMillis,
     approximate = approximate,
+    updatedAtMillis = updatedAt,
 )

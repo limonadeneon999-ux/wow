@@ -220,6 +220,14 @@
     <string name="export_success">%1$d journées exportées</string>
     <string name="export_failure">L\'export a échoué</string>
     <string name="export_filename">orbit-pas-%1$s.csv</string>
+    <string name="settings_notifications_blocked">Les notifications sont bloquées pour ORBIT dans Android : le suivi en arrière-plan et le résumé du soir ne peuvent pas s\'afficher.</string>
+    <string name="storage_summary">%1$d journées enregistrées · %2$s utilisés</string>
+    <string name="about_fingerprint">Empreinte de l\'APK installé : %1$s</string>
+    <string name="privacy_title">Confidentialité</string>
+    <string name="privacy_action">Politique de confidentialité</string>
+    <string name="changelog_title">Nouveautés</string>
+    <string name="changelog_action">Journal des versions</string>
+    <string name="changelog_version">Version %1$s</string>
     <string name="settings_licences_section">Licences et sources</string>
     <string name="licences_intro">ORBIT ne contient ni publicité ni mesure d\'audience. Voici les composants utilisés et leurs licences.</string>
     <string name="settings_about_section">À propos</string>

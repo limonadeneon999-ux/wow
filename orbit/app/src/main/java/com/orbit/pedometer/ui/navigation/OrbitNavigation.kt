@@ -55,6 +55,8 @@ enum class OrbitDestination(val route: String, val labelRes: Int, val glyph: Gly
 const val SETTINGS_ROUTE = "parametres"
 const val WALK_ROUTE = "marche"
 const val WALK_DETAIL_ROUTE = "marche-detail"
+const val PRIVACY_ROUTE = "confidentialite"
+const val CHANGELOG_ROUTE = "nouveautes"
 
 /** Barre flottante avec pilule lumineuse qui glisse d'un onglet à l'autre. */
 @Composable

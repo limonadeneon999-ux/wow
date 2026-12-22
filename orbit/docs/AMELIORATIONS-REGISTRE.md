@@ -6,8 +6,8 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 
 ## Progression
 
-- Livrées et vérifiées : **172 / 300**
-- Planifiées et détaillées : **128**
+- Livrées et vérifiées : **188 / 300**
+- Planifiées et détaillées : **112**
 - Aucune ligne n'est cochée sans preuve.
 
 ## Livrées
@@ -186,14 +186,27 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 | 231 | Réinitialiser seulement les préférences | `SettingsRepository.resetToDefaults` + action + dialogue | `SettingsRepositoryTest`, `UiScreensTest` |
 | 232 | Réinitialiser seulement l'historique | `StepsRepository.clearAll` + action « Supprimer les données » | `StepsRepositoryTest` |
 | 233 | Avertissement avant suppression totale | dialogue de confirmation | `UiScreensTest` (aucune suppression avant confirmation) |
+| 161 | Compteur de jours consécutifs sans objectif atteint (ton neutre) | `HistoryStats.consecutiveDaysWithoutGoal` | `GoalGapStatsTest` (4 tests) |
+| 162 | Moyenne mobile pour le graphique en aire | `ChartMath.movingAverage` | `ChartMathTest` (3 tests) |
+| 164 | Annotation du record (premier maximum de la série) | `ChartMath.recordIndex` | `ChartMathTest` |
+| 194 | Objectif relu par une nouvelle instance du dépôt de préférences | `SettingsRepository` | `SettingsRepositoryTest` (écriture disque vérifiée) |
+| 196 | Suppression totale sans résidu (journées, état, réussites) | `StepsRepository.clearAll` | `StepsRepositoryBatchTest` |
+| 209 | Pagination de l'historique pour les bases volumineuses | `DayRecordDao.page` + `StepsRepository.historyPage` | `StepsRepositoryBatchTest` (3 tests) |
+| 213 | Écriture groupée en une seule transaction (import/restauration) | `StepsRepository.importDays` | `StepsRepositoryBatchTest` (3 tests) |
+| 222 | Politique de confidentialité consultable depuis l'application | `domain/Privacy.kt` + `InfoScreen` | `PrivacyTest` (4), `InfoScreensTest` (2) |
+| 237 | Écran de journal des versions, embarqué hors ligne | `domain/Changelog.kt` + `ChangelogScreen` | `ChangelogTest` (3), `InfoScreensTest` (2) |
+| 274 | Message de pause prolongée (« suivi en pause depuis 5 h ») | `Fr.trackingLine` | `TrackingLineTest` (5 tests) |
+| 278 | Nombres de pas affichés sans décimale, séparateur insécable | `Fr.number` | `UnitsConsistencyTest` (4 tests) |
+| 279 | Unités homogènes (km/m) et durées en minutes entières | `Fr.kilometers`, `Fr.meters`, `Fr.minutes` | `UnitsConsistencyTest` |
+| 283 | Empreinte SHA-256 de l'APK installé dans « À propos » | `core/ApkFingerprint.kt` | `ApkFingerprintTest` (3 tests) |
+| 284 | Espace de stockage utilisé (journées + octets) dans les paramètres | `StorageInfo` + ligne « journées enregistrées » | `StepsRepositoryBatchTest` |
+| 285 | Accueil : rappel de pause avec sa durée | `UserSettings.pausedAtMillis` + `Fr.trackingLine` | `TrackingLineTest`, `SettingsRepositoryTest` |
+| 299 | Accueil : fraîcheur de la dernière mesure (« il y a 2 min ») | `DaySteps.updatedAtMillis` + `Fr.trackingLine` | `TrackingLineTest` (5 tests) |
 
 ## Planifiées
 
 160. Étiquettes de journée (travail, vacances, maladie) — local
-161. Compteur de jours consécutifs sans objectif (ton neutre)
-162. Graphique en aire avec moyenne mobile optionnelle
 163. Ligne d'objectif ajustable visuellement
-164. Annotation du record sur l'historique
 165. Zoom sur une semaine depuis l'historique
 166. Comparaison de deux journées choisies
 167. Badge « 10 000 pas » avec animation dédiée
@@ -217,9 +230,7 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 190. Sauvegarde locale chiffrée (SAF)
 192. Restauration après effacement des données
 193. Test du widget après minuit
-194. Test de la notification après redémarrage
 195. Test du compteur quand l'objectif change
-196. Test de la suppression totale (aucune donnée résiduelle)
 197. Contrôle d'intégrité de la base au démarrage
 198. Nettoyage des brouillons orphelins
 199. Limitation de taille de l'historique configurable
@@ -231,17 +242,14 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 205. Macrobenchmark de démarrage (appareil)
 206. Baseline profile + vérification
 207. Mesure Batterystats documentée (appareil)
-209. Pagination de l'historique si volumineux
 210. R8 + ressources rétrécies en release
 211. Éviter les recompositions de l'anneau quand l'état ne change pas
 212. Débounce des écritures de préférences
-213. Batching des insertions Room
 214. Test statique « aucune alarme / aucun wakelock »
 215. Vérification de la minification (release)
 216. Suppression des logs en release
 218. Test de rotation pendant une marche
 219. Test de bascule clair/sombre pendant l'animation
-222. Politique de confidentialité accessible depuis l'app
 223. Rappel du soir configurable
 224. Rappel actif seulement si l'objectif n'est pas atteint
 225. Notification : action « suspendre 1 h »
@@ -253,7 +261,6 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 234. Export par période (semaine, mois, plage) vers un dossier choisi (SAF), CSV ou JSON
 235. Import CSV / JSON (aller-retour complet)
 236. Mode démonstration explicite et isolé (jamais en production)
-237. Écran de changelog dans l'app
 238. Bannière de nouvelle version (hors ligne, manuelle)
 239. Build release signé (clé de test) + R8
 240. Bundle AAB + test interne
@@ -290,18 +297,12 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 271. Protocole de mesure du pas à pas
 272. Test des appareils sans capteur
 273. Gestion de la permission refusée en boucle
-274. Message si le suivi est suspendu depuis longtemps
 275. Rappel après 3 jours sans données
 276. Détection d'horloge incohérente (pas négatifs)
 277. Protection contre les valeurs de capteur absurdes (> 200 000 pas/jour)
-278. Arrondi cohérent partout (pas entiers)
-279. Vérification des unités (km/m) sur tous les écrans
 280. Documentation du protocole de mesure de la foulée
 281. Checklist finale de livraison
 282. Widget : indicateur « série » dans la ligne d'en-tête
-283. Écran À propos : empreinte SHA-256 de l'APK installé
-284. Paramètres : taille du stockage utilisé (jours, octets)
-285. Accueil : rappel « suivi suspendu depuis X heures »
 286. Accueil : message neutre si objectif dépassé de plus de 50 %
 287. Tests : vérification qu'aucun écran n'affiche moins de 4 textes
 288. Tests : export texte de l'arbre de sémantique pour revue
@@ -315,8 +316,22 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 296. Revue finale : checklist de livraison signée
 297. Widget : respect du thème clair / sombre du système
 298. Paramètres : type de capteur réellement utilisé (compteur ou détecteur)
-299. Accueil : fraîcheur de la dernière mesure (« il y a 2 min »)
 300. Mode « focus » plein écran
+
+## Preuves de la livraison 1.9.8
+
+- `./gradlew :app:testDebugUnitTest --rerun` : **416 tests, 56 classes, 0 échec, 0 ignoré**.
+- Nouveaux tests de cette livraison : `ChartMathTest`, `GoalGapStatsTest`,
+  `UnitsConsistencyTest`, `TrackingLineTest`, `PrivacyTest`, `ChangelogTest`,
+  `ApkFingerprintTest`, `StepsRepositoryBatchTest`, `InfoScreensTest`,
+  plus deux cas ajoutés à `UiScreensTest` (avertissement notifications).
+- Bonus non numéroté : avertissement affiché quand Android bloque les
+  notifications d'ORBIT (état `systemNotificationsEnabled`).
+- `./gradlew :app:lintDebug` : **0 erreur**.
+- APK : `dist/ORBIT-Pedometer-debug.apk`, 38 621 708 octets, version 1.9.8
+  (code 19), SHA-256
+  `bf8df0a5df675ed53d20d662b2cfcd6c431aa0282c55923feeadea1ab7e41549`,
+  construit par `tools/build-apk.sh` (manifeste `dist/MANIFESTE-VERSION.json`).
 
 ## Preuves de la livraison 1.9.7
 

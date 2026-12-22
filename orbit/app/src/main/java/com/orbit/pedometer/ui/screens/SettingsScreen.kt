@@ -54,6 +54,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import com.orbit.pedometer.domain.Diagnostics
+import com.orbit.pedometer.domain.formatFileSize
 import com.orbit.pedometer.domain.Licence
 import com.orbit.pedometer.domain.Licences
 import com.orbit.pedometer.BuildConfig
@@ -97,6 +98,10 @@ fun SettingsScreen(
     onSetMapMode: (MapMode) -> Unit = {},
     onSetRetention: (Int) -> Unit = {},
     onResetAchievements: () -> Unit = {},
+    onOpenPrivacy: () -> Unit = {},
+    onOpenChangelog: () -> Unit = {},
+    /** Empreinte SHA-256 de l'APK installé, vide si indisponible. */
+    apkFingerprint: String = "",
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalOrbitPalette.current
@@ -293,6 +298,14 @@ fun SettingsScreen(
                 checked = settings.notificationsEnabled,
                 onCheckedChange = onSetNotifications,
             )
+            if (settings.notificationsEnabled && !state.systemNotificationsEnabled) {
+                Text(
+                    text = stringResource(R.string.settings_notifications_blocked),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.warning,
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 8.dp),
+                )
+            }
             Divider()
             ToggleRow(
                 title = stringResource(R.string.settings_reduce_motion),
@@ -458,6 +471,35 @@ fun SettingsScreen(
                     clipboard?.setPrimaryClip(ClipData.newPlainText("ORBIT", text))
                     diagnosticCopied = true
                 },
+                filled = false,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(
+                    R.string.storage_summary,
+                    state.storage.days,
+                    formatFileSize(state.storage.totalBytes),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+            )
+            if (apkFingerprint.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.about_fingerprint, apkFingerprint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            OrbitButton(
+                text = stringResource(R.string.privacy_action),
+                onClick = onOpenPrivacy,
+                filled = false,
+            )
+            Spacer(Modifier.height(8.dp))
+            OrbitButton(
+                text = stringResource(R.string.changelog_action),
+                onClick = onOpenChangelog,
                 filled = false,
             )
             Spacer(Modifier.height(14.dp))

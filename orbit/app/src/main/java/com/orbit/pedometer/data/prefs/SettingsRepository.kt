@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.orbit.pedometer.domain.Distance
 import kotlinx.coroutines.flow.Flow
@@ -40,8 +41,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.STRIDE] = Distance.sanitizeStride(meters) }
     }
 
-    suspend fun setTrackingPaused(paused: Boolean) {
-        dataStore.edit { it[Keys.PAUSED] = paused }
+    suspend fun setTrackingPaused(paused: Boolean, atMillis: Long = System.currentTimeMillis()) {
+        dataStore.edit {
+            it[Keys.PAUSED] = paused
+            if (paused) it[Keys.PAUSED_AT] = atMillis else it.remove(Keys.PAUSED_AT)
+        }
     }
 
     suspend fun setLastSummaryNotifiedDay(day: String) {
@@ -94,6 +98,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         notificationsEnabled = this[Keys.NOTIFICATIONS] ?: true,
         strideMeters = Distance.sanitizeStride(this[Keys.STRIDE] ?: Distance.DEFAULT_STRIDE_METERS),
         trackingPaused = this[Keys.PAUSED] ?: false,
+        pausedAtMillis = this[Keys.PAUSED_AT] ?: 0L,
         lastGoalNotifiedDay = this[Keys.LAST_GOAL_NOTIFIED],
         mapMode = this[Keys.MAP_MODE]?.let { stored ->
             MapMode.entries.firstOrNull { it.name == stored }
@@ -121,6 +126,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val NOTIFICATIONS = booleanPreferencesKey("notifications_enabled")
         val STRIDE = doublePreferencesKey("stride_meters")
         val PAUSED = booleanPreferencesKey("tracking_paused")
+        val PAUSED_AT = longPreferencesKey("tracking_paused_at")
         val LAST_GOAL_NOTIFIED = stringPreferencesKey("last_goal_notified_day")
         val MAP_MODE = stringPreferencesKey("map_mode")
         val LAST_SUMMARY = stringPreferencesKey("last_summary_notified_day")

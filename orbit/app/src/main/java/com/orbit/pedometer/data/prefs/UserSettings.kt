@@ -14,6 +14,8 @@ data class UserSettings(
     val notificationsEnabled: Boolean = true,
     val strideMeters: Double = Distance.DEFAULT_STRIDE_METERS,
     val trackingPaused: Boolean = false,
+    /** Instant de la mise en pause, 0 si le suivi est actif. */
+    val pausedAtMillis: Long = 0L,
     val lastGoalNotifiedDay: String? = null,
     val mapMode: MapMode = MapMode.MAP,
     val lastSummaryNotifiedDay: String? = null,

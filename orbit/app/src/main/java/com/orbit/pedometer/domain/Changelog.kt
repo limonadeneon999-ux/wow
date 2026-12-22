@@ -1,0 +1,65 @@
+package com.orbit.pedometer.domain
+
+data class ChangelogEntry(
+    val version: String,
+    val date: String,
+    val items: List<String>,
+)
+
+/** Journal des versions, embarqué dans l'application (aucun accès réseau). */
+object Changelog {
+
+    val entries: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "1.9.8",
+            date = "2026-12-22",
+            items = listOf(
+                "Politique de confidentialité consultable hors ligne.",
+                "Journal des versions intégré à l'application.",
+                "Accueil : fraîcheur de la dernière mesure et durée de la pause.",
+                "Paramètres : espace utilisé, empreinte de l'APK installé.",
+                "Avertissement lorsque Android bloque les notifications.",
+                "Historique paginé et import groupé en une seule transaction.",
+                "Moyenne mobile et annotation du record sur les graphiques.",
+            ),
+        ),
+        ChangelogEntry(
+            version = "1.9.7",
+            date = "2026-12-22",
+            items = listOf(
+                "Rattrapage inter-journées volumineux désormais signalé comme estimé.",
+                "Totaux d'historique calculés en O(log n) sur les longues périodes.",
+                "Carte « Licences et sources » avec attribution OpenStreetMap.",
+                "Réinitialisation des préférences sans effacer les pas.",
+                "Mode strict activé en debug pour détecter les accès disque du fil principal.",
+            ),
+        ),
+        ChangelogEntry(
+            version = "1.9.6",
+            date = "2026-12-21",
+            items = listOf(
+                "Écran de bienvenue au premier lancement.",
+                "Garde-fous des préférences vérifiés (bornes, thème inconnu).",
+            ),
+        ),
+        ChangelogEntry(
+            version = "1.9.5",
+            date = "2026-12-20",
+            items = listOf(
+                "Filtre de période 7 / 30 / 90 jours sur les graphiques.",
+                "Réussites réinitialisables depuis les paramètres.",
+                "Résumé de diagnostic copiable, sans donnée personnelle.",
+            ),
+        ),
+        ChangelogEntry(
+            version = "1.9.0",
+            date = "2026-12-18",
+            items = listOf(
+                "Raccourcis, tuile des réglages rapides et couleurs du système.",
+                "Thème Material You optionnel sans perdre l'identité ORBIT.",
+            ),
+        ),
+    )
+
+    fun latest(): ChangelogEntry = entries.first()
+}

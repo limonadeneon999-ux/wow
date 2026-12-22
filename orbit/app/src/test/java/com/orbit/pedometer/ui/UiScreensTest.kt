@@ -27,6 +27,7 @@ import com.orbit.pedometer.ui.screens.HomeScreen
 import com.orbit.pedometer.ui.screens.SettingsScreen
 import com.orbit.pedometer.ui.screens.StatsScreen
 import com.orbit.pedometer.ui.screens.WelcomeScreen
+import androidx.compose.ui.test.assertCountEquals
 import com.orbit.pedometer.ui.theme.OrbitTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -143,6 +144,59 @@ class UiScreensTest {
         composeRule.mainClock.advanceTimeBy(1_500)
         composeRule.onNodeWithText(context.getString(R.string.stats_title)).assertIsDisplayed()
         composeRule.onAllNodesWithText(Fr.number(15_600)).onFirst().assertIsDisplayed()
+    }
+
+    @Test
+    fun `un avertissement apparait quand Android bloque les notifications`() {
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                SettingsScreen(
+                    state = sampleState(steps = 0, days = emptyList()).copy(
+                        settings = UserSettings(notificationsEnabled = true),
+                        systemNotificationsEnabled = false,
+                    ),
+                    onBack = {},
+                    onSetGoal = {},
+                    onSetTheme = {},
+                    onSetNotifications = {},
+                    onSetStride = {},
+                    onSetPaused = {},
+                    onExport = {},
+                    onDeleteAll = {},
+                    onResetPreferences = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.settings_notifications_blocked))
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `aucun avertissement quand les notifications sont autorisees`() {
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                SettingsScreen(
+                    state = sampleState(steps = 0, days = emptyList()).copy(
+                        settings = UserSettings(notificationsEnabled = true),
+                        systemNotificationsEnabled = true,
+                    ),
+                    onBack = {},
+                    onSetGoal = {},
+                    onSetTheme = {},
+                    onSetNotifications = {},
+                    onSetStride = {},
+                    onSetPaused = {},
+                    onExport = {},
+                    onDeleteAll = {},
+                    onResetPreferences = {},
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText(context.getString(R.string.settings_notifications_blocked))
+            .assertCountEquals(0)
     }
 
     @Test

@@ -13,6 +13,8 @@ data class DaySteps(
      * de suivi, redémarrage du capteur). L'interface le signale explicitement.
      */
     val approximate: Boolean = false,
+    /** Horodatage de la dernière écriture pour cette journée (0 si inconnu). */
+    val updatedAtMillis: Long = 0L,
 ) {
     val goalReached: Boolean get() = goal > 0 && steps >= goal
 

@@ -2,6 +2,7 @@ package com.orbit.pedometer.domain
 
 import com.orbit.pedometer.domain.model.DaySteps
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 /** Point d'une série affichée dans un graphique. [hasData] = false → aucune mesure. */
 data class DayPoint(
@@ -179,6 +180,30 @@ class HistoryStats(
             cursor = cursor.minusDays(1)
         }
         return streak
+    }
+
+    /**
+     * Jours écoulés depuis la dernière journée où l'objectif a été atteint.
+     * `null` si l'objectif n'a jamais été atteint : l'application reste neutre
+     * et n'affiche alors aucun compteur.
+     */
+    fun daysSinceLastGoalReached(): Int? {
+        val last = sortedDays.lastOrNull { it.goalReached } ?: return null
+        return ChronoUnit.DAYS.between(last.date, today).toInt().coerceAtLeast(0)
+    }
+
+    /** Journées consécutives sans objectif atteint, en terminant aujourd'hui. */
+    fun consecutiveDaysWithoutGoal(): Int {
+        var cursor = today
+        var count = 0
+        while (true) {
+            val record = byDate[cursor]
+            if (record == null || record.goalReached) break
+            count++
+            cursor = cursor.minusDays(1)
+            if (count > sortedDays.size + 1) break
+        }
+        return count
     }
 
     companion object {

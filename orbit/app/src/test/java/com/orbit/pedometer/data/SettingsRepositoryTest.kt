@@ -27,13 +27,16 @@ class SettingsRepositoryTest {
 
     private lateinit var scope: CoroutineScope
     private lateinit var repository: SettingsRepository
+    private lateinit var storeFile: File
+    private lateinit var store: androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>
 
     @Before
     fun setUp() {
         scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val store = PreferenceDataStoreFactory.create(
+        storeFile = File(tempFolder.newFolder(), "orbit.preferences_pb")
+        store = PreferenceDataStoreFactory.create(
             scope = scope,
-            produceFile = { File(tempFolder.newFolder(), "orbit.preferences_pb") },
+            produceFile = { storeFile },
         )
         repository = SettingsRepository(store)
     }
@@ -106,5 +109,25 @@ class SettingsRepositoryTest {
         assertEquals(ThemeMode.DARK, settings.theme)
         assertTrue(settings.notificationsEnabled)
         assertFalse(settings.onboardingSeen)
+    }
+
+    @Test
+    fun `l objectif saisi est relu par une nouvelle instance du depot`() = runBlocking {
+        repository.setDailyGoal(11_250)
+
+        val reopened = SettingsRepository(store)
+        assertEquals(11_250, reopened.current().dailyGoal)
+        assertTrue("les préférences doivent être écrites sur disque", storeFile.length() > 0L)
+    }
+
+    @Test
+    fun `la pause memorise son instant et l efface a la reprise`() = runBlocking {
+        repository.setTrackingPaused(true, atMillis = 1_700_000_000_000L)
+        assertTrue(repository.current().trackingPaused)
+        assertEquals(1_700_000_000_000L, repository.current().pausedAtMillis)
+
+        repository.setTrackingPaused(false, atMillis = 1_700_000_100_000L)
+        assertFalse(repository.current().trackingPaused)
+        assertEquals(0L, repository.current().pausedAtMillis)
     }
 }
