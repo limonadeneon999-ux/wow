@@ -1,11 +1,16 @@
 package com.orbit.pedometer.data.export
 
+import com.orbit.pedometer.data.prefs.UserSettings
+import com.orbit.pedometer.domain.model.DaySteps
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CsvExporterTest {
+
+
 
     @Test
     fun `le nom horodate reste sur et lisible`() {
@@ -14,6 +19,27 @@ class CsvExporterTest {
         listOf('/', '\\', ':', '*', '?', '"', '<', '>', '|').forEach { forbidden ->
             assertFalse("caractère interdit $forbidden", name.contains(forbidden))
         }
+    }
+
+    @Test
+    fun `un export vide ne contient que l en tete`() {
+        val csv = CsvExporter.build(emptyList(), UserSettings())
+        assertEquals('\uFEFF'.toString() + CsvExporter.HEADER, csv)
+        assertEquals(1, csv.lines().count { it.isNotBlank() })
+    }
+
+    @Test
+    fun `un export partiel marque les journees estimees`() {
+        val days = listOf(
+            DaySteps(date = java.time.LocalDate.parse("2026-12-21"), steps = 9_000, goal = 8_000, activeMillis = 0, approximate = false),
+            DaySteps(date = java.time.LocalDate.parse("2026-12-22"), steps = 3_500, goal = 8_000, activeMillis = 0, approximate = true),
+        )
+        val csv = CsvExporter.build(days, UserSettings(strideMeters = 0.75))
+        val rows = csv.trim().lines()
+        assertEquals(3, rows.size)
+        assertEquals("2026-12-21;9000;8000;oui;6,75;0;non", rows[1])
+        assertEquals("2026-12-22;3500;8000;non;2,63;0;oui", rows[2])
+        assertTrue(csv.startsWith("\uFEFF"))
     }
 
     @Test

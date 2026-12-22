@@ -6,8 +6,8 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 
 ## Progression
 
-- Livrées et vérifiées : **123 / 300**
-- Planifiées et détaillées : **177** (numéros 124 à 300)
+- Livrées et vérifiées : **126 / 300**
+- Planifiées et détaillées : **174** (numéros 127 à 300)
 - Aucune ligne n'est cochée sans preuve.
 
 ## Livrées
@@ -137,12 +137,12 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 | 121 | Capteur réinitialisé à zéro (reclassé : test existant) | `StepCounterEngineTest` | vert |
 | 122 | Valeur de capteur qui recule traitée comme redémarrage (reclassé : test existant) | `StepCounterEngineTest` | vert |
 | 123 | Base volumineuse de dix ans (reclassé : 10 000 journées) | `RobustnessTest` | 32 ms |
+| 124 | Export CSV vide et partiel vérifié | `CsvExporterTest` | 2 tests (en-tête seul, `oui` d'estimation) |
+| 125 | Indicateur « journée incomplète » vérifié par un test d'interface | `HomeScreen` + `InsightsUiTest` | vert |
+| 126 | Contenu CSV extrait en fonction pure (BOM, en-tête, colonnes) | `CsvExporter.build` | testé sans `ContentResolver` |
 
 ## Planifiées
 
-124. Objectif mensuel optionnel
-125. Objectifs adaptatifs proposés (médiane réelle, jamais imposés)
-126. Note personnelle par journée
 127. Étiquettes de journée (travail, vacances, maladie) — local
 128. Export par période (semaine, mois, plage)
 129. Compteur de jours consécutifs sans objectif (ton neutre)
@@ -318,13 +318,13 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 299. Écran de bienvenue au premier lancement
 300. Thème Matériau You en option
 
-## Preuves de la livraison 1.9.1
+## Preuves de la livraison 1.9.2
 
-- `./gradlew :app:testDebugUnitTest --rerun` : **297 tests, 33 classes, 0 échec, 0 ignoré**.
+- `./gradlew :app:testDebugUnitTest --rerun` : **300 tests, 33 classes, 0 échec, 0 ignoré**.
 - `./gradlew :app:lintDebug` (après corrections) : **0 erreur**, 134 avertissements, aucun sur les fichiers ajoutés en 1.9 (`grep` sur le rapport).
 - `./gradlew :app:assembleDebug` puis `zipalign -c 4` : OK ; `apksigner verify` : schéma v2 OK.
-- APK : `dist/ORBIT-Pedometer-debug.apk`, 38 550 648 octets, version 1.9.1 (code 12),
-  SHA-256 `6ce8f3be95f1e05e53fdb03ddac1e7a6a9c1c607c4033c09dc6160ecfd466568`.
+- APK : `dist/ORBIT-Pedometer-debug.apk`, 38 550 644 octets, version 1.9.2 (code 13),
+  SHA-256 `77f46f245968022254d12ce00f82772a284e229fd95636ab64721bd26ba568e4`.
 - `aapt2 dump xmltree` sur l'APK : `PauseTileService`, permission
   `BIND_QUICK_SETTINGS_TILE` et action `QS_TILE` présentes ; `OrbitShortcuts`
   présent dans les dex livrés.

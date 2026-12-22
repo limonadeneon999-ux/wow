@@ -455,3 +455,13 @@ signature v2 et alignement vérifiés.
 - Tests : **297 / 33 classes**, 0 échec. Délai de 12 tests du ViewModel porté à 15 s
   (échec intermittent de 5 s sous charge de la suite complète, jamais seul).
 - APK 1.9.1 : 38 550 648 octets, SHA-256 `6ce8f3be95f1e05e53fdb03ddac1e7a6a9c1c607c4033c09dc6160ecfd466568`.
+
+### Complément 1.9.2
+
+- `CsvExporter.build` : contenu CSV extrait en fonction pure (BOM, en-tête, colonnes),
+  testé sans `ContentResolver` ; l'export réel utilise la même fonction.
+- Deux tests ajoutés : export vide (en-tête seul) et export partiel (colonne `estimation` = oui).
+- Un test d'interface vérifie que l'annotation « Certaines heures ont été estimées » apparaît
+  réellement sur l'accueil pour une journée estimée.
+- Suite complète : **300 tests / 33 classes, 0 échec**.
+- APK 1.9.2 : 38 550 644 octets, SHA-256 `77f46f245968022254d12ce00f82772a284e229fd95636ab64721bd26ba568e4`.

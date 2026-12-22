@@ -460,4 +460,14 @@ class InsightsUiTest {
             .performClick()
         assertEquals(true, reduce)
     }
+
+    @Test
+    fun `une journee estimee est signalee explicitement`() {
+        val estimee = DaySteps(today, 5_000, 10_000, activeMillis = 0, approximate = true)
+        home(state(listOf(estimee)))
+
+        composeRule
+            .onNodeWithText("Certaines heures ont été estimées", substring = true)
+            .assertExists()
+    }
 }
