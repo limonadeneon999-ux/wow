@@ -120,3 +120,96 @@ Nouveaux tests :
   radar et le dit.
 - Si OpenStreetMap limite le débit (politique d'usage), la carte peut
   afficher des tuiles manquantes ; l'application reste fonctionnelle.
+
+---
+
+# Journal — V1.2 « durcissement » (même branche)
+
+Passe de fiabilité et d’accessibilité, sans nouvelle fonctionnalité visible.
+Tout ce qui suit a été exécuté dans ce conteneur ; les sorties sont réelles.
+
+## Phase A — Défauts trouvés et corrigés
+
+| Défaut réel | Correctif | Test qui le prouve |
+|---|---|---|
+| Temps en mouvement crédité deux fois (GPS + pas) → total > durée de la marche | un seul repère `lastCreditAt`, `creditMovement()` | `WalkSessionTrackerTest` (17) |
+| Pas effectués pendant une pause rattrapés à la reprise | `lastRawSteps` avancé pendant la pause | `WalkSessionTrackerTest` |
+| Après redémarrage, pas cumulés présentés comme exacts | `approximate = true` → interface affiche « estimé » | `StepCounterEngineTest` (19) |
+| Brouillon de marche écrit en place (fichier corrompu possible) | `.tmp` + renommage atomique, `begin()` propre, `clear()` complet | `WalkDraftStoreTest` (7) |
+| Lecture disque du brouillon sur le fil principal | `withContext(Dispatchers.IO)` | `OrbitViewModelTest` (7) |
+| Lectures de capteur identiques ouvrant une transaction Room | dernière valeur mémorisée, remise à zéro à la reprise | revue de code + service |
+| Règle du bilan du soir non testable (dans le service) | extraite dans `SummaryPolicy` | `SummaryPolicyTest` (5) |
+| Migration Room 1→3 / 2→3 cassée (`movingMillis` → `movingMs`) | SQL corrigé + test sur le schéma réel | `MigrationTest` (2) |
+| Widget rafraîchi toutes les 15 s | plafonné à 1×/min | `OrbitWidgetProviderTest` (5) |
+
+## Phase B — Accessibilité (mesurée puis corrigée)
+
+L’audit `UiAuditTest` vérifie maintenant, sur 7 écrans × 2 thèmes : débordement
+horizontal, zones tactiles ≥ 48 dp, actions annoncées à TalkBack.
+
+Défauts trouvés par cet audit, tous corrigés :
+
+- `IconButton` Material 3 : zone cliquable réelle de **40 dp** → remplacé par
+  `OrbitIconButton` (48 dp) pour le retour des paramètres et les flèches de mois ;
+- cellules du calendrier : 40 dp → zone tactile sur toute la colonne (48,4 dp) ;
+- puces d’objectif : 24 × 27 dp → 56 × 48 dp ;
+- sélecteur Carte/Radar : 30 × 32 dp → 64 × 48 dp ;
+- **les deux interrupteurs étaient annoncés « interrupteur » sans libellé** →
+  ligne entière `toggleable` (`Role.Switch`), libellé et état annoncés ensemble.
+
+Résultat du rapport `app/build/reports/ui-audit.txt` : 14 passes, **0
+débordement**, **0 zone tactile visible sous 48 dp**, **0 action sans libellé**.
+
+## Phase C — Tests (réel)
+
+```
+$ ./gradlew :app:testDebugUnitTest
+178 tests, 23 classes, 0 échec, 0 ignoré   (146 avant cette passe)
+```
+
+## Phase D — Sécurité et dépendances (réel)
+
+Voir le détail complet dans `docs/DEPENDANCES-SECURITE.md`.
+
+- Résolution des artefacts : 92 dans `releaseRuntimeClasspath`, 96 dans le
+  classpath debug, 147 dans le classpath de test.
+- Recherche OSV (`api.osv.dev`, base GHSA + NVD) : **0 vulnérabilité connue
+  dans le périmètre livré**. 6 avis existent uniquement dans les bibliothèques
+  de test (BouncyCastle 1.78.1, Guava 33.3.1-jre, tirées par Robolectric) :
+  aucun de ces artefacts n’est dans l’APK (vérifié par `grep` sur les
+  coordonnées résolues et par inspection des `classes*.dex`).
+- Licences : 93 Apache-2.0, 2 BSD-2-Clause (MapLibre), 1 artefact sans clause
+  (`listenablefuture` stub de 3 Ko). Aucune licence copyleft.
+- Permissions : 11 + la permission de signature générée par AndroidX. Chacune
+  est justifiée par une fonction visible ; `ACCESS_WIFI_STATE` vient de
+  MapLibre (référence `WifiManager` prouvée dans `classes15.dex`) et reste une
+  permission normale.
+- Composants exportés du manifeste release : `MainActivity`, le widget et
+  `BootReceiver` (filtre d’actions, aucun extra lu) ; `ProfileInstallReceiver`
+  est protégé par `android.permission.DUMP`. Les activités d’outillage
+  (`PreviewActivity`, `ComponentActivity`) n’existent que dans le manifeste
+  debug.
+- `usesCleartextTraffic=false`, `allowBackup=false`, aucun SDK de suivi ou de
+  publicité dans le classpath livré.
+
+## Phase E — APK (réel)
+
+```
+$ ./gradlew :app:assembleDebug            → BUILD SUCCESSFUL
+$ apksigner verify --verbose --print-certs dist/ORBIT-Pedometer-debug.apk
+Verifies ; v2 : true ; 1 signataire
+CN=Android Debug, SHA-256 42ab0b6c480573c4774107de8445522143c6afc302b15783cf8a47396944e7db
+$ zipalign -c -v 4 dist/ORBIT-Pedometer-debug.apk   → Verification succesful
+$ sha256sum -c dist/SHA256SUMS                      → ORBIT-Pedometer-debug.apk: OK
+```
+
+- Version : **1.2.0 (code 3)**, `minSdk` 26, `targetSdk` 35
+- Taille : 38 443 036 octets, ABIs `arm64-v8a` + `x86_64`
+- SHA-256 : `b0761b0cad30edf2c25bafcca776ee14eb7aededb5d673ef3d5f28115599c98e`
+
+## Limites (inchangées)
+
+- Aucun appareil physique ni émulateur (pas de `/dev/kvm`) : le comptage
+  écran éteint, le GPS réel, le rendu des tuiles et la batterie restent à
+  valider sur un Pixel 8 standard.
+- L’APK livré est un build `debug` : signature de debug, `debuggable=true`.

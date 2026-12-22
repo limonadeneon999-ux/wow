@@ -174,6 +174,28 @@ L'audit d'interface écrit un rapport dans `app/build/reports/ui-audit.txt`.
 - Export CSV uniquement à la demande, vers le fichier choisi par
   l'utilisateur.
 
+## 7 bis. Dépendances, licences et sécurité
+
+L'audit complet, avec les commandes et les sorties, est dans
+[`docs/DEPENDANCES-SECURITE.md`](docs/DEPENDANCES-SECURITE.md).
+
+- **Vulnérabilités connues dans l'APK : 0.** Les 92 artefacts réellement
+  embarqués (`releaseRuntimeClasspath`) ont été interrogés dans la base OSV
+  (GitHub Security Advisories + NVD).
+- 6 avis existent dans des bibliothèques **de test seulement**
+  (BouncyCastle 1.78.1 et Guava 33.3.1-jre, tirées par Robolectric) : aucun
+  de ces artefacts n'est dans l'APK, ce qui est vérifié par inspection des
+  `classes*.dex`.
+- **Licences** : 93 Apache-2.0, 2 BSD-2-Clause (MapLibre), 1 *stub* Google
+  sans clause. Aucune licence copyleft.
+- **Permissions** : 11 permissions (plus une permission de signature générée
+  par AndroidX), chacune justifiée par une fonction
+  visible (capteur, mode marche, notifications, redémarrage, tuiles). Aucune
+  permission de contacts, stockage, caméra, micro ou calendrier.
+- **Signature de l'APK** : `apksigner verify` → OK, schéma v2, une clé
+  (clé de debug Android pour ce build `debug`) ; `zipalign` → OK ;
+  `sha256sum -c dist/SHA256SUMS` → OK.
+
 ---
 
 ## 8. Version
