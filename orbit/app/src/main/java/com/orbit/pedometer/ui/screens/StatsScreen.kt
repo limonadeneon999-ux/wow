@@ -377,6 +377,9 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             Insights.monthProjection(stats, YearMonth.from(state.today), state.today)
         }
         val variability = remember(stats.days) { Insights.stepVariability(stats.days) }
+        val recordsThisMonth = remember(stats.days, state.today) {
+            Insights.newRecordsIn(stats.days, YearMonth.from(state.today))
+        }
 
         if (bestWeek != null || mostActive != null || projection != null || variability != null) {
             OrbitCard {
@@ -407,6 +410,20 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                     KeyValueRow(
                         label = stringResource(R.string.markers_variability),
                         value = stringResource(R.string.markers_variability_value, Fr.number(it)),
+                    )
+                }
+                if (recordsThisMonth > 0) {
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_records_month),
+                        value = Fr.number(recordsThisMonth.toLong()),
+                    )
+                }
+                if (stats.totalSteps > 0L) {
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_total),
+                        value = Fr.compactNumber(stats.totalSteps),
                     )
                 }
             }

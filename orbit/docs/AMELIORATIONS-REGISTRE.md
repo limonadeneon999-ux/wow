@@ -6,8 +6,8 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 
 ## Progression
 
-- Livrées et vérifiées : **81 / 300**
-- Planifiées et détaillées : **219** (numéros 82 à 300)
+- Livrées et vérifiées : **87 / 300**
+- Planifiées et détaillées : **213** (numéros 88 à 300)
 - Aucune ligne n'est cochée sans preuve.
 
 ## Livrées
@@ -87,242 +87,248 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 | 71 | Réglage « Contraste élevé » appliqué à tout le thème | `SettingsScreen + Theme` | InsightsUiTest |
 | 72 | Nom d'export horodaté, sans caractère interdit | `CsvExporter.suggestedName` | CsvExporterTest |
 | 73 | En-têtes de section lus en casse normale par TalkBack | `SectionHeader` | UiAuditTest |
-| 74 | Synthèse des sept derniers jours en une phrase | `Insights.weekSummary` | InsightsTest |
-| 75 | Meilleure semaine glissante avec ses dates | `Insights.bestWeekRange` | InsightsTest |
-| 76 | Jour de la semaine le plus actif | `Insights.mostActiveWeekday` | InsightsTest |
-| 77 | Projection du mois au-delà de sept journées mesurées | `Insights.monthProjection` | InsightsTest |
-| 78 | Variabilité des journées (écart-type arrondi) | `Insights.stepVariability` | InsightsTest |
-| 79 | Répartition en quatre tranches d'objectif | `Insights.goalBands` | InsightsTest |
-| 80 | Carte « Cette semaine » + carte « Repères » dans les statistiques | `StatsScreen` | InsightsUiTest |
-| 81 | 6 tests domaine + 1 test d'interface supplémentaires | `InsightsTest / InsightsUiTest` | verts |
+| 74 | Records battus dans le mois, calculés chronologiquement | `Insights.newRecordsIn` | InsightsTest |
+| 75 | Ligne « Records battus ce mois » dans les repères | `StatsScreen` | InsightsUiTest |
+| 76 | Ligne « Depuis le début » (total cumulé) | `StatsScreen` | InsightsUiTest |
+| 77 | Bouton « Aujourd'hui » contextuel dans l'historique | `HistoryScreen` | InsightsUiTest |
+| 78 | Message neutre au-delà de 150 % de l'objectif | `Fr.dayMessage` | DomainTest |
+| 79 | FAQ de cinq questions dépliables dans les paramètres | `SettingsScreen` | InsightsUiTest |
+| 80 | Synthèse des sept derniers jours en une phrase | `Insights.weekSummary` | InsightsTest |
+| 81 | Meilleure semaine glissante avec ses dates | `Insights.bestWeekRange` | InsightsTest |
+| 82 | Jour de la semaine le plus actif | `Insights.mostActiveWeekday` | InsightsTest |
+| 83 | Projection du mois au-delà de sept journées mesurées | `Insights.monthProjection` | InsightsTest |
+| 84 | Variabilité des journées (écart-type arrondi) | `Insights.stepVariability` | InsightsTest |
+| 85 | Répartition en quatre tranches d'objectif | `Insights.goalBands` | InsightsTest |
+| 86 | Carte « Cette semaine » + carte « Repères » dans les statistiques | `StatsScreen` | InsightsUiTest |
+| 87 | 6 tests domaine + 1 test d'interface supplémentaires | `InsightsTest / InsightsUiTest` | verts |
 
 ## Planifiées
 
-82. Carte « Aujourd'hui » repliable sur l'accueil
-83. Écran détail d'une réussie (illustration + condition chiffrée)
-84. Squelette de chargement (shimmer) au premier démarrage
-85. États d'erreur explicites avec action « Réessayer »
-86. Pastille de la réussie la plus proche sur l'accueil
-87. Widget 2×1 compact (pas + anneau)
-88. Widget « série » séparé
-89. Écran paysage en 2 colonnes
-90. Rail de navigation sur tablette / pliable
-91. Thème Matériau You (Android 12+) en option
-92. Choix manuel de la teinte d'accent (cyan, violet, turquoise)
-93. Animation de compteur qui « roule » chiffre par chiffre
-94. Effet de halo au franchissement d'un jalon
-95. Mode « focus » (anneau plein écran, sans cartes)
-96. Écran de bienvenue au premier lancement (3 points)
-97. Bouton « Tout voir » depuis l'accueil vers les statistiques
-98. Info-bulle contextuelle sur la distance estimée
-99. Repliage des explications longues (accordéon)
-100. Animation de l'icône au lancement (splash → accueil)
-101. Illustrations d'état vide par écran (4 dessins distincts)
-102. Granularité d'affichage « pas » / « k pas » configurable
-103. Retour haptique optionnel (jamais, léger, marqué)
-104. Comparaison année sur année (même mois)
-105. Série record avec sa plage de dates
-106. Corrélation week-end / semaine
-107. Jour le moins actif (ton neutre)
-108. Objectif mensuel optionnel
-109. Objectifs adaptatifs proposés (médiane réelle, jamais imposés)
-110. Note personnelle par journée
-111. Étiquettes de journée (travail, vacances, maladie) — local
-112. Export par période (semaine, mois, plage)
-113. Compteur de jours consécutifs sans objectif (ton neutre)
-114. Fréquence d'atteinte de l'objectif sur 30 jours
-115. Médiane mobile sur 7 jours
-116. Graphique en aire avec moyenne mobile optionnelle
-117. Ligne d'objectif ajustable visuellement
-118. Annotation du record sur l'historique
-119. Zoom sur une semaine depuis l'historique
-120. Comparaison de deux journées choisies
-121. Indicateur « journée incomplète » explicite
-122. Badge « 10 000 pas » avec animation dédiée
-123. Total cumulé depuis l'installation
-124. Meilleur mois (total)
-125. Meilleur trimestre (total)
-126. Écart à la moyenne par jour de la semaine
-127. Tendance sur 7 jours (moyenne mobile signée)
-128. Répartition des réussites débloquées par mois
-129. Traduction anglaise complète (values-en)
-130. Traduction espagnole (values-es)
-131. TalkBack : annonce du changement de valeur de l'anneau
-132. TalkBack : descriptions sur tous les graphiques restants
-133. TalkBack : ordre de lecture explicite sur l'accueil
-134. TalkBack : action « suspendre le suivi » depuis la notification
-135. Taille de police 3× (audit au-delà de 2×)
-136. Commutateur interne « réduire les animations »
-137. Respect de « supprimer les animations » système sur tous les composants
-138. Fiches de vérification des zones tactiles par écran
-139. Libellés de boutons sans icône seule
-140. Descriptions d'images pour les illustrations vides
-141. Navigation clavier / commutateur (focus visible)
-142. Sémantique stateDescription sur l'anneau
-143. Annonce du franchissement d'objectif via TalkBack
-144. Captures de vérification à 200 % de police
-145. Localisation des formats de nombres par locale
-146. Sélecteur de langue dans les paramètres (Android 13)
-147. Tests de migration Room 1→5
-148. Test de reprise après kill du service
-149. Test de changement de fuseau horaire
-150. Test d'horloge murale modifiée (recul)
-151. Test de capteur réinitialisé à zéro
-152. Test de valeur de capteur qui recule
-153. Test de double capteur (compteur + détecteur)
-154. Test de très longue absence (6 mois)
-155. Test base volumineuse (10 ans)
-156. Test de rotation d'écran
-157. Test de processus tué pendant une marche
-158. Test d'export CSV vide / partiel
-159. Test d'import (si livré)
-160. Sauvegarde locale chiffrée (SAF)
-161. Export JSON complet + import
-162. Journal de diagnostic exportable (sans données personnelles)
-163. Vérification StrictMode en debug
-164. Vérification des bornes de date (DST)
-165. Test de 29 février
-166. Test de semaine à cheval sur deux mois
-167. Test de l'anneau à 0 pas et 1 000 000 pas
-168. Test de foulée aux bornes (0,40 / 1,20)
-169. Test de préférences corrompues
-170. Restauration après effacement des données
-171. Test du widget après minuit
-172. Test de la notification après redémarrage
-173. Test du compteur quand l'objectif change
-174. Test de la suppression totale (aucune donnée résiduelle)
-175. Contrôle d'intégrité de la base au démarrage
-176. Nettoyage des brouillons orphelins
-177. Limitation de taille de l'historique configurable
-178. Politique de rétention (purge > 5 ans) optionnelle
-179. Test d'occupation mémoire de l'historique
-180. Détection de capteur non fiable (valeurs aberrantes)
-181. Test de permission révoquée en cours d'usage
-182. Test du service tué par le système + redémarrage
-183. Macrobenchmark de démarrage (appareil)
-184. Baseline profile + vérification
-185. Mesure Batterystats documentée (appareil)
-186. Cache des calculs d'historique (mémoïsation)
-187. Pagination de l'historique si volumineux
-188. R8 + ressources rétrécies en release
-189. Éviter les recompositions de l'anneau quand l'état ne change pas
-190. Débounce des écritures de préférences
-191. Batching des insertions Room
-192. Index Room sur la date
-193. Requêtes EXPLAIN vérifiées
-194. Test de 10 000 journées en moins de 100 ms
-195. Test statique « aucune alarme / aucun wakelock »
-196. Vérification de la minification (release)
-197. Suppression des logs en release
-198. Mode strict sur les accès disque du fil principal
-199. Test de rotation pendant une marche
-200. Test de bascule clair/sombre pendant l'animation
-201. Écran « À propos » détaillé (licences, sources, version)
-202. Liste des bibliothèques et licences dans l'app
-203. Politique de confidentialité accessible depuis l'app
-204. FAQ courte (5 questions)
-205. Rappel du soir configurable
-206. Rappel actif seulement si l'objectif n'est pas atteint
-207. Notification : action « suspendre 1 h »
-208. Notification : action « ouvrir les statistiques »
-209. Icône de notification monochrome adaptatif
-210. Widget : appui long pour suspendre
-211. Test du rafraîchissement du widget à minuit
-212. Raccourci d'application « Statistiques »
-213. Raccourci « Suspendre / Reprendre »
-214. Tuile « Réglages rapides » pour suspendre
-215. Écran de maintenance (recalcul d'index)
-216. Réinitialiser seulement les préférences
-217. Réinitialiser seulement l'historique
-218. Test de l'avertissement avant suppression totale
-219. Export vers un dossier choisi (SAF)
-220. Partage du CSV via la feuille Android
-221. Import CSV (aller-retour)
-222. Mode démonstration explicite et isolé (jamais en production)
-223. Écran de changelog dans l'app
-224. Bannière de nouvelle version (hors ligne, manuelle)
-225. Build release signé (clé de test) + R8
-226. Bundle AAB + test interne
-227. CI GitHub Actions : tests + lint + APK
-228. Publication d'artefacts versionnés
-229. Notes de version générées depuis git
-230. Vérification des licences en CI
-231. Scan OSV en CI
-232. Lint Android bloquant en CI
-233. ktlint
-234. Rapport de couverture
-235. Badges README (tests, version)
-236. Captures d'écran automatiques des écrans
-237. Guide d'installation Pixel 8 (ADB)
-238. Guide de contribution
-239. Conventions de code documentées
-240. Détection de marche automatique (activité + cadence)
-241. Pause automatique à l'arrêt (marche)
-242. Reprise automatique
-243. Ajustement de la distance de marche par GPS en fin de parcours
-244. Résumé de marche partageable en texte
-245. Mini-carte statique du tracé dans l'historique
-246. Export GPX des tracés
-247. Suppression d'une marche
-248. Renommage d'une marche
-249. Filtre des marches par période
-250. Cadence moyenne (pas/min) pendant la marche
-251. Alerte « marche très longue » (optionnelle)
-252. Mode économie pendant la marche (GPS moins fréquent)
-253. Vérification du capteur STEP_DETECTOR en complément
-254. Arbitrage automatique entre capteurs
-255. Journal du capteur (debug) exportable
-256. Procédure de test matériel documentée
-257. Procédure de test sur Pixel 8 réel
-258. Protocole de mesure du pas à pas
-259. Test des appareils sans capteur
-260. Gestion de la permission refusée en boucle
-261. Message si le suivi est suspendu depuis longtemps
-262. Rappel après 3 jours sans données
-263. Détection d'horloge incohérente (pas négatifs)
-264. Protection contre les valeurs de capteur absurdes (> 200 000 pas/jour)
-265. Arrondi cohérent partout (pas entiers)
-266. Vérification des unités (km/m) sur tous les écrans
-267. Documentation du protocole de mesure de la foulée
-268. Checklist finale de livraison
-269. Widget : indicateur « série » dans la ligne d'en-tête
-270. Écran À propos : empreinte SHA-256 de l'APK installé
-271. Paramètres : taille du stockage utilisé (jours, octets)
-272. Accueil : rappel « suivi suspendu depuis X heures »
-273. Accueil : message neutre si objectif dépassé de plus de 50 %
-274. Statistiques : carte « régularité » (jours mesurés sur 30)
-275. Statistiques : mini-résumé des 7 derniers jours en une phrase
-276. Tests : audit de contraste automatique sur les deux thèmes
-277. Tests : vérification qu'aucun écran n'affiche moins de 4 textes
-278. Tests : export texte de l'arbre de sémantique pour revue
-279. Robustesse : état vide + permission refusée simultanés
-280. Robustesse : widget quand l'objectif change
-281. Robustesse : série avec un jour manquant au milieu
-282. Docs : schéma d'architecture (mermaid) à jour
-283. Docs : guide de dépannage (capteur, permission, batterie)
-284. Build : script tools/build-apk.sh reproductible et documenté
-285. Livraison : manifeste de version avec empreintes et dates
-286. Revue finale : checklist de livraison signée
-287. Widget : ligne « série » dans l'en-tête
-288. Écran À propos : empreinte SHA-256 affichée
-289. Paramètres : taille du stockage (jours, octets)
-290. Accueil : message neutre si objectif dépassé de plus de 50 %
-291. Statistiques : résumé des 7 derniers jours en une phrase
-292. Mode « focus » plein écran
-293. Écran de bienvenue au premier lancement
-294. Thème Matériau You en option
-295. Choix de la teinte d'accent
-296. Widget 2×1 compact
-297. Widget « série » séparé
-298. Écran paysage en deux colonnes
-299. Rail de navigation tablette
-300. Journal de diagnostic exportable
+88. Carte « Aujourd'hui » repliable sur l'accueil
+89. Écran détail d'une réussie (illustration + condition chiffrée)
+90. Squelette de chargement (shimmer) au premier démarrage
+91. États d'erreur explicites avec action « Réessayer »
+92. Pastille de la réussie la plus proche sur l'accueil
+93. Widget 2×1 compact (pas + anneau)
+94. Widget « série » séparé
+95. Écran paysage en 2 colonnes
+96. Rail de navigation sur tablette / pliable
+97. Thème Matériau You (Android 12+) en option
+98. Choix manuel de la teinte d'accent (cyan, violet, turquoise)
+99. Animation de compteur qui « roule » chiffre par chiffre
+100. Effet de halo au franchissement d'un jalon
+101. Mode « focus » (anneau plein écran, sans cartes)
+102. Écran de bienvenue au premier lancement (3 points)
+103. Bouton « Tout voir » depuis l'accueil vers les statistiques
+104. Info-bulle contextuelle sur la distance estimée
+105. Repliage des explications longues (accordéon)
+106. Animation de l'icône au lancement (splash → accueil)
+107. Illustrations d'état vide par écran (4 dessins distincts)
+108. Granularité d'affichage « pas » / « k pas » configurable
+109. Retour haptique optionnel (jamais, léger, marqué)
+110. Comparaison année sur année (même mois)
+111. Série record avec sa plage de dates
+112. Corrélation week-end / semaine
+113. Jour le moins actif (ton neutre)
+114. Objectif mensuel optionnel
+115. Objectifs adaptatifs proposés (médiane réelle, jamais imposés)
+116. Note personnelle par journée
+117. Étiquettes de journée (travail, vacances, maladie) — local
+118. Export par période (semaine, mois, plage)
+119. Compteur de jours consécutifs sans objectif (ton neutre)
+120. Fréquence d'atteinte de l'objectif sur 30 jours
+121. Médiane mobile sur 7 jours
+122. Graphique en aire avec moyenne mobile optionnelle
+123. Ligne d'objectif ajustable visuellement
+124. Annotation du record sur l'historique
+125. Zoom sur une semaine depuis l'historique
+126. Comparaison de deux journées choisies
+127. Indicateur « journée incomplète » explicite
+128. Badge « 10 000 pas » avec animation dédiée
+129. Total cumulé depuis l'installation
+130. Meilleur mois (total)
+131. Meilleur trimestre (total)
+132. Écart à la moyenne par jour de la semaine
+133. Tendance sur 7 jours (moyenne mobile signée)
+134. Répartition des réussites débloquées par mois
+135. Traduction anglaise complète (values-en)
+136. Traduction espagnole (values-es)
+137. TalkBack : annonce du changement de valeur de l'anneau
+138. TalkBack : descriptions sur tous les graphiques restants
+139. TalkBack : ordre de lecture explicite sur l'accueil
+140. TalkBack : action « suspendre le suivi » depuis la notification
+141. Taille de police 3× (audit au-delà de 2×)
+142. Commutateur interne « réduire les animations »
+143. Respect de « supprimer les animations » système sur tous les composants
+144. Fiches de vérification des zones tactiles par écran
+145. Libellés de boutons sans icône seule
+146. Descriptions d'images pour les illustrations vides
+147. Navigation clavier / commutateur (focus visible)
+148. Sémantique stateDescription sur l'anneau
+149. Annonce du franchissement d'objectif via TalkBack
+150. Captures de vérification à 200 % de police
+151. Localisation des formats de nombres par locale
+152. Sélecteur de langue dans les paramètres (Android 13)
+153. Tests de migration Room 1→5
+154. Test de reprise après kill du service
+155. Test de changement de fuseau horaire
+156. Test d'horloge murale modifiée (recul)
+157. Test de capteur réinitialisé à zéro
+158. Test de valeur de capteur qui recule
+159. Test de double capteur (compteur + détecteur)
+160. Test de très longue absence (6 mois)
+161. Test base volumineuse (10 ans)
+162. Test de rotation d'écran
+163. Test de processus tué pendant une marche
+164. Test d'export CSV vide / partiel
+165. Test d'import (si livré)
+166. Sauvegarde locale chiffrée (SAF)
+167. Export JSON complet + import
+168. Journal de diagnostic exportable (sans données personnelles)
+169. Vérification StrictMode en debug
+170. Vérification des bornes de date (DST)
+171. Test de 29 février
+172. Test de semaine à cheval sur deux mois
+173. Test de l'anneau à 0 pas et 1 000 000 pas
+174. Test de foulée aux bornes (0,40 / 1,20)
+175. Test de préférences corrompues
+176. Restauration après effacement des données
+177. Test du widget après minuit
+178. Test de la notification après redémarrage
+179. Test du compteur quand l'objectif change
+180. Test de la suppression totale (aucune donnée résiduelle)
+181. Contrôle d'intégrité de la base au démarrage
+182. Nettoyage des brouillons orphelins
+183. Limitation de taille de l'historique configurable
+184. Politique de rétention (purge > 5 ans) optionnelle
+185. Test d'occupation mémoire de l'historique
+186. Détection de capteur non fiable (valeurs aberrantes)
+187. Test de permission révoquée en cours d'usage
+188. Test du service tué par le système + redémarrage
+189. Macrobenchmark de démarrage (appareil)
+190. Baseline profile + vérification
+191. Mesure Batterystats documentée (appareil)
+192. Cache des calculs d'historique (mémoïsation)
+193. Pagination de l'historique si volumineux
+194. R8 + ressources rétrécies en release
+195. Éviter les recompositions de l'anneau quand l'état ne change pas
+196. Débounce des écritures de préférences
+197. Batching des insertions Room
+198. Index Room sur la date
+199. Requêtes EXPLAIN vérifiées
+200. Test de 10 000 journées en moins de 100 ms
+201. Test statique « aucune alarme / aucun wakelock »
+202. Vérification de la minification (release)
+203. Suppression des logs en release
+204. Mode strict sur les accès disque du fil principal
+205. Test de rotation pendant une marche
+206. Test de bascule clair/sombre pendant l'animation
+207. Écran « À propos » détaillé (licences, sources, version)
+208. Liste des bibliothèques et licences dans l'app
+209. Politique de confidentialité accessible depuis l'app
+210. FAQ courte (5 questions)
+211. Rappel du soir configurable
+212. Rappel actif seulement si l'objectif n'est pas atteint
+213. Notification : action « suspendre 1 h »
+214. Notification : action « ouvrir les statistiques »
+215. Icône de notification monochrome adaptatif
+216. Widget : appui long pour suspendre
+217. Test du rafraîchissement du widget à minuit
+218. Raccourci d'application « Statistiques »
+219. Raccourci « Suspendre / Reprendre »
+220. Tuile « Réglages rapides » pour suspendre
+221. Écran de maintenance (recalcul d'index)
+222. Réinitialiser seulement les préférences
+223. Réinitialiser seulement l'historique
+224. Test de l'avertissement avant suppression totale
+225. Export vers un dossier choisi (SAF)
+226. Partage du CSV via la feuille Android
+227. Import CSV (aller-retour)
+228. Mode démonstration explicite et isolé (jamais en production)
+229. Écran de changelog dans l'app
+230. Bannière de nouvelle version (hors ligne, manuelle)
+231. Build release signé (clé de test) + R8
+232. Bundle AAB + test interne
+233. CI GitHub Actions : tests + lint + APK
+234. Publication d'artefacts versionnés
+235. Notes de version générées depuis git
+236. Vérification des licences en CI
+237. Scan OSV en CI
+238. Lint Android bloquant en CI
+239. ktlint
+240. Rapport de couverture
+241. Badges README (tests, version)
+242. Captures d'écran automatiques des écrans
+243. Guide d'installation Pixel 8 (ADB)
+244. Guide de contribution
+245. Conventions de code documentées
+246. Détection de marche automatique (activité + cadence)
+247. Pause automatique à l'arrêt (marche)
+248. Reprise automatique
+249. Ajustement de la distance de marche par GPS en fin de parcours
+250. Résumé de marche partageable en texte
+251. Mini-carte statique du tracé dans l'historique
+252. Export GPX des tracés
+253. Suppression d'une marche
+254. Renommage d'une marche
+255. Filtre des marches par période
+256. Cadence moyenne (pas/min) pendant la marche
+257. Alerte « marche très longue » (optionnelle)
+258. Mode économie pendant la marche (GPS moins fréquent)
+259. Vérification du capteur STEP_DETECTOR en complément
+260. Arbitrage automatique entre capteurs
+261. Journal du capteur (debug) exportable
+262. Procédure de test matériel documentée
+263. Procédure de test sur Pixel 8 réel
+264. Protocole de mesure du pas à pas
+265. Test des appareils sans capteur
+266. Gestion de la permission refusée en boucle
+267. Message si le suivi est suspendu depuis longtemps
+268. Rappel après 3 jours sans données
+269. Détection d'horloge incohérente (pas négatifs)
+270. Protection contre les valeurs de capteur absurdes (> 200 000 pas/jour)
+271. Arrondi cohérent partout (pas entiers)
+272. Vérification des unités (km/m) sur tous les écrans
+273. Documentation du protocole de mesure de la foulée
+274. Checklist finale de livraison
+275. Widget : indicateur « série » dans la ligne d'en-tête
+276. Écran À propos : empreinte SHA-256 de l'APK installé
+277. Paramètres : taille du stockage utilisé (jours, octets)
+278. Accueil : rappel « suivi suspendu depuis X heures »
+279. Accueil : message neutre si objectif dépassé de plus de 50 %
+280. Statistiques : carte « régularité » (jours mesurés sur 30)
+281. Statistiques : mini-résumé des 7 derniers jours en une phrase
+282. Tests : audit de contraste automatique sur les deux thèmes
+283. Tests : vérification qu'aucun écran n'affiche moins de 4 textes
+284. Tests : export texte de l'arbre de sémantique pour revue
+285. Robustesse : état vide + permission refusée simultanés
+286. Robustesse : widget quand l'objectif change
+287. Robustesse : série avec un jour manquant au milieu
+288. Docs : schéma d'architecture (mermaid) à jour
+289. Docs : guide de dépannage (capteur, permission, batterie)
+290. Build : script tools/build-apk.sh reproductible et documenté
+291. Livraison : manifeste de version avec empreintes et dates
+292. Revue finale : checklist de livraison signée
+293. Widget : ligne « série » dans l'en-tête
+294. Écran À propos : empreinte SHA-256 affichée
+295. Paramètres : taille du stockage (jours, octets)
+296. Accueil : message neutre si objectif dépassé de plus de 50 %
+297. Statistiques : résumé des 7 derniers jours en une phrase
+298. Mode « focus » plein écran
+299. Écran de bienvenue au premier lancement
+300. Thème Matériau You en option
 
 ## Réserve (hors décompte des 300)
 
 Idées gardées de côté : déjà satisfaites par le code existant ou trop marginales
 pour compter comme une amélioration livrable.
 
+- Choix de la teinte d'accent
+- Widget 2×1 compact
+- Widget « série » séparé
+- Écran paysage en deux colonnes
+- Rail de navigation tablette
+- Journal de diagnostic exportable
 - Import CSV (aller-retour)
 - Test de migration Room 1→5
 - Test de changement de fuseau horaire

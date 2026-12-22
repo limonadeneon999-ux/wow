@@ -286,4 +286,13 @@ class FormattersTest {
         assertEquals(50_000, com.orbit.pedometer.data.prefs.UserSettings.sanitizeWeeklyGoal(50_000))
         assertEquals(50_000, com.orbit.pedometer.data.prefs.UserSettings.DEFAULT_WEEKLY_GOAL)
     }
+
+    @Test
+    fun `les messages restent neutres au-dela de l objectif`() {
+        assertEquals("Objectif largement dépassé, sans pression", Fr.dayMessage(15_000, 10_000, true))
+        assertEquals("Journée exceptionnelle", Fr.dayMessage(20_000, 10_000, true))
+        assertEquals("Objectif atteint, belle journée", Fr.dayMessage(10_000, 10_000, true))
+        assertEquals("Chaque pas compte", Fr.dayMessage(1_000, 10_000, true))
+        assertEquals("En attente de vos premiers pas", Fr.dayMessage(0, 10_000, false))
+    }
 }

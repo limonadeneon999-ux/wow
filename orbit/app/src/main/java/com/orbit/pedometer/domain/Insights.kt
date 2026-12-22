@@ -129,6 +129,24 @@ object Insights {
     fun goalPercent(steps: Long, goal: Int): Int =
         if (goal <= 0) 0 else ((steps * 100.0) / goal).toInt()
 
+    /**
+     * Journées du mois qui étaient un record absolu au moment où elles ont été
+     * mesurées (comparaison aux seules journées antérieures).
+     */
+    fun newRecordsIn(days: List<DaySteps>, month: YearMonth): Int {
+        val ordered = days.sortedBy { it.date }
+        var best = -1L
+        var count = 0
+        for (day in ordered) {
+            if (day.steps <= 0L) continue
+            if (day.steps > best) {
+                best = day.steps
+                if (YearMonth.from(day.date) == month) count++
+            }
+        }
+        return count
+    }
+
     /** Pas cumulés depuis le lundi de la semaine en cours (bornes ISO). */
     fun weeklyProgress(days: List<DaySteps>, today: LocalDate): Long {
         val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))

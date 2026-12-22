@@ -148,6 +148,19 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                     modifier = Modifier.weight(1f),
                 )
             }
+            Spacer(Modifier.height(8.dp))
+            if (month != currentMonth || selected != state.today) {
+                OrbitButton(
+                    text = stringResource(R.string.history_today_shortcut),
+                    onClick = {
+                        month = currentMonth
+                        selected = state.today
+                    },
+                    filled = false,
+                    icon = null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Spacer(Modifier.height(10.dp))
             val summary = remember(state.stats.days, month) { Insights.monthSummary(state.stats, month) }
             Row(modifier = Modifier.fillMaxWidth()) {

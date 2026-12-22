@@ -406,4 +406,19 @@ class InsightsTest {
         assertEquals(120, Insights.weeklyPercent(60_000, 50_000))
         assertEquals(0, Insights.weeklyPercent(1_000, 0))
     }
+
+    @Test
+    fun `les records du mois ne comptent que les progressions reelles`() {
+        val days = listOf(
+            day("2026-11-30", 9_000),
+            day("2026-12-01", 5_000), // pas un record (9000 déjà fait)
+            day("2026-12-02", 12_000), // record
+            day("2026-12-03", 12_000), // égalité : pas un nouveau record
+            day("2026-12-04", 15_000), // record
+            day("2026-12-05", 0), // ignoré
+        )
+        assertEquals(2, Insights.newRecordsIn(days, YearMonth.parse("2026-12")))
+        assertEquals(1, Insights.newRecordsIn(days, YearMonth.parse("2026-11")))
+        assertEquals(0, Insights.newRecordsIn(emptyList(), YearMonth.parse("2026-12")))
+    }
 }

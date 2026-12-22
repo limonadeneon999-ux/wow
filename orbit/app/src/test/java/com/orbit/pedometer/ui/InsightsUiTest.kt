@@ -329,4 +329,57 @@ class InsightsUiTest {
         composeRule.onNode(hasText("Contraste élevé", substring = true)).performClick()
         assertEquals(true, contrast)
     }
+
+    @Test
+    fun `l historique propose de revenir a aujourd hui`() {
+        val days = listOf(day(0, 9_000), day(1, 7_000))
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) { HistoryScreen(state = state(days)) }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Cette année").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Aujourd'hui").assertExists()
+        composeRule.onNodeWithText("Aujourd'hui").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Aujourd'hui").assertDoesNotExist()
+    }
+
+    @Test
+    fun `les reperes affichent les records du mois et le total`() {
+        val days = listOf(day(0, 9_000), day(1, 12_000), day(2, 5_000))
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) { StatsScreen(state = state(days)) }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Records battus ce mois", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("Depuis le début", substring = true, ignoreCase = true).assertExists()
+    }
+
+    @Test
+    fun `la faq des parametres se deplie`() {
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                SettingsScreen(
+                    state = state(listOf(day(1, 8_000))),
+                    onBack = {},
+                    onSetGoal = {},
+                    onSetTheme = {},
+                    onSetNotifications = {},
+                    onSetStride = {},
+                    onSetPaused = {},
+                    onExport = {},
+                    onDeleteAll = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Pourquoi mes pas ne bougent pas ?").assertExists()
+        composeRule.onNodeWithText("Comment sauvegarder mes données ?").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Exporter en CSV", substring = true).assertExists()
+    }
 }

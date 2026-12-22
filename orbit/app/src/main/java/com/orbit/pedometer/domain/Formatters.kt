@@ -108,6 +108,7 @@ object Fr {
         return when {
             steps == 0L -> "Votre journée commence ici"
             ratio >= 2.0 -> "Journée exceptionnelle"
+            ratio >= 1.5 -> "Objectif largement dépassé, sans pression"
             ratio >= 1.0 -> "Objectif atteint, belle journée"
             ratio >= 0.75 -> "Vous y êtes presque"
             ratio >= 0.4 -> "Belle progression"

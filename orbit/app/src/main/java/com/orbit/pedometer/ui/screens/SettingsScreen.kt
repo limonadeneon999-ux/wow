@@ -407,6 +407,22 @@ fun SettingsScreen(
             )
         }
 
+        Spacer(Modifier.height(14.dp))
+
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.settings_faq_section))
+            Spacer(Modifier.height(6.dp))
+            FaqRow(stringResource(R.string.faq_q1), stringResource(R.string.faq_a1))
+            Divider()
+            FaqRow(stringResource(R.string.faq_q2), stringResource(R.string.faq_a2))
+            Divider()
+            FaqRow(stringResource(R.string.faq_q3), stringResource(R.string.faq_a3))
+            Divider()
+            FaqRow(stringResource(R.string.faq_q4), stringResource(R.string.faq_a4))
+            Divider()
+            FaqRow(stringResource(R.string.faq_q5), stringResource(R.string.faq_a5))
+        }
+
         Spacer(Modifier.height(30.dp))
     }
 
@@ -575,4 +591,39 @@ private fun sensorStatusLabel(status: TrackingStatus): String = when (status) {
     TrackingStatus.PAUSED -> stringResource(R.string.sensor_status_paused)
     TrackingStatus.PERMISSION_REQUIRED -> stringResource(R.string.sensor_status_permission)
     TrackingStatus.SENSOR_UNAVAILABLE -> stringResource(R.string.sensor_status_missing)
+}
+
+/** Question dépliable : la réponse n'est affichée qu'après un appui explicite. */
+@Composable
+private fun FaqRow(question: String, answer: String) {
+    val palette = LocalOrbitPalette.current
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { expanded = !expanded }
+            .padding(vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = question,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = if (expanded) "\u25BE" else "\u25B8",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.cyan,
+            )
+        }
+        if (expanded) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = answer,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+            )
+        }
+    }
 }

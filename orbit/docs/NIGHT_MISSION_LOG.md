@@ -398,3 +398,26 @@ Version **1.7.0 (code 9)** ; APK 38 513 760 octets ; SHA-256
 `1410c5922481707bd6274903f728467dc5584efadcf0e3d17aa64ee1baef5899` ;
 signature v2 et alignement vérifiés.
 
+---
+
+# Journal — V1.8 « Repères du mois »
+
+Améliorations 82 à 87 du registre.
+
+- `Insights.newRecordsIn(days, month)` : parcours chronologique, une égalité ne
+  crée pas de record, journées à zéro ignorées.
+- Repères : « Records battus ce mois » et « Depuis le début » (total cumulé).
+- Historique : bouton « Aujourd'hui » contextuel.
+- `Fr.dayMessage` : bande 150–199 % avec message neutre.
+- Paramètres : FAQ de cinq questions dépliables (réponse affichée à l'appui).
+
+```
+./gradlew :app:testDebugUnitTest --rerun
+267 tests, 28 classes, 0 échec, 0 ignoré        (262 avant)
+ui-audit.txt : 34 passes, 0 défaut
+```
+
+Version **1.8.0 (code 10)** ; APK 38 531 884 octets ; SHA-256
+`c24ef957d804edf4824769702f02e90d12d00b7dbd128c703d9a3082c1552157` ;
+signature v2 et alignement vérifiés.
+

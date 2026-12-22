@@ -490,3 +490,16 @@ plus deux passes d'audit d'interface à police 1,3× et 2,0×.
 - Le réglage `highContrast` est persisté et lu par `MainActivity` au démarrage :
   aucune activité n'est recréée, la palette suit l'état.
 
+## 15. Repères du mois et FAQ (V1.8)
+
+- `Insights.newRecordsIn(days, month)` : parcourt les journées triées ; une
+  journée est un record si elle dépasse strictement le maximum de toutes les
+  journées antérieures. Les journées à zéro pas sont ignorées. Le comptage ne
+  dépend donc pas de l'ordre d'affichage.
+- Les repères n'affichent la ligne des records que si le compte est non nul, et
+  la ligne du total que si des pas existent : aucune ligne à « 0 ».
+- `HistoryScreen` : le bouton « Aujourd'hui » n'apparaît que si le mois affiché
+  ou la journée sélectionnée diffère du jour courant.
+- FAQ : composant privé `FaqRow`, état local, aucune persistance ; le texte des
+  réponses est identique à celui de la documentation utilisateur.
+
