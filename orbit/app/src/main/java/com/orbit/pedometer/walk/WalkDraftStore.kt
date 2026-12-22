@@ -1,12 +1,12 @@
 package com.orbit.pedometer.walk
 
 import android.content.Context
-import android.util.Log
 import com.orbit.pedometer.domain.walk.GeoPoint
 import com.orbit.pedometer.domain.walk.WalkSnapshot
 import java.io.BufferedWriter
 import java.io.File
 import java.util.Locale
+import com.orbit.pedometer.core.OrbitLog
 
 /** Marche interrompue retrouvée sur le disque. */
 data class WalkDraft(
@@ -51,7 +51,7 @@ class WalkDraftStore(private val context: Context) {
             lastStatsAt = 0L
             routeFile.parentFile?.mkdirs()
             writer = routeFile.bufferedWriter()
-        }.onFailure { Log.w(TAG, "Ouverture du brouillon impossible", it) }
+        }.onFailure { OrbitLog.w(TAG, "Ouverture du brouillon impossible", it) }
     }
 
     @Synchronized
@@ -69,7 +69,7 @@ class WalkDraftStore(private val context: Context) {
                 ),
             )
             out.flush()
-        }.onFailure { Log.w(TAG, "Écriture du tracé impossible", it) }
+        }.onFailure { OrbitLog.w(TAG, "Écriture du tracé impossible", it) }
     }
 
     @Synchronized
@@ -96,7 +96,7 @@ class WalkDraftStore(private val context: Context) {
                 temp.delete()
                 statsFile.writeText(payload)
             }
-        }.onFailure { Log.w(TAG, "Écriture des totaux impossible", it) }
+        }.onFailure { OrbitLog.w(TAG, "Écriture des totaux impossible", it) }
     }
 
     @Synchronized
@@ -112,6 +112,24 @@ class WalkDraftStore(private val context: Context) {
     fun close() {
         runCatching { writer?.close() }
         writer = null
+    }
+
+    /**
+     * Supprime uniquement les restes inutilisables (fichier temporaire resté
+     * après une mort du processus, brouillon illisible). Un brouillon valide
+     * n'est jamais touché : il contient une marche réelle à récupérer.
+     */
+    @Synchronized
+    fun cleanupOrphans(): Boolean {
+        var deleted = false
+        val tmp = File(context.filesDir, "$STATS_FILE.tmp")
+        if (tmp.exists()) deleted = tmp.delete() || deleted
+        if (statsFile.exists() && load() == null) {
+            deleted = routeFile.delete() || deleted
+            deleted = statsFile.delete() || deleted
+            OrbitLog.w(TAG, "Brouillon illisible supprimé")
+        }
+        return deleted
     }
 
     fun load(): WalkDraft? {
@@ -153,7 +171,7 @@ class WalkDraftStore(private val context: Context) {
         }.getOrDefault(emptyList())
     }
 
-    private companion object {
+    companion object {
         const val TAG = "WalkDraftStore"
         const val ROUTE_FILE = "walk_draft_route.csv"
         const val STATS_FILE = "walk_draft_stats.txt"

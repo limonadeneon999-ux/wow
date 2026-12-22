@@ -544,7 +544,7 @@ des fonctions pures couvertes par `ThemeResolutionTest`.
 |---|---|---|
 | Agrégats sur 10 000 journées | **32 ms** (seuil du test : 400 ms) | `RobustnessTest` |
 | Insertion groupée de 5 000 journées Room | **363 ms** | `SchemaIntegrityTest` |
-| Suite complète | **300 tests / 33 classes, 0 échec, 0 ignoré** | `testDebugUnitTest --rerun` |
+| Suite complète | **320 tests / 36 classes, 0 échec, 0 ignoré** | `testDebugUnitTest --rerun` |
 
 Ces durées viennent d'une JVM de bureau sous Robolectric : elles prouvent l'ordre
 de grandeur des algorithmes, pas la fluidité sur un Pixel 8. Aucune mesure

@@ -61,6 +61,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.REDUCE_MOTION] = enabled }
     }
 
+    suspend fun setRetentionYears(years: Int) {
+        dataStore.edit { it[Keys.RETENTION_YEARS] = UserSettings.sanitizeRetention(years) }
+    }
+
     suspend fun setDynamicColor(enabled: Boolean) {
         dataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
     }
@@ -92,6 +96,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         highContrast = this[Keys.HIGH_CONTRAST] ?: false,
         dynamicColor = this[Keys.DYNAMIC_COLOR] ?: false,
         reduceMotion = this[Keys.REDUCE_MOTION] ?: false,
+        retentionYears = UserSettings.sanitizeRetention(this[Keys.RETENTION_YEARS] ?: 0),
     )
 
     private object Keys {
@@ -100,6 +105,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val HIGH_CONTRAST = booleanPreferencesKey("high_contrast")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
+        val RETENTION_YEARS = intPreferencesKey("retention_years")
         val THEME = stringPreferencesKey("theme_mode")
         val NOTIFICATIONS = booleanPreferencesKey("notifications_enabled")
         val STRIDE = doublePreferencesKey("stride_meters")

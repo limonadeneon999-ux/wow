@@ -45,7 +45,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -132,6 +135,9 @@ fun OrbitRing(
         modifier = modifier.semantics {
             contentDescription = description
             stateDescription = stateLabel
+            // Les changements de valeur sont annoncés sans voler le focus.
+            liveRegion = LiveRegionMode.Polite
+            traversalIndex = 1f
         },
         contentAlignment = Alignment.Center,
     ) {

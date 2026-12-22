@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
@@ -27,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
+import com.orbit.pedometer.core.OrbitLog
 
 /**
  * Service de premier plan qui écoute `TYPE_STEP_COUNTER`.
@@ -122,7 +122,7 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
                 }
                 withContext(Dispatchers.Main) { updateNotification(force = false) }
             } catch (error: Exception) {
-                Log.e(TAG, "Échec de l'enregistrement d'une lecture de pas", error)
+                OrbitLog.e(TAG, "Échec de l'enregistrement d'une lecture de pas", error)
             }
         }
     }
@@ -236,7 +236,7 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         try {
             ServiceCompat.startForeground(this, TrackingNotifications.TRACKING_ID, notification, type)
         } catch (error: Exception) {
-            Log.e(TAG, "Impossible de démarrer le service de premier plan", error)
+            OrbitLog.e(TAG, "Impossible de démarrer le service de premier plan", error)
             stopSelf()
         }
     }
@@ -265,7 +265,7 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
             try {
                 ContextCompat.startForegroundService(context, intent)
             } catch (error: Exception) {
-                Log.e(TAG, "Démarrage du suivi refusé par le système", error)
+                OrbitLog.e(TAG, "Démarrage du suivi refusé par le système", error)
             }
         }
 
@@ -275,7 +275,7 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
             try {
                 context.startService(intent)
             } catch (error: Exception) {
-                Log.e(TAG, "Arrêt du suivi impossible", error)
+                OrbitLog.e(TAG, "Arrêt du suivi impossible", error)
             }
         }
 

@@ -20,6 +20,8 @@ data class UserSettings(
     val highContrast: Boolean = false,
     val dynamicColor: Boolean = false,
     val reduceMotion: Boolean = false,
+    /** 0 = historique illimité ; sinon purge au-delà de N années. */
+    val retentionYears: Int = 0,
 ) {
     companion object {
         const val DEFAULT_DAILY_GOAL = 8_000
@@ -34,5 +36,9 @@ data class UserSettings(
         fun sanitizeGoal(goal: Int): Int = goal.coerceIn(MIN_GOAL, MAX_GOAL)
 
         fun sanitizeWeeklyGoal(goal: Int): Int = goal.coerceIn(MIN_WEEKLY_GOAL, MAX_WEEKLY_GOAL)
+
+        val RETENTION_OPTIONS = listOf(0, 1, 2, 5, 10)
+
+        fun sanitizeRetention(years: Int): Int = if (years in RETENTION_OPTIONS) years else 0
     }
 }

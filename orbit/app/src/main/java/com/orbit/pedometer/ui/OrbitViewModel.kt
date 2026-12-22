@@ -16,6 +16,7 @@ import com.orbit.pedometer.domain.Achievement
 import com.orbit.pedometer.domain.Achievements
 import com.orbit.pedometer.domain.Distance
 import com.orbit.pedometer.domain.HistoryStats
+import com.orbit.pedometer.domain.StorageInfo
 import com.orbit.pedometer.domain.WalkStats
 import com.orbit.pedometer.domain.walk.WalkRecord
 import com.orbit.pedometer.domain.walk.WalkSnapshot
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
@@ -53,6 +55,7 @@ data class OrbitUiState(
     val unlockDates: Map<String, Long> = emptyMap(),
     val trackingStatus: TrackingStatus = TrackingStatus.ACTIVE,
     val walkStats: WalkStats = WalkStats.empty(),
+    val storage: StorageInfo = StorageInfo.EMPTY,
     /** Heure locale (0–23) : sert à la salutation et se rafraîchit chaque minute. */
     val hour: Int = 12,
 ) {
@@ -141,6 +144,14 @@ class OrbitViewModel(
                 paused = settings.trackingPaused,
             ),
             walkStats = WalkStats(walks),
+            storage = StorageInfo(
+                days = history.size,
+                databaseBytes = appContext.getDatabasePath("orbit.db").length(),
+                draftBytes = appContext.filesDir.listFiles()
+                    ?.filter { it.name.startsWith("walk-draft") }
+                    ?.sumOf { it.length() }
+                    ?: 0L,
+            ),
         )
     }.combine(minuteTicks) { state, _ -> state.refreshedAt(container.clock) }
         .stateIn(
@@ -151,6 +162,7 @@ class OrbitViewModel(
 
     init {
         recoverDraft()
+        applyRetention()
 
         viewModelScope.launch {
             container.walkRepository.observeRecent(1).collect { records ->
@@ -230,6 +242,17 @@ class OrbitViewModel(
         viewModelScope.launch { container.settingsRepository.setDynamicColor(enabled) }
     }
 
+    /** Rétention : la purge réelle a lieu immédiatement, jamais silencieusement plus tard. */
+    fun setRetentionYears(years: Int) {
+        viewModelScope.launch {
+            container.settingsRepository.setRetentionYears(years)
+            val clean = UserSettings.sanitizeRetention(years)
+            if (clean > 0) {
+                container.stepsRepository.purgeBefore(container.clock.today().minusYears(clean.toLong()))
+            }
+        }
+    }
+
     fun setHighContrast(enabled: Boolean) {
         viewModelScope.launch { container.settingsRepository.setHighContrast(enabled) }
     }
@@ -266,11 +289,28 @@ class OrbitViewModel(
     }
 
     /** Enregistre une marche interrompue par la mort du processus. */
+    /** Applique la politique de rétention choisie, une fois par démarrage. */
+    private fun applyRetention() {
+        viewModelScope.launch {
+            val years = runCatching {
+                container.settingsRepository.settings.first().retentionYears
+            }.getOrDefault(0)
+            if (years > 0) {
+                runCatching {
+                    container.stepsRepository.purgeBefore(
+                        container.clock.today().minusYears(years.toLong()),
+                    )
+                }
+            }
+        }
+    }
+
     private fun recoverDraft() {
         if (WalkSessionManager.isRunning) return
         viewModelScope.launch {
             // Lecture disque : jamais sur le fil principal.
             val draft = withContext(Dispatchers.IO) {
+                runCatching { container.walkDraftStore.cleanupOrphans() }
                 runCatching { container.walkDraftStore.load() }.getOrNull()
             } ?: return@launch
             val snapshot = WalkSnapshot(

@@ -1,6 +1,7 @@
 package com.orbit.pedometer.ui
 
 import android.app.Application
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -469,5 +470,21 @@ class InsightsUiTest {
         composeRule
             .onNodeWithText("Certaines heures ont été estimées", substring = true)
             .assertExists()
+    }
+
+    @Test
+    fun `l ordre de lecture de l accueil est explicite`() {
+        home(state(listOf(day(0, 4_000))))
+
+        val indices = composeRule.onAllNodes(
+            androidx.compose.ui.test.SemanticsMatcher("index de lecture") { node ->
+                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TraversalIndex) != null
+            },
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().mapNotNull { node ->
+            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TraversalIndex)
+        }.sorted()
+
+        assertEquals(listOf(0f, 1f), indices)
     }
 }

@@ -28,6 +28,10 @@ interface DayRecordDao {
 
     @Query("DELETE FROM day_records")
     suspend fun deleteAll()
+
+    /** Purge de rétention : supprime les journées antérieures à [date]. */
+    @Query("DELETE FROM day_records WHERE date < :date")
+    suspend fun deleteBefore(date: String): Int
 }
 
 @Dao

@@ -3,6 +3,7 @@ package com.orbit.pedometer.ui
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -76,6 +77,24 @@ class RingSemanticsTest {
         val nodes = composeRule.onAllNodes(
             SemanticsMatcher("anneau toujours décrit") { node ->
                 node.config.getOrNull(SemanticsProperties.StateDescription) != null
+            },
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertEquals(1, nodes.size)
+    }
+
+    @Test
+    fun `les changements de valeur de l anneau sont annonces poliment`() {
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                OrbitRing(steps = 2_000, goal = 8_000, modifier = Modifier.size(240.dp))
+            }
+        }
+        composeRule.waitForIdle()
+
+        val nodes = composeRule.onAllNodes(
+            SemanticsMatcher("région vive polie") { node ->
+                node.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite
             },
             useUnmergedTree = true,
         ).fetchSemanticsNodes()

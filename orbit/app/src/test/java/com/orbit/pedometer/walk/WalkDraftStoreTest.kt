@@ -131,4 +131,35 @@ class WalkDraftStoreTest {
 
         assertNull(store.load())
     }
+
+    @Test
+    fun `un brouillon valide n est jamais supprime`() {
+        store.begin()
+        store.append(GeoPoint(45.5, -73.6, 8f, 1_000))
+        store.updateStats(snapshot(), 1_700_000_600_000)
+        store.close()
+
+        assertFalse("nettoyage ne doit rien supprimer d'utile", store.cleanupOrphans())
+        assertNotNull(store.load())
+    }
+
+    @Test
+    fun `un brouillon illisible est nettoye`() {
+        File(context.filesDir, WalkDraftStore.STATS_FILE).writeText("corrompu|sans|champs")
+        File(context.filesDir, WalkDraftStore.ROUTE_FILE).writeText("45.5,-73.6,1700000000000\n")
+
+        assertTrue(store.cleanupOrphans())
+        assertFalse(File(context.filesDir, WalkDraftStore.STATS_FILE).exists())
+        assertFalse(File(context.filesDir, WalkDraftStore.ROUTE_FILE).exists())
+        assertNull(store.load())
+    }
+
+    @Test
+    fun `un fichier temporaire orphelin est supprime`() {
+        val tmp = File(context.filesDir, WalkDraftStore.STATS_FILE + ".tmp")
+        tmp.writeText("reste d'une écriture interrompue")
+
+        assertTrue(store.cleanupOrphans())
+        assertFalse(tmp.exists())
+    }
 }

@@ -57,6 +57,7 @@ import com.orbit.pedometer.data.prefs.ThemeMode
 import com.orbit.pedometer.data.prefs.UserSettings
 import com.orbit.pedometer.domain.Distance
 import com.orbit.pedometer.domain.Fr
+import com.orbit.pedometer.domain.formatFileSize
 import com.orbit.pedometer.sensor.TrackingStatus
 import com.orbit.pedometer.ui.OrbitUiState
 import com.orbit.pedometer.ui.components.Divider
@@ -86,6 +87,7 @@ fun SettingsScreen(
     onExport: () -> Unit,
     onDeleteAll: () -> Unit,
     onSetMapMode: (MapMode) -> Unit = {},
+    onSetRetention: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalOrbitPalette.current

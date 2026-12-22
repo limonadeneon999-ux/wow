@@ -407,6 +407,7 @@ private fun OrbitApp(
                         onExport = { exportLauncher.launch(viewModel.csvFileName()) },
                         onDeleteAll = viewModel::deleteAllData,
                         onSetMapMode = viewModel::setMapMode,
+                        onSetRetention = viewModel::setRetentionYears,
                     )
                 }
             }

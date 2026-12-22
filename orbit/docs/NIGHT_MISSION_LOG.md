@@ -465,3 +465,28 @@ signature v2 et alignement vérifiés.
   réellement sur l'accueil pour une journée estimée.
 - Suite complète : **300 tests / 33 classes, 0 échec**.
 - APK 1.9.2 : 38 550 644 octets, SHA-256 `77f46f245968022254d12ce00f82772a284e229fd95636ab64721bd26ba568e4`.
+
+### V1.9.3 — accessibilité mesurée, stockage et rétention (150/300)
+
+- `OrbitRing` : `liveRegion` poli + `traversalIndex` 1 ; l'en-tête de l'accueil
+  prend l'index 0. Test d'ordre de lecture ajouté.
+- `AreaChart` : description TalkBack calculée sur les valeurs réelles (min, max,
+  objectif) ou message explicite quand aucune journée n'est mesurée.
+- `EmptyState` : illustration marquée décorative (`clearAndSetSemantics`).
+- `OrbitLog` : journal unique, muet hors debug ; 16 appels `Log.` remplacés.
+- `StaticAuditTest` (4 tests) : aucune alarme, aucun verrou de réveil, aucun
+  journal brut, aucune localisation en arrière-plan.
+- Domaine : `daysBelowGoalStreak`, `bestGoalStreak`, `recordsByMonth` + 3 tests.
+- `StorageInfo` : occupation réelle (base + brouillons) affichée dans les
+  paramètres, vérifiée par test.
+- `WalkDraftStore.cleanupOrphans` : brouillon valide conservé, fichiers
+  illisibles et `.tmp` supprimés (3 tests).
+- Rétention configurable : `deleteBefore` (DAO), purge immédiate au changement,
+  purge au démarrage, 2 tests de dépôt.
+- Docs : installation Pixel 8, dépannage, test matériel + protocole de foulée,
+  checklist de livraison, architecture Mermaid, contribution, script
+  `tools/build-apk.sh` et manifeste de version.
+- Registre : 25 doublons (éléments à la fois « livrés » et « planifiés ») retirés ;
+  total maintenu à 300.
+- Suite : **320 tests / 36 classes, 0 échec** ; lint 0 erreur, 133 avertissements.
+- APK 1.9.3 : 38 552 076 octets, SHA-256 `41ae50f2f8d3f310a633894a9b428875640cf7b23ba5803f868090baa6c0db52`.

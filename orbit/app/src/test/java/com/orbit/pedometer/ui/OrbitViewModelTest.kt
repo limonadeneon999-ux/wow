@@ -217,4 +217,17 @@ class OrbitViewModelTest {
         assertEquals(TrackingStatus.SENSOR_UNAVAILABLE, state.trackingStatus)
         job.cancel()
     }
+
+    @Test
+    fun `le stockage affiche le nombre reel de journees`() = runBlocking {
+        val vm = viewModel()
+        val job = launch(UnconfinedTestDispatcher()) { vm.uiState.collect {} }
+
+        ingest(1_000f, 60_000)
+
+        val state = withTimeout(15_000) { vm.uiState.first { !it.loading && it.storage.days >= 1 } }
+        assertEquals(state.stats.days.size, state.storage.days)
+        assertTrue("taille mesurée jamais négative", state.storage.totalBytes >= 0L)
+        job.cancel()
+    }
 }

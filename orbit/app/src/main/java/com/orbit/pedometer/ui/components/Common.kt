@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -256,7 +257,8 @@ fun EmptyState(
             .padding(vertical = 28.dp, horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Canvas(Modifier.size(96.dp)) {
+        // Illustration purement décorative : le titre et le corps portent le sens.
+        Canvas(Modifier.size(96.dp).clearAndSetSemantics { }) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = size.minDimension * 0.36f
             drawCircle(

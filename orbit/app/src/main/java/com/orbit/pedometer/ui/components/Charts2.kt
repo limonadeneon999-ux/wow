@@ -77,12 +77,25 @@ fun AreaChart(
         label = "aire",
     )
     val maxValue = max(points.maxOfOrNull { it.steps } ?: 0L, goal.toLong()).coerceAtLeast(1L)
+    val measured = points.filter { it.hasData }
+    val description = if (measured.isEmpty()) {
+        stringResource(R.string.chart_area_empty)
+    } else {
+        stringResource(
+            R.string.chart_area_description,
+            measured.size,
+            Fr.number(measured.minOf { it.steps }),
+            Fr.number(measured.maxOf { it.steps }),
+            Fr.number(goal),
+        )
+    }
 
     Column(modifier = modifier) {
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(chartHeight),
+                .height(chartHeight)
+                .semantics { contentDescription = description },
         ) {
             val topPadding = 12.dp.toPx()
             val baseline = size.height - 8.dp.toPx()

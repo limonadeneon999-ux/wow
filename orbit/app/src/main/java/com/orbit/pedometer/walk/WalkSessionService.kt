@@ -10,7 +10,6 @@ import android.location.LocationManager
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Looper
-import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.orbit.pedometer.OrbitApplication
@@ -28,6 +27,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.orbit.pedometer.core.OrbitLog
 
 /**
  * Service de premier plan d'une marche : GPS (si autorisé) + pas réels.
@@ -153,9 +153,9 @@ class WalkSessionService : Service() {
                 )
             }
         } catch (error: SecurityException) {
-            Log.w(TAG, "Localisation refusée pendant la marche", error)
+            OrbitLog.w(TAG, "Localisation refusée pendant la marche", error)
         } catch (error: IllegalArgumentException) {
-            Log.w(TAG, "Fournisseur de localisation indisponible", error)
+            OrbitLog.w(TAG, "Fournisseur de localisation indisponible", error)
         }
         locationListener = listener
     }
@@ -165,7 +165,7 @@ class WalkSessionService : Service() {
         try {
             locationManager?.removeUpdates(listener)
         } catch (error: Exception) {
-            Log.w(TAG, "Arrêt des mises à jour GPS impossible", error)
+            OrbitLog.w(TAG, "Arrêt des mises à jour GPS impossible", error)
         }
         locationListener = null
     }
@@ -207,7 +207,7 @@ class WalkSessionService : Service() {
         container.applicationScope.launch {
             runCatching { container.walkRepository.save(snapshot, endedAt) }
                 .onSuccess { container.walkDraftStore.clear() }
-                .onFailure { Log.e(TAG, "Enregistrement de la marche impossible", it) }
+                .onFailure { OrbitLog.e(TAG, "Enregistrement de la marche impossible", it) }
         }
     }
 
@@ -225,7 +225,7 @@ class WalkSessionService : Service() {
                 type,
             )
         } catch (error: Exception) {
-            Log.e(TAG, "Impossible de démarrer la marche au premier plan", error)
+            OrbitLog.e(TAG, "Impossible de démarrer la marche au premier plan", error)
             stopSelf()
         }
     }
@@ -245,7 +245,7 @@ class WalkSessionService : Service() {
             try {
                 ContextCompat.startForegroundService(context, intent)
             } catch (error: Exception) {
-                Log.e(TAG, "Démarrage de la marche refusé par le système", error)
+                OrbitLog.e(TAG, "Démarrage de la marche refusé par le système", error)
             }
         }
 
@@ -258,7 +258,7 @@ class WalkSessionService : Service() {
             try {
                 context.startService(Intent(context, WalkSessionService::class.java).setAction(action))
             } catch (error: Exception) {
-                Log.e(TAG, "Action de marche impossible", error)
+                OrbitLog.e(TAG, "Action de marche impossible", error)
             }
         }
     }

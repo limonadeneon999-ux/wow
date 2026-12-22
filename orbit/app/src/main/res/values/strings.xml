@@ -50,6 +50,15 @@
     <string name="nav_achievements">Réussites</string>
     <string name="open_settings">Ouvrir les paramètres</string>
     <string name="back">Retour</string>
+    <string name="settings_retention_title">Rétention de l\'historique</string>
+    <string name="settings_retention_label">Conservation</string>
+    <string name="settings_retention_unlimited">Illimité</string>
+    <string name="settings_retention_years">%1$d ans</string>
+    <string name="settings_retention_change">Changer la durée</string>
+    <string name="settings_retention_hint">Les journées plus anciennes que la durée choisie sont supprimées immédiatement. Aucune donnée n\'est effacée sans action de votre part.</string>
+    <string name="settings_storage_title">Stockage local</string>
+    <string name="settings_storage_days">Journées enregistrées</string>
+    <string name="settings_storage_size">Espace utilisé (mesuré)</string>
     <string name="settings_title">Paramètres</string>
 
     <!-- Accueil -->
@@ -309,7 +318,12 @@
     <string name="markers_best_quarter">Meilleur trimestre</string>
     <string name="markers_year_over_year">Même mois l\'an dernier</string>
     <string name="markers_least_active_day">Jour le plus calme</string>
+    <string name="markers_best_streak">Meilleure série d\'objectifs</string>
+    <string name="markers_below_streak">Jours mesurés sous l\'objectif (suite)</string>
+    <string name="markers_days_count">%1$d jours</string>
     <string name="markers_goal_hit_rate">Objectifs atteints sur 30 jours</string>
+    <string name="chart_area_empty">Aucune journée mesurée pour ce graphique.</string>
+    <string name="chart_area_description">Graphique en aire sur %1$d journées mesurées : minimum %2$s pas, maximum %3$s pas, objectif %4$s pas.</string>
     <string name="stats_rolling_median">Médiane sur 7 jours</string>
     <string name="stats_trend7">Tendance 7 jours</string>
     <string name="stats_weekday_delta">Écart à votre moyenne</string>

@@ -3,12 +3,12 @@ package com.orbit.pedometer.sensor
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import com.orbit.pedometer.OrbitApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import com.orbit.pedometer.core.OrbitLog
 
 /**
  * Relance le suivi après un redémarrage. Android peut refuser le démarrage d'un
@@ -36,7 +36,7 @@ class BootReceiver : BroadcastReceiver() {
                     SensorSupport.hasStepCounter(context)
                 if (allowed) StepTrackingService.start(context)
             } catch (error: Exception) {
-                Log.e("OrbitBoot", "Reprise du suivi impossible", error)
+                OrbitLog.e("OrbitBoot", "Reprise du suivi impossible", error)
             } finally {
                 pendingResult.finish()
             }

@@ -214,6 +214,62 @@ object Insights {
         return ((window.count { it.steps >= goal } * 100.0) / window.size).toInt()
     }
 
+    /**
+     * Jours mesurés consécutifs, en terminant par aujourd'hui ou hier, sous
+     * l'objectif. Ton neutre : c'est une observation, pas un reproche.
+     */
+    fun daysBelowGoalStreak(days: List<DaySteps>, today: LocalDate, goal: Int): Int {
+        if (goal <= 0) return 0
+        val measured = days.filter { it.steps > 0L }.associateBy { it.date }
+        var cursor = today
+        if (measured[cursor] == null) cursor = today.minusDays(1)
+        var streak = 0
+        while (true) {
+            val day = measured[cursor] ?: break
+            if (day.steps >= goal) break
+            streak++
+            cursor = cursor.minusDays(1)
+        }
+        return streak
+    }
+
+    /** Plus longue série de journées consécutives où l'objectif a été atteint. */
+    fun bestGoalStreak(days: List<DaySteps>, goal: Int): Int {
+        if (goal <= 0) return 0
+        val sorted = days.filter { it.steps > 0L }.sortedBy { it.date }
+        var best = 0
+        var run = 0
+        var previous: LocalDate? = null
+        for (day in sorted) {
+            val reached = day.steps >= goal
+            val contiguous = previous != null && previous!!.plusDays(1) == day.date
+            run = when {
+                !reached -> 0
+                contiguous -> run + 1
+                else -> 1
+            }
+            if (run > best) best = run
+            previous = day.date
+        }
+        return best
+    }
+
+    /** Nombre de records personnels battus par mois, calculé chronologiquement. */
+    fun recordsByMonth(days: List<DaySteps>): Map<YearMonth, Int> {
+        var best = 0L
+        val counts = LinkedHashMap<YearMonth, Int>()
+        for (day in days.filter { it.steps > 0L }.sortedBy { it.date }) {
+            if (day.steps > best) {
+                if (best > 0L) {
+                    val key = YearMonth.from(day.date)
+                    counts[key] = (counts[key] ?: 0) + 1
+                }
+                best = day.steps
+            }
+        }
+        return counts
+    }
+
     /** Pas restants avant l'objectif (0 si atteint ou dépassé). */
     fun remainingToGoal(steps: Long, goal: Int): Long =
         if (goal <= 0) 0L else (goal.toLong() - steps).coerceAtLeast(0L)

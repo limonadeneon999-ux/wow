@@ -1,13 +1,13 @@
 package com.orbit.pedometer
 
 import android.app.Application
-import android.util.Log
 import com.orbit.pedometer.core.AppContainer
 import com.orbit.pedometer.sensor.TrackingNotifications
 import com.orbit.pedometer.ui.map.OsmMapStyle
 import okhttp3.OkHttpClient
 import org.maplibre.android.MapLibre
 import org.maplibre.android.module.http.HttpRequestUtil
+import com.orbit.pedometer.core.OrbitLog
 
 class OrbitApplication : Application() {
 
@@ -39,6 +39,6 @@ class OrbitApplication : Application() {
                     }
                     .build(),
             )
-        }.onFailure { Log.w("OrbitApplication", "Carte indisponible", it) }
+        }.onFailure { OrbitLog.w("OrbitApplication", "Carte indisponible", it) }
     }
 }

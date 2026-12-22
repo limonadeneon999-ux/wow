@@ -510,4 +510,49 @@ class InsightsTest {
         assertEquals(0, Insights.goalHitRate(days, today, 0))
         assertEquals(0, Insights.goalHitRate(emptyList(), today, 10_000))
     }
+
+    @Test
+    fun `les jours sous l objectif se comptent depuis aujourd hui ou hier`() {
+        val today = LocalDate.parse("2026-12-22")
+        val days = listOf(
+            day("2026-12-19", 9_000),
+            day("2026-12-20", 4_000),
+            day("2026-12-21", 2_000),
+        )
+        // Aujourd'hui (22) non mesuré : la série part d'hier (21).
+        assertEquals(3, Insights.daysBelowGoalStreak(days, today, 10_000))
+        // Une journée au-dessus de l'objectif coupe la série.
+        val mixed = listOf(day("2026-12-20", 12_000), day("2026-12-21", 2_000))
+        assertEquals(1, Insights.daysBelowGoalStreak(mixed, today, 10_000))
+        // Aucune donnée : zéro, jamais une valeur inventée.
+        assertEquals(0, Insights.daysBelowGoalStreak(emptyList(), today, 10_000))
+    }
+
+    @Test
+    fun `la meilleure serie d objectifs ignore les trous de calendrier`() {
+        val days = listOf(
+            day("2026-12-10", 11_000),
+            day("2026-12-11", 12_000),
+            day("2026-12-12", 10_000),
+            day("2026-12-14", 15_000),
+            day("2026-12-15", 15_000),
+            day("2026-12-18", 10_000),
+        )
+        assertEquals(3, Insights.bestGoalStreak(days, 10_000))
+        assertEquals(0, Insights.bestGoalStreak(days, 0))
+    }
+
+    @Test
+    fun `les records par mois suivent l ordre chronologique`() {
+        val days = listOf(
+            day("2025-12-31", 5_000),
+            day("2026-01-10", 7_000),
+            day("2026-02-05", 9_000),
+            day("2026-02-20", 9_000),
+        )
+        val byMonth = Insights.recordsByMonth(days)
+        assertEquals(1, byMonth[YearMonth.of(2026, 1)])
+        assertEquals(1, byMonth[YearMonth.of(2026, 2)])
+        assertNull(byMonth[YearMonth.of(2025, 12)])
+    }
 }

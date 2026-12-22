@@ -422,10 +422,14 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
         val leastActive = remember(stats.days, state.today) {
             Insights.leastActiveWeekday(stats.days, state.today)
         }
-        val goalHitRate = remember(stats.days, state.today, state.goal) {
+        val bestStreak = remember(stats.days, state.goal) { Insights.bestGoalStreak(stats.days, state.goal) }
+    val belowStreak = remember(stats.days, state.today, state.goal) {
+        Insights.daysBelowGoalStreak(stats.days, state.today, state.goal)
+    }
+    val goalHitRate = remember(stats.days, state.today, state.goal) {
             Insights.goalHitRate(stats.days, state.today, state.goal)
         }
-        val recordsThisMonth = remember(stats.days, state.today) {
+        val newRecordsThisMonth = remember(stats.days, state.today) {
             Insights.newRecordsIn(stats.days, YearMonth.from(state.today))
         }
 
@@ -460,11 +464,11 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                         value = stringResource(R.string.markers_variability_value, Fr.number(it)),
                     )
                 }
-                if (recordsThisMonth > 0) {
+                if (newRecordsThisMonth > 0) {
                     Divider()
                     KeyValueRow(
                         label = stringResource(R.string.markers_records_month),
-                        value = Fr.number(recordsThisMonth.toLong()),
+                        value = Fr.number(newRecordsThisMonth.toLong()),
                     )
                 }
                 if (stats.totalSteps > 0L) {
@@ -516,6 +520,20 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                     KeyValueRow(
                         label = stringResource(R.string.markers_goal_hit_rate),
                         value = stringResource(R.string.stat_value_percent, goalHitRate),
+                    )
+                }
+                if (bestStreak > 0) {
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_best_streak),
+                        value = stringResource(R.string.markers_days_count, bestStreak),
+                    )
+                }
+                if (belowStreak > 0) {
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_below_streak),
+                        value = stringResource(R.string.markers_days_count, belowStreak),
                     )
                 }
             }

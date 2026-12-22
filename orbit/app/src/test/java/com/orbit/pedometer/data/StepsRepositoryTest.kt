@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.orbit.pedometer.core.Clock
+import com.orbit.pedometer.data.db.DayRecordEntity
 import com.orbit.pedometer.data.db.OrbitDatabase
 import com.orbit.pedometer.data.prefs.SettingsRepository
 import com.orbit.pedometer.data.export.CsvExporter
@@ -225,5 +226,31 @@ class StepsRepositoryTest {
         // Après suppression, la prochaine lecture ne réinjecte pas les pas du capteur.
         val result = repository.ingest(reading(2_100f))
         assertEquals(0L, result.todaySteps)
+    }
+
+    @Test
+    fun `la purge de retention ne garde que la fenetre demandee`() = runBlocking {
+        db.dayRecordDao().upsertAll(
+            listOf(
+                DayRecordEntity("2024-12-20", 4_000, 8_000, 0, false, 0L),
+                DayRecordEntity("2025-12-20", 5_000, 8_000, 0, false, 0L),
+                DayRecordEntity("2026-12-20", 6_000, 8_000, 0, false, 0L),
+            ),
+        )
+
+        val deleted = repository.purgeBefore(LocalDate.of(2026, 1, 1))
+
+        assertEquals(2, deleted)
+        assertEquals(listOf("2026-12-20"), repository.snapshot().map { it.date.toString() })
+    }
+
+    @Test
+    fun `la purge sans donnee ancienne ne supprime rien`() = runBlocking {
+        repository.ingest(reading(5_000f))
+        nowMillis += 30_000
+        repository.ingest(reading(5_100f))
+
+        assertEquals(0, repository.purgeBefore(LocalDate.of(2020, 1, 1)))
+        assertEquals(1, repository.snapshot().size)
     }
 }

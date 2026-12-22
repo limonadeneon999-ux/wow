@@ -100,6 +100,11 @@ class StepsRepository(
     suspend fun currentTrackerState(): TrackerState? =
         db.trackerStateDao().get()?.toTrackerState()
 
+    /** Supprime les journées plus anciennes que [date] et renvoie le nombre effacé. */
+    suspend fun purgeBefore(date: LocalDate): Int = mutex.withLock {
+        db.dayRecordDao().deleteBefore(date.toString())
+    }
+
     suspend fun clearAll() = mutex.withLock {
         db.withTransaction {
             db.dayRecordDao().deleteAll()
