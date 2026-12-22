@@ -1,0 +1,102 @@
+# Project memory — wow (workspace/project/wow)
+
+## Durable facts — ORBIT (podomètre Android)
+
+- Projet : `orbit/` (Kotlin + Compose + Room + DataStore), dépôt
+  `github.com/limonadeneon999-ux/wow`, branche de travail
+  **`feature/pixel8-pedometer`** ; V1.1 sur
+  **`feature/orbit-v1.1-map-reliability`** (ne jamais pousser sur `main`).
+- Environnement : pas de KVM → **aucun émulateur**. Build :
+  `source ~/orbit-env.sh && gradle :app:assembleDebug` (Gradle système 8.x,
+  SDK 35 à `~/android-sdk`). `orbit/local.properties` non versionné.
+- Tests : `gradle :app:testDebugUnitTest` → 178 tests JVM/Robolectric (23 classes).
+  Le wrapper Gradle 8.11.1 est généré mais téléchargerait une distribution.
+- Pièges du sandbox :
+  - `captureToImage()` (Compose) échoue sous Robolectric ici (timeout
+    `forceRedraw`) et `decorView.draw(Canvas)` ne rend pas Compose → pas de
+    captures d'écran ; utiliser l'inspection de l'arbre de sémantique
+    (`UiAuditTest`, rapport `app/build/reports/ui-audit.txt`).
+  - Un seul `setContent` par test Compose (sinon exception).
+  - `gradle` doit être lancé en arrière-plan + `sleep` : la sortie dépasse le
+    timeout de l'outil terminal.
+- Décisions clés : `TYPE_STEP_COUNTER` (pas le détecteur), moteur pur
+  testable, service de premier plan `health`, mode marche avec service
+  `location` séparé, tracé GPS dessiné au Canvas (aucune tuile réseau),
+  Room v2 avec migration explicite, `contentWindowInsets = safeDrawing`.
+- Livrables : `dist/ORBIT-Pedometer-debug.apk` + `dist/SHA256SUMS`
+  (format vérifiable `sha256sum -c`, sans commentaire sur la ligne de hash),
+  `orbit/README.md`, `orbit/docs/TECHNIQUE.md`, skills dans `.skills/`.
+- Honnêteté : aucun test matériel Pixel 8 réel n'a été effectué.
+
+## Working notes
+- Voir `.openhands/memory/2026-12-22.md`.
+
+## V1.1 — carte réelle et fiabilité marche (branche `feature/orbit-v1.1-map-reliability`)
+
+- Carte : `org.maplibre.gl:android-sdk:11.13.5` (BSD-2, aucune clé) + tuiles
+  raster OSM HTTPS. Style construit en Kotlin (`ui/map/OsmMapStyle.kt`) —
+  MapLibre ne sait pas parser un style « raster-only » sans `version: 8` et
+  sources typées ; attribution + User-Agent obligatoires (politique OSM).
+- `MapLibre.getInstance()` + intercepteur OkHttp User-Agent dans
+  `OrbitApplication` (sinon tuiles refusées / crash à l'inflation).
+- Room v3 : `walk_sessions.movingMillis`, `maxSpeedMps`, migration 2→3
+  (ALTER TABLE, valeurs par défaut 0). Tracé `lat,lng,temps` rétrocompatible.
+- Rejet des sauts GPS > 8 m/s avec réancrage (aucune distance inventée) :
+  c'était le principal générateur de kilomètres fantômes.
+- `WalkDraftStore` : tracé ajouté ligne par ligne dans `filesDir`, totaux
+  toutes les 5 s, récupéré par `OrbitViewModel.recoverDraft()`. Effacer le
+  brouillon **après** l'enregistrement réussi, jamais avant.
+- Widget : `res/layout/widget_orbit.xml` + `OrbitWidgetProvider` (RemoteViews,
+  `goAsync`), rafraîchi par `StepTrackingService`.
+- `usesCleartextTraffic="false"` ; MapLibre ajoute INTERNET et
+  ACCESS_NETWORK_STATE au manifeste fusionné.
+- APK : `dist/ORBIT-Pedometer-debug.apk` (1.1.0, code 2, 37 Mo, arm64 +
+  x86_64, SHA-256 `bca81323…`), signature debug vérifiée par `apksigner`.
+- Toujours aucun test physique/émulateur : le rendu MapLibre n'a pas été
+  observé. Ne jamais prétendre le contraire.
+
+## V1.2 — durcissement fiabilité + accessibilité (même branche)
+
+- Temps en mouvement : un seul repère `lastCreditAt` (`creditMovement`) —
+  GPS et pas décrivent les mêmes secondes. Pas pendant une pause → avancer
+  `lastRawSteps` sans créditer.
+- Redémarrage téléphone : `rawDelta` = valeur cumulée **et** `approximate=true`.
+- `WalkDraftStore` atomique (`.tmp` + rename), `begin()` efface les anciens
+  totaux, `clear()` supprime le `.tmp` ; `recoverDraft()` sur `Dispatchers.IO`.
+- `SummaryPolicy` (domain) extrait du service : bilan du soir testable.
+  Widget limité à 1 rafraîchissement/min (`elapsedRealtime`).
+- Accessibilité (corrigée, pas seulement mesurée) : M3 `IconButton` = 40 dp
+  cliquable → `OrbitIconButton` 48 dp ; calendrier `.clickable` avant
+  `.padding(3.dp)` ; puces 48 dp ; ligne `toggleable(Role.Switch)` +
+  `Switch(onCheckedChange = null)` pour que TalkBack annonce le libellé.
+- `UiAuditTest` vérifie désormais zones ≥ 48 dp et actions libellées
+  (ignorer les nœuds hors viewport : bornes clippées à 0).
+- Pièges de test à retenir : `runTest` = temps virtuel (⇒ `runBlocking` avec
+  Room/DataStore réels) ; `Fr.number` utilise une espace insécable ;
+  `ShadowSensor.newInstance(type)` ; `SemanticsActions.OnClick`.
+- APK livré 1.6.0 (code 8) : `sha256 e83948cf1bb480996d212c4406a28281038031c8adc424589632938ef823d365`.
+- Campagne « 300 améliorations » : registre suivi dans `orbit/docs/AMELIORATIONS-REGISTRE.md`
+  (300 lignes : 71 livrées, 229 planifiées + réserve hors décompte). Livrer ~15-20/tour, cocher
+  seulement avec preuve, puis bump version + APK + push.
+- V1.3 « Aurore » : `domain/Insights.kt` (greeting/level/constancy/monthSummary),
+  `OrbitUiState.hour` + `refreshedAt()` (extension pure, testée) + `minuteTicks`;
+  UI : `StreakPill`, `ConstancyGrid`, `ThinProgress`, `Glyph.FLAME`.
+  V1.4 « Profil » : medianSteps, weekdayProfile, remainingToGoal, goalPercent,
+  Fr.signedPercent/weekdayName, WeekdayProfileChart, heading() sur les titres.
+  V1.5 « Mesure » : régularité 30 j, top 5, mois précédent, résumé partageable,
+  contraste WCAG corrigé (PaletteContrastTest), OrbitButton 48 dp min.
+  V1.6 « Repères » : weekSummary, bestWeekRange, mostActiveWeekday,
+  monthProjection, stepVariability, goalBands.
+  Suite : 252 tests / 27 classes ; audit UI 32 passes (7 écrans, 1,3×/2×, 2 thèmes).
+- Piège Compose test : `setContent` ne peut être appelé qu'une fois par test
+  (IllegalStateException) → découper en plusieurs tests.
+- Audit sécurité reproductible (voir `orbit/docs/DEPENDANCES-SECURITE.md`) :
+  OSV `POST /v1/querybatch` avec `{"package":{"name":"g:a","ecosystem":"Maven"}}`
+  sur les coordonnées résolues (script d'init Gradle `-I` + tâche maison) ;
+  licences lues dans les POM du cache Gradle ; `apksigner verify --print-certs`,
+  `zipalign -c 4`, `aapt2 dump badging|xmltree` pour les permissions réelles.
+- Résultat : 0 vuln sur `releaseRuntimeClasspath` (92 art.) ; 6 avis seulement
+  dans les deps de test (bcprov 1.78.1, guava 33.3.1-jre via Robolectric —
+  correctifs non publiés dans l'index Maven joignable).
+- `--rerun` (Gradle 8) force la réexécution d'une tâche : indispensable avant
+  de déclarer une suite verte (sinon UP-TO-DATE, rien ne s'exécute).
