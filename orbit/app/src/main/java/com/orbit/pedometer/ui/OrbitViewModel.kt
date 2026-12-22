@@ -1,0 +1,234 @@
+package com.orbit.pedometer.ui
+
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.orbit.pedometer.core.AppContainer
+import com.orbit.pedometer.data.prefs.ThemeMode
+import com.orbit.pedometer.data.prefs.UserSettings
+import com.orbit.pedometer.domain.Achievement
+import com.orbit.pedometer.domain.Achievements
+import com.orbit.pedometer.domain.Distance
+import com.orbit.pedometer.domain.HistoryStats
+import com.orbit.pedometer.domain.walk.WalkRecord
+import com.orbit.pedometer.domain.walk.WalkSnapshot
+import com.orbit.pedometer.sensor.ActivityRecognitionPermission
+import com.orbit.pedometer.sensor.SensorSupport
+import com.orbit.pedometer.sensor.StepTrackingService
+import com.orbit.pedometer.sensor.TrackingStatus
+import com.orbit.pedometer.sensor.TrackingStatusResolver
+import com.orbit.pedometer.walk.WalkSessionManager
+import com.orbit.pedometer.walk.WalkSessionService
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+data class OrbitUiState(
+    val loading: Boolean = true,
+    val today: LocalDate = LocalDate.now(),
+    val todaySteps: Long = 0L,
+    val goal: Int = UserSettings.DEFAULT_DAILY_GOAL,
+    val settings: UserSettings = UserSettings(),
+    val stats: HistoryStats = HistoryStats.empty(LocalDate.now()),
+    val achievements: List<Achievement> = emptyList(),
+    val unlockDates: Map<String, Long> = emptyMap(),
+    val trackingStatus: TrackingStatus = TrackingStatus.ACTIVE,
+) {
+    val progress: Float
+        get() = if (goal <= 0) 0f else (todaySteps.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
+
+    val goalReached: Boolean get() = goal > 0 && todaySteps >= goal
+    val hasRecordToday: Boolean get() = stats.todayRecord != null
+    val distanceKm: Double get() = Distance.kilometers(todaySteps, settings.strideMeters)
+    val activeMinutes: Int get() = stats.todayRecord?.activeMinutes ?: 0
+    val approximateToday: Boolean get() = stats.todayRecord?.approximate ?: false
+    val dailyMilestones: List<Long> get() = Achievements.reachedMilestones(todaySteps)
+    val nextMilestone: Long? get() = Achievements.nextMilestone(todaySteps)
+}
+
+sealed interface OrbitEvent {
+    data class GoalReached(val steps: Long) : OrbitEvent
+    data class AchievementUnlocked(val achievement: Achievement) : OrbitEvent
+    data class ExportFinished(val success: Boolean, val days: Int) : OrbitEvent
+    data object DataDeleted : OrbitEvent
+}
+
+private data class PermissionSnapshot(
+    val hasSensor: Boolean = true,
+    val hasPermission: Boolean = true,
+)
+
+class OrbitViewModel(
+    private val container: AppContainer,
+    private val appContext: Context,
+) : ViewModel() {
+
+    private val permissions = MutableStateFlow(permissionSnapshot())
+
+    val walkState: StateFlow<WalkSnapshot> = WalkSessionManager.state
+
+    val walkHistory: StateFlow<List<WalkRecord>> = container.walkRepository
+        .observeRecent()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _events = MutableSharedFlow<OrbitEvent>(extraBufferCapacity = 16)
+    val events: SharedFlow<OrbitEvent> = _events
+
+    val uiState: StateFlow<OrbitUiState> = combine(
+        container.stepsRepository.history,
+        container.settingsRepository.settings,
+        permissions,
+        container.achievementsRepository.unlockDates,
+    ) { history, settings, perms, unlocks ->
+        val today = container.clock.today()
+        val stats = HistoryStats(history, today)
+        OrbitUiState(
+            loading = false,
+            today = today,
+            todaySteps = stats.todaySteps,
+            goal = settings.dailyGoal,
+            settings = settings,
+            stats = stats,
+            achievements = Achievements.evaluate(stats),
+            unlockDates = unlocks,
+            trackingStatus = TrackingStatusResolver.resolve(
+                hasSensor = perms.hasSensor,
+                hasPermission = perms.hasPermission,
+                paused = settings.trackingPaused,
+            ),
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = OrbitUiState(),
+    )
+
+    init {
+        viewModelScope.launch {
+            container.stepsRepository.history.collect { history ->
+                val stats = HistoryStats(history, container.clock.today())
+                val fresh = container.achievementsRepository.sync(stats)
+                fresh.firstOrNull()?.let { id ->
+                    Achievements.evaluate(stats).firstOrNull { it.id == id }?.let {
+                        _events.tryEmit(OrbitEvent.AchievementUnlocked(it))
+                    }
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            var previousDay: LocalDate? = null
+            var previousSteps = 0L
+            container.stepsRepository.history.collect { history ->
+                val today = container.clock.today()
+                val steps = history.firstOrNull { it.date == today }?.steps ?: 0L
+                val goal = uiState.value.goal
+                if (previousDay == today && previousSteps > 0 && previousSteps < goal && steps >= goal) {
+                    _events.tryEmit(OrbitEvent.GoalReached(steps))
+                }
+                previousDay = today
+                previousSteps = steps
+            }
+        }
+    }
+
+    fun onResume() {
+        refreshPermissions()
+        viewModelScope.launch { container.stepsRepository.closeDayIfNeeded() }
+    }
+
+    fun refreshPermissions() {
+        val snapshot = permissionSnapshot()
+        permissions.value = snapshot
+        val status = TrackingStatusResolver.resolve(
+            hasSensor = snapshot.hasSensor,
+            hasPermission = snapshot.hasPermission,
+            paused = uiState.value.settings.trackingPaused,
+        )
+        when (status) {
+            TrackingStatus.ACTIVE -> StepTrackingService.start(appContext)
+            TrackingStatus.PAUSED -> StepTrackingService.stop(appContext)
+            else -> StepTrackingService.stop(appContext)
+        }
+    }
+
+    fun setGoal(goal: Int) {
+        viewModelScope.launch {
+            container.settingsRepository.setDailyGoal(goal)
+            container.stepsRepository.updateTodayGoal(UserSettings.sanitizeGoal(goal))
+        }
+    }
+
+    fun setTheme(mode: ThemeMode) {
+        viewModelScope.launch { container.settingsRepository.setTheme(mode) }
+    }
+
+    fun setNotifications(enabled: Boolean) {
+        viewModelScope.launch { container.settingsRepository.setNotificationsEnabled(enabled) }
+    }
+
+    fun setStride(meters: Double) {
+        viewModelScope.launch { container.settingsRepository.setStrideMeters(meters) }
+    }
+
+    fun setPaused(paused: Boolean) {
+        viewModelScope.launch {
+            container.settingsRepository.setTrackingPaused(paused)
+            if (paused) StepTrackingService.stop(appContext) else StepTrackingService.start(appContext)
+        }
+    }
+
+    fun exportCsv(resolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            val result = container.csvExporter.export(resolver, uri, container.settingsRepository.current())
+            _events.tryEmit(
+                OrbitEvent.ExportFinished(
+                    success = result.isSuccess,
+                    days = result.getOrDefault(0),
+                ),
+            )
+        }
+    }
+
+    fun startWalk() = WalkSessionService.start(appContext)
+
+    fun pauseWalk() = WalkSessionService.pause(appContext)
+
+    fun resumeWalk() = WalkSessionService.resume(appContext)
+
+    fun stopWalk() = WalkSessionService.stop(appContext)
+
+    fun deleteAllData() {
+        viewModelScope.launch {
+            container.stepsRepository.clearAll()
+            container.walkRepository.clearAll()
+            _events.tryEmit(OrbitEvent.DataDeleted)
+        }
+    }
+
+    fun csvFileName(): String =
+        container.csvExporter.suggestedFileName(container.clock.today().toString())
+
+    private fun permissionSnapshot(): PermissionSnapshot = PermissionSnapshot(
+        hasSensor = SensorSupport.hasStepCounter(appContext),
+        hasPermission = ActivityRecognitionPermission.isGranted(appContext),
+    )
+
+    companion object {
+        fun factory(container: AppContainer, context: Context): ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer { OrbitViewModel(container, context.applicationContext) }
+            }
+    }
+}

@@ -1,0 +1,234 @@
+package com.orbit.pedometer.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.orbit.pedometer.R
+import com.orbit.pedometer.domain.Distance
+import com.orbit.pedometer.domain.Fr
+import com.orbit.pedometer.ui.OrbitUiState
+import com.orbit.pedometer.ui.components.Divider
+import com.orbit.pedometer.ui.components.EmptyState
+import com.orbit.pedometer.ui.components.KeyValueRow
+import com.orbit.pedometer.ui.components.MonthCalendar
+import com.orbit.pedometer.ui.components.OrbitCard
+import com.orbit.pedometer.ui.components.SectionHeader
+import com.orbit.pedometer.ui.theme.LocalOrbitPalette
+import java.time.LocalDate
+import java.time.YearMonth
+
+@Composable
+fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
+    val palette = LocalOrbitPalette.current
+    val currentMonth = YearMonth.from(state.today)
+    var month by remember { mutableStateOf(currentMonth) }
+    var selected by remember { mutableStateOf<LocalDate?>(state.today) }
+
+    val daysMap = remember(state.stats.days) { state.stats.days.associateBy { it.date } }
+    val maxSteps = remember(state.stats.days, state.goal) {
+        maxOf(state.stats.days.maxOfOrNull { it.steps } ?: 0L, state.goal.toLong())
+    }
+    val selectedRecord = selected?.let { daysMap[it] }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
+    ) {
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = stringResource(R.string.history_title),
+            style = MaterialTheme.typography.headlineLarge,
+            color = palette.textPrimary,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.history_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted,
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        OrbitCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = {
+                        month = month.minusMonths(1)
+                        selected = selected?.takeIf { YearMonth.from(it) == month }
+                    },
+                    enabled = month.isAfter(currentMonth.minusMonths(24)),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowLeft,
+                        contentDescription = stringResource(R.string.previous_month),
+                        tint = palette.textSecondary,
+                    )
+                }
+                Text(
+                    text = Fr.monthYear(month),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.textPrimary,
+                    modifier = Modifier.weight(1f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                IconButton(
+                    onClick = {
+                        month = month.plusMonths(1)
+                        selected = selected?.takeIf { YearMonth.from(it) == month }
+                    },
+                    enabled = month.isBefore(currentMonth),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowRight,
+                        contentDescription = stringResource(R.string.next_month),
+                        tint = if (month.isBefore(currentMonth)) palette.textSecondary else palette.textMuted,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            MonthCalendar(
+                month = month,
+                days = daysMap,
+                selected = selected,
+                today = state.today,
+                maxSteps = maxSteps,
+                onSelect = { selected = it },
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.intensity_legend),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted,
+                    modifier = Modifier.weight(1f),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(0.15f, 0.35f, 0.55f, 0.8f).forEach { alpha ->
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(palette.cyan.copy(alpha = alpha)),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.select_day_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        val day = selected
+        if (day == null) {
+            OrbitCard {
+                EmptyState(
+                    title = stringResource(R.string.select_day_hint),
+                    body = stringResource(R.string.no_data_day_body),
+                )
+            }
+        } else if (selectedRecord == null) {
+            OrbitCard {
+                SectionHeader(title = Fr.longDate(day))
+                EmptyState(
+                    title = stringResource(R.string.no_data_day),
+                    body = stringResource(R.string.no_data_day_body),
+                )
+            }
+        } else {
+            OrbitCard(highlighted = true) {
+                SectionHeader(title = Fr.longDate(day))
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = Fr.number(selectedRecord.steps),
+                    style = MaterialTheme.typography.displayMedium,
+                    color = palette.textPrimary,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(
+                                if (selectedRecord.goalReached) {
+                                    palette.turquoise.copy(alpha = 0.18f)
+                                } else {
+                                    palette.surfaceHigh
+                                },
+                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = if (selectedRecord.goalReached) {
+                                stringResource(R.string.goal_reached)
+                            } else {
+                                stringResource(R.string.goal_not_reached)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selectedRecord.goalReached) palette.turquoise else palette.textSecondary,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                KeyValueRow(
+                    label = stringResource(R.string.distance_label),
+                    value = Fr.kilometers(Distance.kilometers(selectedRecord.steps, state.settings.strideMeters)),
+                )
+                Divider()
+                KeyValueRow(
+                    label = stringResource(R.string.active_time_label),
+                    value = Fr.minutes(selectedRecord.activeMinutes),
+                )
+                Divider()
+                KeyValueRow(
+                    label = stringResource(R.string.goal_label),
+                    value = "${Fr.number(selectedRecord.steps)} / ${Fr.number(selectedRecord.goal)}",
+                )
+                if (selectedRecord.approximate) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.approximate_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.warning,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(28.dp))
+    }
+}

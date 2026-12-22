@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Orbite principale -->
+    <path
+        android:pathData="M54,28 A26,26 0 0,1 54,80 A26,26 0 0,1 54,28 Z"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="30"
+                android:startY="26"
+                android:endX="80"
+                android:endY="82"
+                android:startColor="#FF35E3FF"
+                android:centerColor="#FF9B7BFF"
+                android:endColor="#FF3BEBC0" />
+        </aapt:attr>
+    </path>
+
+    <!-- Traînée lumineuse -->
+    <path
+        android:pathData="M54,80 A26,26 0 0,0 76,66"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeColor="#B3FFFFFF" />
+
+    <!-- Corps céleste -->
+    <path
+        android:pathData="M72.4,35.6 m-5.4,0 a5.4,5.4 0 1,0 10.8,0 a5.4,5.4 0 1,0 -10.8,0"
+        android:fillColor="#FFFFFFFF" />
+
+    <!-- Orbite interne -->
+    <path
+        android:pathData="M45,54 A9,9 0 0,1 63,54"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeColor="#8C9B7BFF" />
+</vector>

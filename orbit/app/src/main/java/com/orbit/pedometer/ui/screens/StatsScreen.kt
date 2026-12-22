@@ -1,0 +1,354 @@
+package com.orbit.pedometer.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.orbit.pedometer.R
+import com.orbit.pedometer.domain.Fr
+import com.orbit.pedometer.ui.OrbitUiState
+import com.orbit.pedometer.ui.components.AreaChart
+import com.orbit.pedometer.ui.components.DistributionRow
+import com.orbit.pedometer.ui.components.Divider
+import com.orbit.pedometer.ui.components.DonutChart
+import com.orbit.pedometer.ui.components.DonutSegment
+import com.orbit.pedometer.ui.components.EmptyState
+import com.orbit.pedometer.ui.components.Glyph
+import com.orbit.pedometer.ui.components.GlyphIcon
+import com.orbit.pedometer.ui.components.HeatmapConstellation
+import com.orbit.pedometer.ui.components.HeroPanel
+import com.orbit.pedometer.ui.components.KeyValueRow
+import com.orbit.pedometer.ui.components.MedalIcon
+import com.orbit.pedometer.ui.components.OrbitCard
+import com.orbit.pedometer.ui.components.SectionHeader
+import com.orbit.pedometer.ui.components.StatTile
+import com.orbit.pedometer.ui.components.WeekBarChart
+import com.orbit.pedometer.ui.theme.LocalOrbitPalette
+import kotlin.math.roundToInt
+
+@Composable
+fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
+    val palette = LocalOrbitPalette.current
+    val stats = state.stats
+    val reached = stats.goalReachedDays.toFloat()
+    val missed = (stats.daysTracked - stats.goalReachedDays).coerceAtLeast(0).toFloat()
+    val ratio = if (stats.daysTracked == 0) 0f else reached / stats.daysTracked
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
+    ) {
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = stringResource(R.string.stats_title),
+            style = MaterialTheme.typography.headlineLarge,
+            color = palette.textPrimary,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.stats_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted,
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HeroPanel(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(16.dp),
+                animatedBorder = false,
+            ) {
+                Text(
+                    text = stringResource(R.string.today).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.cyan,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = Fr.number(stats.todaySteps),
+                    style = MaterialTheme.typography.displaySmall,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.goal_of, Fr.number(state.goal)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                )
+            }
+            OrbitCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(16.dp)) {
+                Text(
+                    text = stringResource(R.string.yesterday).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.violet,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stats.yesterdaySteps?.let { Fr.number(it) } ?: "—",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stats.yesterdayRecord?.let {
+                        if (it.goalReached) {
+                            stringResource(R.string.goal_reached)
+                        } else {
+                            stringResource(R.string.goal_not_reached)
+                        }
+                    } ?: stringResource(R.string.no_data_yet),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile(
+                value = Fr.number(stats.weekTotal),
+                label = stringResource(R.string.week_short),
+                glyph = { tint -> GlyphIcon(Glyph.STATS, tint) },
+                modifier = Modifier.weight(1f),
+            )
+            StatTile(
+                value = Fr.number(stats.averageSteps.roundToInt().toLong()),
+                label = stringResource(R.string.average_short),
+                glyph = { tint -> GlyphIcon(Glyph.ROUTE, tint) },
+                accent = palette.turquoise,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile(
+                value = stats.bestDay?.let { Fr.number(it.steps) } ?: "—",
+                label = stringResource(R.string.best_day_short),
+                glyph = { tint -> MedalIcon(tint, Modifier.size(20.dp)) },
+                accent = palette.warning,
+                modifier = Modifier.weight(1f),
+            )
+            StatTile(
+                value = Fr.number(stats.daysTracked),
+                label = stringResource(R.string.days_tracked),
+                glyph = { tint -> GlyphIcon(Glyph.CALENDAR, tint) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        if (stats.daysTracked == 0) {
+            OrbitCard {
+                EmptyState(
+                    title = stringResource(R.string.no_data_yet),
+                    body = stringResource(R.string.no_history_body),
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+            return@Column
+        }
+
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.goal_success_title))
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DonutChart(
+                    segments = listOf(
+                        DonutSegment(
+                            label = stringResource(R.string.goal_reached_days),
+                            value = reached.coerceAtLeast(0.0001f),
+                            color = palette.turquoise,
+                        ),
+                        DonutSegment(
+                            label = stringResource(R.string.goal_not_reached),
+                            value = missed.coerceAtLeast(0.0001f),
+                            color = palette.violet,
+                        ),
+                    ),
+                    centerValue = "${(ratio * 100f).roundToInt()} %",
+                    centerLabel = stringResource(R.string.goal_success_center),
+                    modifier = Modifier.size(148.dp),
+                )
+                Spacer(Modifier.size(18.dp))
+                Column(Modifier.weight(1f)) {
+                    DonutLegendRow(palette.turquoise, stringResource(R.string.goal_reached_days), reached.toLong())
+                    Spacer(Modifier.height(10.dp))
+                    DonutLegendRow(palette.violet, stringResource(R.string.goal_not_reached), missed.toLong())
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = stringResource(R.string.goal_success_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        HeroPanel(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(18.dp),
+            animatedBorder = false,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.week_title).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = Fr.number(stats.weekTotal),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.textPrimary,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            AreaChart(points = stats.series(7), goal = state.goal)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.goal_line_legend),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.month_title))
+            Spacer(Modifier.height(14.dp))
+            WeekBarChart(points = stats.series(7), goal = state.goal)
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.constellation_title))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.constellation_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+            )
+            Spacer(Modifier.height(16.dp))
+            HeatmapConstellation(
+                days = stats.days.associate { it.date to it.steps },
+                today = state.today,
+                goal = state.goal,
+            )
+            Spacer(Modifier.height(10.dp))
+            DistributionRow(
+                segments = listOf(
+                    DonutSegment("Moins", 1f, palette.outline),
+                    DonutSegment("Objectif", 1f, palette.cyan),
+                ),
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.records_title))
+            Spacer(Modifier.height(6.dp))
+            KeyValueRow(
+                label = stringResource(R.string.best_day),
+                value = stats.bestDay?.let { "${Fr.number(it.steps)} · ${Fr.shortDate(it.date)}" } ?: "—",
+            )
+            Divider()
+            KeyValueRow(
+                label = stringResource(R.string.best_week),
+                value = Fr.number(stats.bestWeek()),
+            )
+            Divider()
+            KeyValueRow(
+                label = stringResource(R.string.best_streak),
+                value = stringResource(R.string.streak_days, stats.bestStreak()),
+            )
+            Divider()
+            KeyValueRow(
+                label = stringResource(R.string.current_streak),
+                value = stringResource(R.string.streak_days, stats.currentStreak()),
+            )
+            Divider()
+            KeyValueRow(
+                label = stringResource(R.string.current_goal_streak),
+                value = stringResource(R.string.streak_days, stats.currentGoalStreak()),
+            )
+            Divider()
+            KeyValueRow(
+                label = stringResource(R.string.goal_reached_days),
+                value = Fr.number(stats.goalReachedDays),
+            )
+            Divider()
+            KeyValueRow(
+                label = stringResource(R.string.total_steps_label),
+                value = Fr.number(stats.totalSteps),
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.average_explanation),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+            )
+        }
+
+        Spacer(Modifier.height(28.dp))
+    }
+}
+
+@Composable
+private fun DonutLegendRow(color: Color, label: String, value: Long) {
+    val palette = LocalOrbitPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(color),
+        )
+        Spacer(Modifier.size(8.dp))
+        Column {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+            )
+            Text(
+                text = Fr.number(value),
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.textPrimary,
+            )
+        }
+    }
+}

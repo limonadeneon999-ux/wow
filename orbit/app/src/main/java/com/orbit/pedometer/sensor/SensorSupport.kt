@@ -1,0 +1,56 @@
+package com.orbit.pedometer.sensor
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+
+enum class TrackingStatus { ACTIVE, PAUSED, PERMISSION_REQUIRED, SENSOR_UNAVAILABLE }
+
+/** Décision pure, testable sans Android. */
+object TrackingStatusResolver {
+    fun resolve(hasSensor: Boolean, hasPermission: Boolean, paused: Boolean): TrackingStatus = when {
+        !hasSensor -> TrackingStatus.SENSOR_UNAVAILABLE
+        !hasPermission -> TrackingStatus.PERMISSION_REQUIRED
+        paused -> TrackingStatus.PAUSED
+        else -> TrackingStatus.ACTIVE
+    }
+}
+
+object SensorSupport {
+    fun hasStepCounter(context: Context): Boolean {
+        val manager = context.getSystemService(SensorManager::class.java) ?: return false
+        return manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null
+    }
+
+    fun hasStepDetector(context: Context): Boolean {
+        val manager = context.getSystemService(SensorManager::class.java) ?: return false
+        return manager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null
+    }
+
+    fun stepCounterSensor(context: Context): Sensor? =
+        context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+}
+
+object ActivityRecognitionPermission {
+    val isRuntimePermission: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+    fun isGranted(context: Context): Boolean {
+        if (!isRuntimePermission) return true
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACTIVITY_RECOGNITION,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun canPostNotifications(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+}

@@ -1,0 +1,312 @@
+package com.orbit.pedometer
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.WindowInsets
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.orbit.pedometer.core.AppContainer
+import com.orbit.pedometer.ui.OrbitEvent
+import com.orbit.pedometer.ui.OrbitViewModel
+import com.orbit.pedometer.ui.components.OrbitBackground
+import com.orbit.pedometer.ui.navigation.OrbitBottomBar
+import com.orbit.pedometer.ui.navigation.OrbitDestination
+import com.orbit.pedometer.ui.navigation.SETTINGS_ROUTE
+import com.orbit.pedometer.ui.navigation.WALK_ROUTE
+import com.orbit.pedometer.ui.screens.AchievementsScreen
+import com.orbit.pedometer.ui.screens.HistoryScreen
+import com.orbit.pedometer.ui.screens.HomeScreen
+import com.orbit.pedometer.ui.screens.SettingsScreen
+import com.orbit.pedometer.ui.screens.StatsScreen
+import com.orbit.pedometer.ui.screens.WalkScreen
+import com.orbit.pedometer.location.LocationPermission
+import com.orbit.pedometer.sensor.TrackingStatus
+import kotlinx.coroutines.launch
+import com.orbit.pedometer.ui.theme.OrbitTheme
+
+class MainActivity : ComponentActivity() {
+
+    private val container: AppContainer
+        get() = (application as OrbitApplication).container
+
+    private val viewModel: OrbitViewModel by viewModels {
+        OrbitViewModel.factory(container, applicationContext)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val darkTheme = when (state.settings.theme) {
+                com.orbit.pedometer.data.prefs.ThemeMode.DARK -> true
+                com.orbit.pedometer.data.prefs.ThemeMode.LIGHT -> false
+                com.orbit.pedometer.data.prefs.ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
+            OrbitTheme(darkTheme = darkTheme) {
+                OrbitApp(viewModel = viewModel, state = state)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrbitApp(
+    viewModel: OrbitViewModel,
+    state: com.orbit.pedometer.ui.OrbitUiState,
+) {
+    val context = LocalContext.current
+    val navController = rememberNavController()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var celebrationTick by remember { mutableIntStateOf(0) }
+
+    val walkState by viewModel.walkState.collectAsStateWithLifecycle()
+    val walkHistory by viewModel.walkHistory.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var pendingWalkStart by remember { mutableStateOf(false) }
+
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    val achievementPrefix = stringResource(R.string.achievement_snackbar)
+    val exportSuccess = stringResource(R.string.export_success)
+    val exportFailure = stringResource(R.string.export_failure)
+    val dataDeleted = stringResource(R.string.data_deleted)
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { viewModel.refreshPermissions() }
+
+    val trackingLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        viewModel.refreshPermissions()
+        if (granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val walkGpsMessage = stringResource(R.string.walk_gps_denied)
+    val walkSensorMessage = stringResource(R.string.walk_sensor_unavailable)
+
+    val locationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) {
+            scope.launch { snackbarHostState.showSnackbar(walkGpsMessage) }
+        }
+        if (pendingWalkStart) {
+            pendingWalkStart = false
+            viewModel.startWalk()
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri -> uri?.let { viewModel.exportCsv(context.contentResolver, it) } }
+
+    val requestTracking: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            trackingLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.refreshPermissions()
+        }
+    }
+
+    val startWalk: () -> Unit = {
+        when (state.trackingStatus) {
+            TrackingStatus.ACTIVE -> {
+                if (LocationPermission.isGranted(context)) {
+                    viewModel.startWalk()
+                } else {
+                    pendingWalkStart = true
+                    locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                }
+            }
+            TrackingStatus.PAUSED -> {
+                viewModel.setPaused(false)
+                viewModel.startWalk()
+            }
+            TrackingStatus.PERMISSION_REQUIRED -> requestTracking()
+            TrackingStatus.SENSOR_UNAVAILABLE ->
+                scope.launch { snackbarHostState.showSnackbar(walkSensorMessage) }
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.onResume()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is OrbitEvent.GoalReached -> celebrationTick++
+                is OrbitEvent.AchievementUnlocked ->
+                    snackbarHostState.showSnackbar(achievementPrefix.format(event.achievement.title))
+                is OrbitEvent.ExportFinished ->
+                    snackbarHostState.showSnackbar(
+                        if (event.success) exportSuccess.format(event.days) else exportFailure,
+                    )
+                OrbitEvent.DataDeleted -> snackbarHostState.showSnackbar(dataDeleted)
+            }
+        }
+    }
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            if (currentRoute != SETTINGS_ROUTE && currentRoute != WALK_ROUTE) {
+                OrbitBottomBar(
+                    currentRoute = currentRoute,
+                    onNavigate = { destination ->
+                        navController.navigate(destination.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    modifier = Modifier.navigationBarsPadding(),
+                )
+            }
+        },
+    ) { innerPadding ->
+        OrbitBackground(Modifier.fillMaxSize()) {
+            NavHost(
+                navController = navController,
+                startDestination = OrbitDestination.HOME.route,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                enterTransition = {
+                    fadeIn(tween(300)) + slideInVertically(tween(340)) { it / 22 }
+                },
+                exitTransition = { fadeOut(tween(200)) + scaleOut(tween(340), targetScale = 0.98f) },
+                popEnterTransition = { fadeIn(tween(280)) + scaleIn(tween(340), initialScale = 0.98f) },
+                popExitTransition = {
+                    fadeOut(tween(200)) + slideOutVertically(tween(300)) { it / 22 }
+                },
+            ) {
+                composable(OrbitDestination.HOME.route) {
+                    HomeScreen(
+                        state = state,
+                        onOpenSettings = { navController.navigate(SETTINGS_ROUTE) },
+                        onRequestPermission = requestTracking,
+                        onOpenSystemSettings = {
+                            val intent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            )
+                            context.startActivity(intent)
+                        },
+                        onResumeTracking = { viewModel.setPaused(false) },
+                        onOpenStats = { navController.navigate(OrbitDestination.STATS.route) },
+                        onOpenWalk = { navController.navigate(WALK_ROUTE) },
+                        walkActive = walkState.active,
+                        celebrationTick = celebrationTick,
+                    )
+                }
+                composable(OrbitDestination.STATS.route) {
+                    StatsScreen(state = state)
+                }
+                composable(OrbitDestination.HISTORY.route) {
+                    HistoryScreen(state = state)
+                }
+                composable(OrbitDestination.ACHIEVEMENTS.route) {
+                    AchievementsScreen(state = state)
+                }
+                composable(WALK_ROUTE) {
+                    WalkScreen(
+                        snapshot = walkState,
+                        recentWalks = walkHistory,
+                        trackingReady = state.trackingStatus == TrackingStatus.ACTIVE,
+                        locationGranted = LocationPermission.isGranted(context),
+                        onBack = { navController.popBackStack() },
+                        onStart = startWalk,
+                        onPause = viewModel::pauseWalk,
+                        onResume = viewModel::resumeWalk,
+                        onStop = viewModel::stopWalk,
+                        onRequestLocation = {
+                            pendingWalkStart = false
+                            locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        },
+                    )
+                }
+                composable(SETTINGS_ROUTE) {
+                    SettingsScreen(
+                        state = state,
+                        onBack = { navController.popBackStack() },
+                        onSetGoal = viewModel::setGoal,
+                        onSetTheme = viewModel::setTheme,
+                        onSetNotifications = viewModel::setNotifications,
+                        onSetStride = viewModel::setStride,
+                        onSetPaused = viewModel::setPaused,
+                        onExport = { exportLauncher.launch(viewModel.csvFileName()) },
+                        onDeleteAll = viewModel::deleteAllData,
+                    )
+                }
+            }
+        }
+    }
+}
+

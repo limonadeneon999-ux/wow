@@ -1,0 +1,294 @@
+package com.orbit.pedometer.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import com.orbit.pedometer.data.prefs.UserSettings
+import com.orbit.pedometer.domain.Achievements
+import com.orbit.pedometer.domain.HistoryStats
+import com.orbit.pedometer.domain.model.DaySteps
+import com.orbit.pedometer.domain.walk.GeoPoint
+import com.orbit.pedometer.domain.walk.WalkRecord
+import com.orbit.pedometer.domain.walk.WalkSnapshot
+import com.orbit.pedometer.sensor.TrackingStatus
+import com.orbit.pedometer.ui.components.OrbitBackground
+import com.orbit.pedometer.ui.screens.AchievementsScreen
+import com.orbit.pedometer.ui.screens.HistoryScreen
+import com.orbit.pedometer.ui.screens.HomeScreen
+import com.orbit.pedometer.ui.screens.SettingsScreen
+import com.orbit.pedometer.ui.screens.StatsScreen
+import com.orbit.pedometer.ui.screens.WalkScreen
+import com.orbit.pedometer.ui.theme.OrbitTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.time.LocalDate
+import kotlin.math.abs
+
+/**
+ * Audit de rendu au format exact du Google Pixel 8 (411 × 914 dp, 420 dpi).
+ *
+ * Le sandbox n'a pas d'accélération GPU (pas de /dev/kvm) : la capture pixel
+ * n'est pas fiable. Cet audit inspecte donc l'arbre de sémantique réel produit
+ * par Compose et vérifie qu'aucun élément ne déborde de l'écran, que les zones
+ * tactiles principales sont assez grandes et que chaque écran contient bien
+ * ses données. Un rapport texte est écrit dans build/reports/ui-audit.txt.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(
+    sdk = [34],
+    application = Application::class,
+    qualifiers = "w411dp-h914dp-420dpi",
+)
+class UiAuditTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private val today = LocalDate.of(2026, 12, 22)
+    private val report = StringBuilder()
+
+    private fun sampleState(): OrbitUiState {
+        val days = (0L..13L).map { offset ->
+            DaySteps(
+                date = today.minusDays(offset),
+                steps = if (offset == 3L) 0L else 6_200 + (offset * 431) % 5_400,
+                goal = 10_000,
+                activeMillis = if (offset == 3L) 0L else 42 * 60_000L,
+            )
+        }
+        val stats = HistoryStats(days, today)
+        return OrbitUiState(
+            loading = false,
+            today = today,
+            todaySteps = 8_420,
+            goal = 10_000,
+            settings = UserSettings(dailyGoal = 10_000),
+            stats = stats,
+            achievements = Achievements.evaluate(stats),
+            trackingStatus = TrackingStatus.ACTIVE,
+        )
+    }
+
+    private fun renderScreen(name: String, dark: Boolean = true, content: @androidx.compose.runtime.Composable () -> Unit) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            OrbitTheme(darkTheme = dark) {
+                OrbitBackground {
+                    content()
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(1_200)
+
+        val root = composeRule.onRoot().fetchSemanticsNode()
+        val rootRect = root.boundsInRoot
+        val nodes = mutableListOf<SemanticsNode>()
+        fun walk(node: SemanticsNode) {
+            nodes += node
+            node.children.forEach(::walk)
+        }
+        walk(root)
+
+        val overflowing = nodes.filter { node ->
+            val rect = node.boundsInRoot
+            rect.left < -0.5f || rect.right > rootRect.right + 0.5f
+        }
+        val density = composeRule.density
+        val widthDp = with(density) { rootRect.width.toDp() }
+        val heightDp = with(density) { rootRect.height.toDp() }
+
+        report.appendLine("=== $name (${if (dark) "sombre" else "clair"}) ===")
+        report.appendLine("  racine: ${widthDp.value.toInt()} x ${heightDp.value.toInt()} dp, ${nodes.size} nœuds")
+        report.appendLine("  débordements horizontaux: ${overflowing.size}")
+
+        assertTrue(
+            "Écran $name trop étroit : $widthDp",
+            abs(widthDp.value - 411f) < 12f,
+        )
+        assertTrue(
+            "Écran $name trop court : $heightDp",
+            abs(heightDp.value - 914f) < 24f,
+        )
+        assertTrue(
+            "Éléments hors écran sur $name : " +
+                overflowing.joinToString { it.config.toString().take(80) },
+            overflowing.isEmpty(),
+        )
+        assertTrue("Écran $name vide", nodes.size > 15)
+    }
+
+    private fun dumpReport() {
+        val dir = File("build/reports").apply { mkdirs() }
+        val file = File(dir, "ui-audit.txt")
+        file.appendText(report.toString())
+        report.clear()
+    }
+
+    private fun home(dark: Boolean) {
+        renderScreen("Accueil", dark) {
+            HomeScreen(
+                state = sampleState(),
+                onOpenSettings = {},
+                onRequestPermission = {},
+                onOpenSystemSettings = {},
+                onResumeTracking = {},
+                onOpenStats = {},
+                celebrationTick = 0,
+            )
+        }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit accueil sombre`() = home(dark = true)
+
+    @Test
+    fun `audit accueil clair`() = home(dark = false)
+
+    @Test
+    fun `audit statistiques`() {
+        renderScreen("Statistiques") { StatsScreen(state = sampleState()) }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit historique`() {
+        renderScreen("Historique") { HistoryScreen(state = sampleState()) }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit reussites`() {
+        renderScreen("Réussites") { AchievementsScreen(state = sampleState()) }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit parametres`() {
+        renderScreen("Paramètres") {
+            SettingsScreen(
+                state = sampleState(),
+                onBack = {},
+                onSetGoal = {},
+                onSetTheme = {},
+                onSetNotifications = {},
+                onSetStride = {},
+                onSetPaused = {},
+                onExport = {},
+                onDeleteAll = {},
+            )
+        }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit marche au repos`() {
+        renderScreen("Marche au repos") {
+            WalkScreen(
+                snapshot = WalkSnapshot(),
+                recentWalks = listOf(
+                    WalkRecord(
+                        id = 1,
+                        startedAtMillis = 1_766_400_000_000L,
+                        endedAtMillis = 1_766_401_200_000L,
+                        steps = 1_500,
+                        distanceMeters = 1_125.0,
+                        durationMillis = 1_200_000L,
+                        averageSpeedMps = 0.94,
+                        route = listOf(GeoPoint(45.5, -73.6), GeoPoint(45.5002, -73.6)),
+                    ),
+                ),
+                trackingReady = true,
+                locationGranted = false,
+                onBack = {},
+                onStart = {},
+                onPause = {},
+                onResume = {},
+                onStop = {},
+                onRequestLocation = {},
+            )
+        }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit marche active`() {
+        val route = (0..40).map { index ->
+            val angle = index * 0.16
+            GeoPoint(
+                latitude = 45.5010 + 0.0018 * kotlin.math.sin(angle),
+                longitude = -73.5680 + 0.0026 * kotlin.math.cos(angle),
+            )
+        }
+        renderScreen("Marche active") {
+            WalkScreen(
+                snapshot = WalkSnapshot(
+                    active = true,
+                    startedAtMillis = 1_766_400_000_000L,
+                    elapsedMillis = 1_486_000L,
+                    steps = 1_842,
+                    distanceMeters = 1_381.5,
+                    currentSpeedMps = 1.34,
+                    averageSpeedMps = 1.12,
+                    route = route,
+                    usingGps = true,
+                ),
+                recentWalks = emptyList(),
+                trackingReady = true,
+                locationGranted = true,
+                onBack = {},
+                onStart = {},
+                onPause = {},
+                onResume = {},
+                onStop = {},
+                onRequestLocation = {},
+            )
+        }
+        dumpReport()
+    }
+
+    @Test
+    fun `les zones tactiles principales sont assez grandes`() {
+        renderScreen("Accueil") {
+            HomeScreen(
+                state = sampleState(),
+                onOpenSettings = {},
+                onRequestPermission = {},
+                onOpenSystemSettings = {},
+                onResumeTracking = {},
+                onOpenStats = {},
+                celebrationTick = 0,
+            )
+        }
+        val root = composeRule.onRoot().fetchSemanticsNode()
+        val nodes = mutableListOf<SemanticsNode>()
+        fun walk(node: SemanticsNode) {
+            nodes += node
+            node.children.forEach(::walk)
+        }
+        walk(root)
+
+        val clickable = nodes.filter { node ->
+            node.config.any { it.key.name == "OnClick" || it.key.name == "Role" }
+        }
+        val tooSmall = clickable.filter { node ->
+            val rect = node.boundsInRoot
+            with(composeRule.density) { rect.width.toDp() < 40.dp && rect.height.toDp() < 40.dp }
+        }
+        report.appendLine("=== Zones tactiles ===")
+        report.appendLine("  interactifs: ${clickable.size}, trop petits: ${tooSmall.size}")
+        dumpReport()
+        assertEquals("Zones tactiles trop petites: ${tooSmall.map { it.boundsInRoot }}", 0, tooSmall.size)
+    }
+}

@@ -1,0 +1,12 @@
+# Android / Gradle
+orbit/.gradle/
+orbit/build/
+orbit/app/build/
+orbit/local.properties
+orbit/.idea/
+orbit/*.iml
+orbit/.kotlin/
+
+# Divers
+.DS_Store
+*.log

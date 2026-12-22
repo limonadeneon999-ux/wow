@@ -1,0 +1,257 @@
+package com.orbit.pedometer.sensor
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.lifecycleScope
+import com.orbit.pedometer.OrbitApplication
+import com.orbit.pedometer.core.AppContainer
+import com.orbit.pedometer.data.prefs.UserSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * Service de premier plan qui écoute `TYPE_STEP_COUNTER`.
+ *
+ * Le capteur matériel ne consomme presque rien : aucun réveil périodique,
+ * aucune lecture d'accéléromètre. Android peut tuer le processus : la valeur du
+ * capteur étant cumulative, les pas manqués sont récupérés à la lecture suivante.
+ */
+class StepTrackingService : LifecycleService(), SensorEventListener {
+
+    private val container: AppContainer get() = (application as OrbitApplication).container
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var sensor: Sensor? = null
+    private var registered = false
+    private var paused = false
+    private var goal = UserSettings.DEFAULT_DAILY_GOAL
+    private var currentSteps = 0L
+    private var lastNotifiedSteps = -1L
+    private var lastNotificationAt = 0L
+    private var lastGoalNotifiedDay: String? = null
+    private var notificationsEnabled = true
+
+    private val dayCheck = object : Runnable {
+        override fun run() {
+            lifecycleScope.launch { refreshDayBoundary() }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        running = true
+        TrackingNotifications.ensureChannels(this)
+        sensor = SensorSupport.stepCounterSensor(this)
+        startInForeground()
+        lifecycleScope.launch {
+            val settings = container.settingsRepository.current()
+            goal = settings.dailyGoal
+            paused = settings.trackingPaused
+            notificationsEnabled = settings.notificationsEnabled
+            lastGoalNotifiedDay = settings.lastGoalNotifiedDay
+            container.stepsRepository.closeDayIfNeeded()
+            currentSteps = container.stepsRepository.todaySteps()
+            applyTrackingState()
+            updateNotification(force = true)
+            scheduleDayCheck()
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopTrackingAndSelf()
+                return Service.START_NOT_STICKY
+            }
+            ACTION_TOGGLE_PAUSE -> lifecycleScope.launch { togglePause() }
+            else -> lifecycleScope.launch {
+                container.stepsRepository.closeDayIfNeeded()
+                val settings = container.settingsRepository.current()
+                goal = settings.dailyGoal
+                paused = settings.trackingPaused
+                notificationsEnabled = settings.notificationsEnabled
+                currentSteps = container.stepsRepository.todaySteps()
+                applyTrackingState()
+                updateNotification(force = true)
+                scheduleDayCheck()
+            }
+        }
+        return Service.START_STICKY
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        if (paused) return
+        val value = event.values.firstOrNull() ?: return
+        if (!value.isFinite()) return
+        val bootMarker = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        val eventEpoch = bootMarker + event.timestamp / 1_000_000L
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val result = container.stepsRepository.ingest(
+                    SensorReading(value = value, eventEpochMillis = eventEpoch, bootMarker = bootMarker),
+                )
+                currentSteps = result.todaySteps
+                if (result.update.delta > 0) {
+                    maybeNotifyGoal(result.todaySteps)
+                }
+                withContext(Dispatchers.Main) { updateNotification(force = false) }
+            } catch (error: Exception) {
+                Log.e(TAG, "Échec de l'enregistrement d'une lecture de pas", error)
+            }
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+    override fun onDestroy() {
+        running = false
+        unregisterSensor()
+        handler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
+    private fun applyTrackingState() {
+        val allowed = sensor != null &&
+            ActivityRecognitionPermission.isGranted(this) &&
+            !paused
+        if (allowed) registerSensor() else unregisterSensor()
+    }
+
+    private fun registerSensor() {
+        if (registered) return
+        val target = sensor ?: return
+        val manager = getSystemService(SensorManager::class.java) ?: return
+        registered = manager.registerListener(this, target, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    private fun unregisterSensor() {
+        if (!registered) return
+        getSystemService(SensorManager::class.java)?.unregisterListener(this)
+        registered = false
+    }
+
+    private suspend fun togglePause() {
+        val settings = container.settingsRepository.current()
+        val newPaused = !settings.trackingPaused
+        container.settingsRepository.setTrackingPaused(newPaused)
+        paused = newPaused
+        applyTrackingState()
+        updateNotification(force = true)
+    }
+
+    private suspend fun refreshDayBoundary() {
+        container.stepsRepository.closeDayIfNeeded()
+        currentSteps = container.stepsRepository.todaySteps()
+        updateNotification(force = true)
+        scheduleDayCheck()
+    }
+
+    private fun scheduleDayCheck() {
+        handler.removeCallbacks(dayCheck)
+        val zone = ZoneId.systemDefault()
+        val now = System.currentTimeMillis()
+        val nextMidnight = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val delay = (nextMidnight - now).coerceIn(60_000L, 15 * 60_000L)
+        handler.postDelayed(dayCheck, delay)
+    }
+
+    private suspend fun maybeNotifyGoal(steps: Long) {
+        if (!notificationsEnabled || goal <= 0 || steps < goal) return
+        val today = container.clock.today().toString()
+        if (lastGoalNotifiedDay == today) return
+        lastGoalNotifiedDay = today
+        container.settingsRepository.setLastGoalNotifiedDay(today)
+        TrackingNotifications.goalReached(this, steps, goal)
+    }
+
+    private fun updateNotification(force: Boolean) {
+        val now = System.currentTimeMillis()
+        val stepsChanged = currentSteps != lastNotifiedSteps
+        val enoughTime = now - lastNotificationAt >= NOTIFICATION_INTERVAL_MS
+        val enoughSteps = kotlin.math.abs(currentSteps - lastNotifiedSteps) >= 5
+        if (!force && !(stepsChanged && (enoughTime || enoughSteps))) return
+        lastNotifiedSteps = currentSteps
+        lastNotificationAt = now
+        TrackingNotifications.notifyTracking(
+            this,
+            TrackingNotifications.tracking(this, currentSteps, goal, paused, sensor != null),
+        )
+    }
+
+    private fun startInForeground() {
+        val notification = TrackingNotifications.tracking(this, currentSteps, goal, paused, sensor != null)
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+        } else {
+            0
+        }
+        try {
+            ServiceCompat.startForeground(this, TrackingNotifications.TRACKING_ID, notification, type)
+        } catch (error: Exception) {
+            Log.e(TAG, "Impossible de démarrer le service de premier plan", error)
+            stopSelf()
+        }
+    }
+
+    private fun stopTrackingAndSelf() {
+        unregisterSensor()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    companion object {
+        private const val TAG = "OrbitTracking"
+        private const val NOTIFICATION_INTERVAL_MS = 15_000L
+
+        const val ACTION_START = "com.orbit.pedometer.action.START"
+        const val ACTION_STOP = "com.orbit.pedometer.action.STOP"
+        const val ACTION_TOGGLE_PAUSE = "com.orbit.pedometer.action.TOGGLE_PAUSE"
+
+        @Volatile
+        private var running = false
+
+        fun start(context: Context) {
+            if (!ActivityRecognitionPermission.isGranted(context)) return
+            if (!SensorSupport.hasStepCounter(context)) return
+            val intent = Intent(context, StepTrackingService::class.java).setAction(ACTION_START)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (error: Exception) {
+                Log.e(TAG, "Démarrage du suivi refusé par le système", error)
+            }
+        }
+
+        fun stop(context: Context) {
+            if (!running) return
+            val intent = Intent(context, StepTrackingService::class.java).setAction(ACTION_STOP)
+            try {
+                context.startService(intent)
+            } catch (error: Exception) {
+                Log.e(TAG, "Arrêt du suivi impossible", error)
+            }
+        }
+
+        fun refresh(context: Context) {
+            if (!running) return
+            start(context)
+        }
+    }
+}

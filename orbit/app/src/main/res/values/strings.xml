@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ORBIT</string>
+    <string name="app_tagline">Votre orbite quotidienne</string>
+
+    <!-- Navigation -->
+    <string name="walk_title">Marche</string>
+    <string name="walk_idle_title">Prêt pour une marche ?</string>
+    <string name="walk_idle_subtitle">Chrono, distance et tracé en direct</string>
+    <string name="walk_idle_body">ORBIT mesure vos pas, la distance et le temps. Le tracé GPS est optionnel et reste sur votre téléphone.</string>
+    <string name="walk_start">Démarrer la marche</string>
+    <string name="walk_pause">Pause</string>
+    <string name="walk_resume">Reprendre</string>
+    <string name="walk_stop">Terminer</string>
+    <string name="walk_in_progress">En cours</string>
+    <string name="walk_paused">En pause</string>
+    <string name="walk_distance">Distance</string>
+    <string name="walk_steps">Pas</string>
+    <string name="walk_avg_speed">Vitesse moyenne</string>
+    <string name="walk_current_speed">Vitesse actuelle</string>
+    <string name="walk_duration">Durée</string>
+    <string name="walk_avg_speed_short">Moy. km/h</string>
+    <string name="walk_current_speed_short">Actuelle</string>
+    <string name="walk_pace_line">Allure moyenne : %1$s /km</string>
+    <string name="walk_route_title">Tracé du parcours</string>
+    <string name="walk_route_waiting">Recherche du signal GPS…</string>
+    <string name="walk_route_offline">Tracé dessiné hors ligne, sans carte routière ni téléchargement.</string>
+    <string name="walk_gps_title">Tracé GPS désactivé</string>
+    <string name="walk_gps_denied">Sans localisation, ORBIT mesure quand même vos pas, la distance et le temps.</string>
+    <string name="walk_gps_enable">Autoriser la localisation</string>
+    <string name="walk_gps_note">La localisation n\'est utilisée que pendant une marche.</string>
+    <string name="walk_recent_title">Vos dernières marches</string>
+    <string name="walk_recent_empty">Aucune marche enregistrée</string>
+    <string name="walk_recent_empty_body">Vos marches apparaîtront ici avec leur distance et leur durée.</string>
+    <string name="walk_requires_tracking">Autorisez la reconnaissance d\'activité pour compter vos pas pendant la marche.</string>
+    <string name="walk_sensor_unavailable">Le capteur de pas est indisponible sur cet appareil.</string>
+    <string name="walk_notification_channel">Marche en cours</string>
+    <string name="walk_notification_channel_desc">Affiche la distance et la durée de la marche en cours.</string>
+    <string name="walk_notification_title">Marche en cours</string>
+    <string name="walk_notification_text">%1$s · %2$s · %3$s pas</string>
+    <string name="walk_history_line">%1$s · %2$s · %3$s pas</string>
+    <string name="walk_history_speed">%1$s km/h en moyenne</string>
+    <string name="walk_home_cta_title">Mode marche</string>
+    <string name="walk_home_cta_body">Chrono, tracé GPS, vitesse moyenne et actuelle.</string>
+    <string name="walk_home_cta_active">Marche en cours · reprendre</string>
+    <string name="walk_saved">Marche enregistrée</string>
+    <string name="nav_home">Accueil</string>
+    <string name="nav_stats">Statistiques</string>
+    <string name="nav_history">Historique</string>
+    <string name="nav_achievements">Réussites</string>
+    <string name="open_settings">Ouvrir les paramètres</string>
+    <string name="back">Retour</string>
+    <string name="settings_title">Paramètres</string>
+
+    <!-- Accueil -->
+    <string name="today">Aujourd\'hui</string>
+    <string name="yesterday">Hier</string>
+    <string name="goal_of">sur %1$s pas</string>
+    <string name="ring_description">%1$s pas sur un objectif de %2$s, %3$d pour cent</string>
+    <string name="distance_label">Distance</string>
+    <string name="distance_hint">Estimation selon votre foulée</string>
+    <string name="active_time_label">Temps actif</string>
+    <string name="active_time_hint">Selon le rythme de vos pas</string>
+    <string name="goal_label">Objectif</string>
+    <string name="goal_reached">Objectif atteint</string>
+    <string name="trajectory_title">Trajectoire du jour</string>
+    <string name="steps_remaining">Encore %1$s pas</string>
+    <string name="eta_goal">À ce rythme : objectif vers %1$s</string>
+    <string name="pace_steps_per_hour">%1$s pas par heure en moyenne aujourd\'hui</string>
+    <string name="streak_badge">%1$d jours d\'affilée</string>
+    <string name="privacy_footer">Données locales · aucun compte · aucune publicité</string>
+    <string name="next_milestone_progress">Vers %1$s pas</string>
+    <string name="week_title">Sept derniers jours</string>
+    <string name="week_total">%1$s pas cette semaine</string>
+    <string name="vs_average_more">%1$d %% de plus que votre moyenne</string>
+    <string name="vs_average_less">%1$d %% de moins que votre moyenne</string>
+    <string name="vs_average_same">Au niveau de votre moyenne</string>
+    <string name="goal_success_title">Objectifs atteints</string>
+    <string name="goal_success_center">des journées</string>
+    <string name="goal_success_hint">Calculé uniquement sur les journées réellement mesurées.</string>
+    <string name="constellation_title">Constellation</string>
+    <string name="constellation_subtitle">Douze dernières semaines, une case par journée mesurée.</string>
+    <string name="records_title">Records personnels</string>
+    <string name="best_day">Meilleure journée</string>
+    <string name="best_streak_short">Record : %1$d jours</string>
+    <string name="current_streak">Série en cours</string>
+    <string name="streak_days">%1$d jours</string>
+    <string name="streak_day">%1$d jour</string>
+    <string name="total_steps">Total cumulé</string>
+    <string name="milestones_title">Étapes franchies</string>
+    <string name="milestones_next">Prochain jalon : %1$s pas</string>
+    <string name="milestones_all">Tous les jalons du jour sont franchis</string>
+    <string name="no_data_yet">Aucune donnée pour l\'instant</string>
+    <string name="no_data_body">Vos pas apparaîtront ici dès que le capteur enregistrera vos premiers mouvements. ORBIT n\'affiche jamais de valeurs inventées.</string>
+    <string name="approximate_note">Certaines heures ont été estimées après une interruption du suivi.</string>
+    <string name="estimation_footer">Distance estimée à partir de votre longueur de foulée. Aucun GPS utilisé.</string>
+    <string name="goal_celebration">Objectif atteint</string>
+    <string name="goal_celebration_body">%1$s pas. Prenez un instant pour apprécier.</string>
+
+    <!-- Permission / capteur -->
+    <string name="permission_title">Autorisation requise</string>
+    <string name="permission_body">ORBIT lit le capteur de pas du téléphone grâce à la reconnaissance d\'activité. Les données restent sur votre appareil.</string>
+    <string name="permission_action">Autoriser le suivi</string>
+    <string name="permission_settings">Ouvrir les réglages Android</string>
+    <string name="sensor_missing_title">Capteur de pas indisponible</string>
+    <string name="sensor_missing_body">Cet appareil n\'expose pas de capteur de pas matériel. ORBIT n\'affichera aucune valeur inventée.</string>
+    <string name="paused_title">Suivi suspendu</string>
+    <string name="paused_body">Le comptage reprendra dès que vous réactiverez le suivi.</string>
+    <string name="resume_tracking">Reprendre le suivi</string>
+    <string name="pause_tracking">Suspendre le suivi</string>
+
+    <!-- Statistiques -->
+    <string name="stats_title">Statistiques</string>
+    <string name="stats_subtitle">Vos pas réels, jour après jour</string>
+    <string name="week_short">Semaine</string>
+    <string name="average_short">Moyenne</string>
+    <string name="best_day_short">Record</string>
+    <string name="days_tracked">Jours suivis</string>
+    <string name="month_title">Trente derniers jours</string>
+    <string name="goal_line_legend">Ligne pointillée : objectif quotidien</string>
+    <string name="no_history_body">Aucune journée enregistrée pour le moment. Laissez ORBIT suivre vos pas pendant une journée complète.</string>
+    <string name="total_steps_label">Pas cumulés</string>
+    <string name="goal_reached_days">Objectifs atteints</string>
+    <string name="best_week">Meilleure semaine</string>
+    <string name="best_streak">Meilleure série</string>
+    <string name="current_goal_streak">Objectifs consécutifs</string>
+    <string name="average_explanation">Moyenne calculée sur les journées complètes mesurées.</string>
+
+    <!-- Historique -->
+    <string name="history_title">Historique</string>
+    <string name="history_subtitle">Chaque journée conservée localement</string>
+    <string name="previous_month">Mois précédent</string>
+    <string name="next_month">Mois suivant</string>
+    <string name="no_data_day">Aucune donnée enregistrée ce jour-là</string>
+    <string name="no_data_day_body">Le suivi n\'était pas actif ou aucun pas n\'a été détecté.</string>
+    <string name="select_day_hint">Touchez un jour pour voir le détail.</string>
+    <string name="legend_low">Peu</string>
+    <string name="legend_high">Beaucoup</string>
+    <string name="intensity_legend">Intensité des pas</string>
+    <string name="goal_not_reached">Objectif non atteint</string>
+
+    <!-- Réussites -->
+    <string name="achievements_title">Réussites</string>
+    <string name="achievements_subtitle">Calculées à partir de vos journées réelles</string>
+    <string name="achievements_count">%1$d sur %2$d</string>
+    <string name="achievement_locked">À débloquer</string>
+    <string name="achievement_unlocked_on">Débloqué le %1$s</string>
+    <string name="achievement_progress">%1$s / %2$s %3$s</string>
+    <string name="achievements_empty">Vos premières réussites apparaîtront après votre première journée mesurée.</string>
+
+    <!-- Paramètres -->
+    <string name="settings_goal_section">Objectif quotidien</string>
+    <string name="settings_goal_hint">Choisissez un objectif qui vous motive, sans pression. Il est modifiable à tout moment.</string>
+    <string name="settings_goal_decrease">Réduire l\'objectif de 500 pas</string>
+    <string name="settings_goal_increase">Augmenter l\'objectif de 500 pas</string>
+    <string name="settings_theme_section">Apparence</string>
+    <string name="theme_dark">Sombre</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_system">Auto</string>
+    <string name="settings_theme_hint">Le mode sombre est le mode par défaut.</string>
+    <string name="settings_tracking_section">Suivi</string>
+    <string name="settings_pause">Suspendre le suivi</string>
+    <string name="settings_pause_hint">Le capteur de pas est ignoré tant que le suivi est suspendu.</string>
+    <string name="settings_notifications">Notifications d\'objectif</string>
+    <string name="settings_notifications_hint">La notification de suivi reste obligatoire : Android l\'exige pour tout service en arrière-plan.</string>
+    <string name="settings_sensor_status">État du capteur</string>
+    <string name="sensor_status_active">Actif</string>
+    <string name="sensor_status_paused">Suspendu</string>
+    <string name="sensor_status_permission">Autorisation manquante</string>
+    <string name="sensor_status_missing">Capteur absent</string>
+    <string name="settings_stride_section">Longueur de foulée</string>
+    <string name="settings_stride_hint">Sert uniquement à estimer la distance. Valeur moyenne : 0,75 m.</string>
+    <string name="stride_value">%1$s m</string>
+    <string name="settings_data_section">Données</string>
+    <string name="settings_export">Exporter en CSV</string>
+    <string name="settings_export_hint">Fichier lisible dans Excel, Numbers ou LibreOffice.</string>
+    <string name="settings_delete">Supprimer toutes les données</string>
+    <string name="settings_delete_hint">Efface l\'historique, les objectifs enregistrés et les réussites de cet appareil.</string>
+    <string name="delete_dialog_title">Supprimer toutes les données ?</string>
+    <string name="delete_dialog_body">Cette action est définitive. L\'historique, les réussites et l\'état du capteur seront effacés. Les pas déjà comptés par Android resteront dans le capteur du téléphone, mais ORBIT repartira de zéro.</string>
+    <string name="delete_confirm">Supprimer</string>
+    <string name="cancel">Annuler</string>
+    <string name="export_success">%1$d journées exportées</string>
+    <string name="export_failure">L\'export a échoué</string>
+    <string name="export_filename">orbit-pas-%1$s.csv</string>
+    <string name="settings_about_section">À propos</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_privacy_title">Confidentialité</string>
+    <string name="about_privacy_body">Aucun compte, aucune publicité, aucun suivi. Toutes les données restent sur votre appareil et peuvent être supprimées à tout moment.</string>
+    <string name="about_technical_title">Comment ORBIT compte vos pas</string>
+    <string name="about_technical_body">ORBIT utilise le capteur matériel TYPE_STEP_COUNTER, cumulatif depuis le démarrage du téléphone. La différence entre deux lectures donne vos pas réels. Après un redémarrage, le capteur repart de zéro : les pas effectués avant le redémarrage ne peuvent pas être récupérés, mais aucun pas n\'est jamais inventé.</string>
+    <string name="about_battery_title">Batterie</string>
+    <string name="about_battery_body">Le capteur de pas est un compteur matériel à très faible consommation. ORBIT n\'utilise ni GPS, ni accéléromètre en continu, ni réveil périodique.</string>
+    <string name="about_limitations_title">Limites connues</string>
+    <string name="about_limitations_body">Si le système arrête complètement le suivi pendant plusieurs jours, les pas de cette période sont attribués à la journée de la reprise et signalés comme estimés.</string>
+    <string name="achievement_snackbar">Réussite débloquée : %1$s</string>
+    <string name="data_deleted">Toutes les données ont été supprimées</string>
+    <string name="achievements_encouragement">Continuez à votre rythme, sans pression.</string>
+    <string name="stride_goal_preview">≈ %1$s pour votre objectif</string>
+    <string name="app_version_unknown">1.0.0</string>
+
+    <!-- Commun -->
+    <string name="stat_separator">·</string>
+    <string name="days_abbrev">j</string>
+</resources>

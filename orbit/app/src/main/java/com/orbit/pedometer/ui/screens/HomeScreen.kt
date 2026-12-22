@@ -1,0 +1,302 @@
+package com.orbit.pedometer.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.orbit.pedometer.R
+import com.orbit.pedometer.domain.Fr
+import com.orbit.pedometer.sensor.TrackingStatus
+import com.orbit.pedometer.ui.OrbitUiState
+import com.orbit.pedometer.ui.components.Divider
+import com.orbit.pedometer.ui.components.EmptyState
+import com.orbit.pedometer.ui.components.Glyph
+import com.orbit.pedometer.ui.components.GlyphIcon
+import com.orbit.pedometer.ui.components.InfoBanner
+import com.orbit.pedometer.ui.components.KeyValueRow
+import com.orbit.pedometer.ui.components.MilestoneRow
+import com.orbit.pedometer.ui.components.OrbitButton
+import com.orbit.pedometer.ui.components.OrbitCard
+import com.orbit.pedometer.ui.components.OrbitRing
+import com.orbit.pedometer.ui.components.OrbitWordmark
+import com.orbit.pedometer.ui.components.SectionHeader
+import com.orbit.pedometer.ui.components.StatTile
+import com.orbit.pedometer.ui.components.WeekBarChart
+import com.orbit.pedometer.ui.theme.LocalOrbitPalette
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+@Composable
+fun HomeScreen(
+    state: OrbitUiState,
+    onOpenSettings: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
+    onResumeTracking: () -> Unit,
+    onOpenStats: () -> Unit,
+    onOpenWalk: () -> Unit = {},
+    walkActive: Boolean = false,
+    celebrationTick: Int,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalOrbitPalette.current
+    val haptics = LocalHapticFeedback.current
+    var celebrate by remember { mutableStateOf(false) }
+
+    LaunchedEffect(celebrationTick) {
+        if (celebrationTick > 0) {
+            celebrate = true
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            delay(1700)
+            celebrate = false
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OrbitWordmark(Modifier.weight(1f))
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = stringResource(R.string.open_settings),
+                    tint = palette.textSecondary,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = Fr.longDate(state.today),
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.textMuted,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = Fr.dayMessage(state.todaySteps, state.goal, state.hasRecordToday),
+            style = MaterialTheme.typography.headlineMedium,
+            color = palette.textPrimary,
+        )
+
+        Spacer(Modifier.height(16.dp))
+
+        when (state.trackingStatus) {
+            TrackingStatus.PERMISSION_REQUIRED -> InfoBanner(
+                title = stringResource(R.string.permission_title),
+                body = stringResource(R.string.permission_body),
+                icon = Icons.Filled.Warning,
+                action = {
+                    Column {
+                        OrbitButton(
+                            text = stringResource(R.string.permission_action),
+                            onClick = onRequestPermission,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OrbitButton(
+                            text = stringResource(R.string.permission_settings),
+                            onClick = onOpenSystemSettings,
+                            filled = false,
+                        )
+                    }
+                },
+            )
+            TrackingStatus.SENSOR_UNAVAILABLE -> InfoBanner(
+                title = stringResource(R.string.sensor_missing_title),
+                body = stringResource(R.string.sensor_missing_body),
+                icon = Icons.Filled.Warning,
+            )
+            TrackingStatus.PAUSED -> InfoBanner(
+                title = stringResource(R.string.paused_title),
+                body = stringResource(R.string.paused_body),
+                icon = Icons.Filled.Warning,
+                accent = palette.cyan,
+                action = {
+                    OrbitButton(
+                        text = stringResource(R.string.resume_tracking),
+                        onClick = onResumeTracking,
+                    )
+                },
+            )
+            TrackingStatus.ACTIVE -> Unit
+        }
+
+        if (state.trackingStatus != TrackingStatus.ACTIVE) {
+            Spacer(Modifier.height(14.dp))
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp, bottom = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            OrbitRing(
+                steps = state.todaySteps,
+                goal = state.goal,
+                celebrate = celebrate,
+                modifier = Modifier
+                    .fillMaxWidth(0.96f)
+                    .aspectRatio(1f),
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile(
+                value = Fr.kilometers(state.distanceKm),
+                label = stringResource(R.string.distance_label),
+                glyph = { tint -> GlyphIcon(Glyph.ROUTE, tint) },
+                modifier = Modifier.weight(1f),
+            )
+            StatTile(
+                value = Fr.minutes(state.activeMinutes),
+                label = stringResource(R.string.active_time_label),
+                glyph = { tint -> GlyphIcon(Glyph.CLOCK, tint) },
+                accent = palette.violet,
+                modifier = Modifier.weight(1f),
+            )
+            StatTile(
+                value = "${(state.progress * 100f).roundToInt()} %",
+                label = stringResource(R.string.goal_label),
+                glyph = { tint -> GlyphIcon(Glyph.TARGET, tint) },
+                accent = palette.turquoise,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.estimation_footer),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted,
+        )
+
+        if (state.approximateToday) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.approximate_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.warning,
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        if (state.stats.daysTracked == 0) {
+            OrbitCard {
+                EmptyState(
+                    title = stringResource(R.string.no_data_yet),
+                    body = stringResource(R.string.no_data_body),
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+
+        OrbitCard(onClick = onOpenStats) {
+            SectionHeader(title = stringResource(R.string.week_title))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.week_total, Fr.number(state.stats.weekTotal)),
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.textPrimary,
+            )
+            val average = state.stats.averageSteps
+            if (average >= 100.0 && state.todaySteps > 0) {
+                val difference = ((state.todaySteps - average) / average * 100.0).roundToInt()
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = when {
+                        difference > 0 -> stringResource(R.string.vs_average_more, difference)
+                        difference < 0 -> stringResource(R.string.vs_average_less, -difference)
+                        else -> stringResource(R.string.vs_average_same)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            WeekBarChart(points = state.stats.series(7), goal = state.goal)
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.records_title))
+            Spacer(Modifier.height(4.dp))
+            KeyValueRow(
+                label = stringResource(R.string.best_day),
+                value = state.stats.bestDay?.let { "${Fr.number(it.steps)} · ${Fr.shortDate(it.date)}" } ?: "—",
+            )
+            Divider()
+            KeyValueRow(
+                label = stringResource(R.string.current_streak),
+                value = streakLabel(state.stats.currentStreak()),
+            )
+            Divider()
+            KeyValueRow(
+                label = stringResource(R.string.total_steps),
+                value = Fr.number(state.stats.totalSteps),
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        OrbitCard {
+            SectionHeader(title = stringResource(R.string.milestones_title))
+            Spacer(Modifier.height(12.dp))
+            MilestoneRow(
+                reached = state.dailyMilestones,
+                next = state.nextMilestone,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = state.nextMilestone?.let {
+                    stringResource(R.string.milestones_next, Fr.number(it))
+                } ?: stringResource(R.string.milestones_all),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+                textAlign = TextAlign.Start,
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun streakLabel(days: Int): String =
+    if (days <= 1) stringResource(R.string.streak_day, days) else stringResource(R.string.streak_days, days)

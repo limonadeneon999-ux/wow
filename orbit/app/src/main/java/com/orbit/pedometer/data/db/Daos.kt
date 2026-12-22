@@ -1,0 +1,73 @@
+package com.orbit.pedometer.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface DayRecordDao {
+    @Query("SELECT * FROM day_records ORDER BY date ASC")
+    fun observeAll(): Flow<List<DayRecordEntity>>
+
+    @Query("SELECT * FROM day_records WHERE date = :date")
+    fun observe(date: String): Flow<DayRecordEntity?>
+
+    @Query("SELECT * FROM day_records WHERE date = :date")
+    suspend fun get(date: String): DayRecordEntity?
+
+    @Query("SELECT * FROM day_records ORDER BY date ASC")
+    suspend fun getAll(): List<DayRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(record: DayRecordEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(records: List<DayRecordEntity>)
+
+    @Query("DELETE FROM day_records")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface TrackerStateDao {
+    @Query("SELECT * FROM tracker_state WHERE id = 1")
+    suspend fun get(): TrackerStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(state: TrackerStateEntity)
+
+    @Query("DELETE FROM tracker_state")
+    suspend fun delete()
+}
+
+@Dao
+interface WalkSessionDao {
+    @Query("SELECT * FROM walk_sessions ORDER BY startedAt DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<WalkSessionEntity>>
+
+    @Query("SELECT * FROM walk_sessions ORDER BY startedAt DESC LIMIT :limit")
+    suspend fun getRecent(limit: Int): List<WalkSessionEntity>
+
+    @Insert
+    suspend fun insert(session: WalkSessionEntity): Long
+
+    @Query("DELETE FROM walk_sessions")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface AchievementUnlockDao {
+    @Query("SELECT * FROM achievement_unlocks")
+    fun observeAll(): Flow<List<AchievementUnlockEntity>>
+
+    @Query("SELECT * FROM achievement_unlocks")
+    suspend fun getAll(): List<AchievementUnlockEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(unlocks: List<AchievementUnlockEntity>)
+
+    @Query("DELETE FROM achievement_unlocks")
+    suspend fun deleteAll()
+}

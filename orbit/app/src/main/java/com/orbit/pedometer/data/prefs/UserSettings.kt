@@ -1,0 +1,23 @@
+package com.orbit.pedometer.data.prefs
+
+import com.orbit.pedometer.domain.Distance
+
+enum class ThemeMode { DARK, LIGHT, SYSTEM }
+
+data class UserSettings(
+    val dailyGoal: Int = DEFAULT_DAILY_GOAL,
+    val theme: ThemeMode = ThemeMode.DARK,
+    val notificationsEnabled: Boolean = true,
+    val strideMeters: Double = Distance.DEFAULT_STRIDE_METERS,
+    val trackingPaused: Boolean = false,
+    val lastGoalNotifiedDay: String? = null,
+) {
+    companion object {
+        const val DEFAULT_DAILY_GOAL = 8_000
+        const val MIN_GOAL = 500
+        const val MAX_GOAL = 60_000
+        const val GOAL_STEP = 500
+
+        fun sanitizeGoal(goal: Int): Int = goal.coerceIn(MIN_GOAL, MAX_GOAL)
+    }
+}

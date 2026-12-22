@@ -1,0 +1,135 @@
+package com.orbit.pedometer.domain
+
+import com.orbit.pedometer.domain.model.DaySteps
+import java.time.LocalDate
+
+/** Point d'une série affichée dans un graphique. [hasData] = false → aucune mesure. */
+data class DayPoint(
+    val date: LocalDate,
+    val steps: Long,
+    val goal: Int,
+    val hasData: Boolean,
+)
+
+/**
+ * Agrégats calculés uniquement à partir des journées réellement enregistrées.
+ * Aucune valeur n'est inventée : une journée absente de [days] n'a pas de données.
+ */
+class HistoryStats(
+    val days: List<DaySteps>,
+    val today: LocalDate,
+) {
+    private val byDate: Map<LocalDate, DaySteps> = days.associateBy { it.date }
+
+    val todayRecord: DaySteps? get() = byDate[today]
+    val todaySteps: Long get() = byDate[today]?.steps ?: 0L
+    val yesterdayRecord: DaySteps? get() = byDate[today.minusDays(1)]
+    val yesterdaySteps: Long? get() = yesterdayRecord?.steps
+
+    fun day(date: LocalDate): DaySteps? = byDate[date]
+    fun stepsOn(date: LocalDate): Long? = byDate[date]?.steps
+
+    fun series(count: Int, endInclusive: LocalDate = today): List<DayPoint> {
+        if (count <= 0) return emptyList()
+        return (count - 1 downTo 0).map { offset ->
+            val date = endInclusive.minusDays(offset.toLong())
+            val record = byDate[date]
+            DayPoint(date, record?.steps ?: 0L, record?.goal ?: 0, record != null)
+        }
+    }
+
+    fun seriesBetween(from: LocalDate, to: LocalDate): List<DayPoint> {
+        if (to.isBefore(from)) return emptyList()
+        val out = ArrayList<DayPoint>()
+        var cursor = from
+        while (!cursor.isAfter(to)) {
+            val record = byDate[cursor]
+            out += DayPoint(cursor, record?.steps ?: 0L, record?.goal ?: 0, record != null)
+            cursor = cursor.plusDays(1)
+        }
+        return out
+    }
+
+    fun totalBetween(from: LocalDate, to: LocalDate): Long =
+        days.filter { !it.date.isBefore(from) && !it.date.isAfter(to) }.sumOf { it.steps }
+
+    /** Total des 7 derniers jours (aujourd'hui inclus). */
+    val weekTotal: Long get() = totalBetween(today.minusDays(6), today)
+
+    /** Journées complètes (tout sauf aujourd'hui) : base de la moyenne. */
+    val completeDays: List<DaySteps> get() = days.filter { it.date.isBefore(today) }
+
+    /**
+     * Moyenne quotidienne calculée sur les journées complètes mesurées.
+     * S'il n'existe aucune journée complète, on retombe sur la journée en cours.
+     */
+    val averageSteps: Double
+        get() {
+            val base = completeDays.ifEmpty { listOfNotNull(todayRecord) }
+            if (base.isEmpty()) return 0.0
+            return base.sumOf { it.steps }.toDouble() / base.size
+        }
+
+    val bestDay: DaySteps?
+        get() = days.maxWithOrNull(compareBy<DaySteps> { it.steps }.thenBy { it.date })
+
+    val totalSteps: Long get() = days.sumOf { it.steps }
+
+    val daysTracked: Int get() = days.size
+
+    val goalReachedDays: Int get() = days.count { it.goalReached }
+
+    /** Série de jours consécutifs avec au moins un pas, terminée aujourd'hui ou hier. */
+    fun currentStreak(): Int {
+        var cursor = if (byDate[today]?.let { it.steps > 0 } == true) today else today.minusDays(1)
+        var streak = 0
+        while (true) {
+            val record = byDate[cursor] ?: break
+            if (record.steps <= 0) break
+            streak++
+            cursor = cursor.minusDays(1)
+        }
+        return streak
+    }
+
+    fun bestStreak(): Int {
+        val active = days.filter { it.steps > 0 }.map { it.date }.sorted()
+        var best = 0
+        var run = 0
+        var previous: LocalDate? = null
+        for (date in active) {
+            run = if (previous != null && previous.plusDays(1) == date) run + 1 else 1
+            if (run > best) best = run
+            previous = date
+        }
+        return best
+    }
+
+    /** Meilleure somme glissante de 7 jours consécutifs. */
+    fun bestWeek(): Long {
+        if (days.isEmpty()) return 0L
+        var best = 0L
+        for (record in days.sortedBy { it.date }) {
+            val sum = totalBetween(record.date.minusDays(6), record.date)
+            if (sum > best) best = sum
+        }
+        return best
+    }
+
+    /** Journées consécutives avec objectif atteint, terminée aujourd'hui ou hier. */
+    fun currentGoalStreak(): Int {
+        var cursor = if (byDate[today]?.goalReached == true) today else today.minusDays(1)
+        var streak = 0
+        while (true) {
+            val record = byDate[cursor] ?: break
+            if (!record.goalReached) break
+            streak++
+            cursor = cursor.minusDays(1)
+        }
+        return streak
+    }
+
+    companion object {
+        fun empty(today: LocalDate) = HistoryStats(emptyList(), today)
+    }
+}

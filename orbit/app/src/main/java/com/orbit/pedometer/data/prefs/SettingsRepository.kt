@@ -1,0 +1,70 @@
+package com.orbit.pedometer.data.prefs
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.orbit.pedometer.domain.Distance
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+class SettingsRepository(private val dataStore: DataStore<Preferences>) {
+
+    val settings: Flow<UserSettings> = dataStore.data
+        .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
+        .map { it.toSettings() }
+
+    suspend fun current(): UserSettings = settings.first()
+
+    suspend fun setDailyGoal(goal: Int) {
+        val sanitized = UserSettings.sanitizeGoal(goal)
+        dataStore.edit { it[Keys.DAILY_GOAL] = sanitized }
+    }
+
+    suspend fun setTheme(mode: ThemeMode) {
+        dataStore.edit { it[Keys.THEME] = mode.name }
+    }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.NOTIFICATIONS] = enabled }
+    }
+
+    suspend fun setStrideMeters(meters: Double) {
+        dataStore.edit { it[Keys.STRIDE] = Distance.sanitizeStride(meters) }
+    }
+
+    suspend fun setTrackingPaused(paused: Boolean) {
+        dataStore.edit { it[Keys.PAUSED] = paused }
+    }
+
+    suspend fun setLastGoalNotifiedDay(day: String) {
+        dataStore.edit { it[Keys.LAST_GOAL_NOTIFIED] = day }
+    }
+
+    private fun Preferences.toSettings(): UserSettings = UserSettings(
+        dailyGoal = UserSettings.sanitizeGoal(this[Keys.DAILY_GOAL] ?: UserSettings.DEFAULT_DAILY_GOAL),
+        theme = this[Keys.THEME]?.let { stored ->
+            ThemeMode.entries.firstOrNull { it.name == stored }
+        } ?: ThemeMode.DARK,
+        notificationsEnabled = this[Keys.NOTIFICATIONS] ?: true,
+        strideMeters = Distance.sanitizeStride(this[Keys.STRIDE] ?: Distance.DEFAULT_STRIDE_METERS),
+        trackingPaused = this[Keys.PAUSED] ?: false,
+        lastGoalNotifiedDay = this[Keys.LAST_GOAL_NOTIFIED],
+    )
+
+    private object Keys {
+        val DAILY_GOAL = intPreferencesKey("daily_goal")
+        val THEME = stringPreferencesKey("theme_mode")
+        val NOTIFICATIONS = booleanPreferencesKey("notifications_enabled")
+        val STRIDE = doublePreferencesKey("stride_meters")
+        val PAUSED = booleanPreferencesKey("tracking_paused")
+        val LAST_GOAL_NOTIFIED = stringPreferencesKey("last_goal_notified_day")
+    }
+}
