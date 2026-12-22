@@ -521,3 +521,18 @@ signature v2 et alignement vérifiés.
   d'items d'export), renumérotation 158 à 300.
 - Suite : **336 tests / 39 classes, 0 échec** ; lint 0 erreur, 135 avertissements.
 - APK 1.9.5 : 38 586 052 octets, SHA-256 `1f7795034d0e9a9e1d3adc2a0f8ceecc44efad478852f15c7cb03458589dcd2b`.
+
+### V1.9.6 — écran de bienvenue et garde-fous des préférences (159/300)
+
+- `WelcomeScreen` : trois promesses vérifiables (capteur matériel, hors ligne,
+  contrôle utilisateur), fond ORBIT, bouton « Commencer ». Affiché une seule
+  fois : `onboardingSeen` persisté dans DataStore.
+- `OrbitUiState.showWelcome` : piloté par les préférences réelles, jamais par un
+  drapeau en mémoire ; testé de bout en bout dans `OrbitViewModelTest`.
+- `SettingsRepositoryTest` (5 tests) : bornes objectif (500–60 000), foulée
+  (0,40–1,20 m), rétention validée, thème relu, valeur inconnue → mode sombre.
+- Lint : une erreur `StringFormatInvalid` détectée (« 100 % ») et corrigée en
+  « Hors ligne à 100 % » ; lint repassé à 0 erreur.
+- Registre : 159/300 livrées, 141 planifiées (renumérotées 160–300).
+- Suite : **343 tests / 40 classes, 0 échec** ; lint 0 erreur, 135 avertissements.
+- APK 1.9.6 : 38 676 694 octets, SHA-256 `9b18af5f0cde2659a037a3ee548cdc98e54ab4a33f823d761d6ce470f8fea4b5`.

@@ -68,6 +68,16 @@
     <string name="settings_reset_achievements_hint">Les journées restent intactes ; les réussites pourront être redébloquées par vos données réelles.</string>
     <string name="diagnostics_copy">Copier un résumé de diagnostic</string>
     <string name="diagnostics_copied">Diagnostic copié</string>
+    <string name="welcome_title">Bienvenue dans ORBIT</string>
+    <string name="welcome_subtitle">Votre podomètre, sans compte et sans nuage.</string>
+    <string name="welcome_point_sensor_title">Comptage matériel</string>
+    <string name="welcome_point_sensor_body">ORBIT lit le capteur de pas du téléphone, y compris écran éteint, et ne fabrique jamais de chiffres.</string>
+    <string name="welcome_point_offline_title">Hors ligne à 100&#160;%</string>
+    <string name="welcome_point_offline_body">Aucune publicité, aucun traceur, aucune donnée envoyée. Tout reste sur votre appareil.</string>
+    <string name="welcome_point_control_title">Vous décidez</string>
+    <string name="welcome_point_control_body">Objectif, foulée, thème et export vous appartiennent. Le suivi peut être suspendu à tout moment.</string>
+    <string name="welcome_start">Commencer</string>
+    <string name="welcome_footnote">La permission de reconnaissance d\'activité sera demandée à l\'accueil, avec une explication.</string>
     <string name="settings_storage_title">Stockage local</string>
     <string name="settings_storage_days">Journées enregistrées</string>
     <string name="settings_storage_size">Espace utilisé (mesuré)</string>

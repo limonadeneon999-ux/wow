@@ -22,6 +22,8 @@ data class UserSettings(
     val reduceMotion: Boolean = false,
     /** 0 = historique illimité ; sinon purge au-delà de N années. */
     val retentionYears: Int = 0,
+    /** L'écran de bienvenue a déjà été présenté. */
+    val onboardingSeen: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_DAILY_GOAL = 8_000

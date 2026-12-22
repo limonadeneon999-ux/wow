@@ -69,6 +69,9 @@ data class OrbitUiState(
     val approximateToday: Boolean get() = stats.todayRecord?.approximate ?: false
     val dailyMilestones: List<Long> get() = Achievements.reachedMilestones(todaySteps)
     val nextMilestone: Long? get() = Achievements.nextMilestone(todaySteps)
+
+    /** Premier lancement : la bienvenue n'a pas encore été vue. */
+    val showWelcome: Boolean get() = !loading && !settings.onboardingSeen
 }
 
 sealed interface OrbitEvent {
@@ -247,6 +250,12 @@ class OrbitViewModel(
     fun resetAchievements() {
         viewModelScope.launch {
             runCatching { container.achievementsRepository.clear() }
+        }
+    }
+
+    fun completeOnboarding() {
+        viewModelScope.launch {
+            runCatching { container.settingsRepository.setOnboardingSeen(true) }
         }
     }
 

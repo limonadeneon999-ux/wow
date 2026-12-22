@@ -70,6 +70,7 @@ import com.orbit.pedometer.ui.screens.HistoryScreen
 import com.orbit.pedometer.ui.screens.HomeScreen
 import com.orbit.pedometer.ui.screens.SettingsScreen
 import com.orbit.pedometer.ui.screens.StatsScreen
+import com.orbit.pedometer.ui.screens.WelcomeScreen
 import com.orbit.pedometer.ui.screens.WalkDetailScreen
 import com.orbit.pedometer.ui.screens.WalkScreen
 import com.orbit.pedometer.ui.map.OrbitWalkMap
@@ -292,6 +293,10 @@ private fun OrbitApp(
         },
     ) { innerPadding ->
         OrbitBackground(Modifier.fillMaxSize()) {
+            if (state.showWelcome) {
+                WelcomeScreen(onStart = viewModel::completeOnboarding)
+                return@OrbitBackground
+            }
             NavHost(
                 navController = navController,
                 startDestination = OrbitDestination.HOME.route,

@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -229,5 +230,21 @@ class OrbitViewModelTest {
         assertEquals(state.stats.days.size, state.storage.days)
         assertTrue("taille mesurée jamais négative", state.storage.totalBytes >= 0L)
         job.cancel()
+    }
+
+    @Test
+    fun `la bienvenue s affiche au premier lancement puis disparait`() = runBlocking {
+        container.settingsRepository.setOnboardingSeen(false)
+        val viewModel = OrbitViewModel(container, context.applicationContext)
+        val first = withTimeout(5_000) {
+            viewModel.uiState.first { !it.loading }
+        }
+        assertTrue(first.showWelcome)
+
+        viewModel.completeOnboarding()
+        val after = withTimeout(5_000) {
+            viewModel.uiState.first { !it.showWelcome }
+        }
+        assertFalse(after.showWelcome)
     }
 }

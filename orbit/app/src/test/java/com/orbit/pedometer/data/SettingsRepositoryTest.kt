@@ -1,0 +1,92 @@
+package com.orbit.pedometer.data
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import com.orbit.pedometer.data.prefs.SettingsRepository
+import com.orbit.pedometer.data.prefs.ThemeMode
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class SettingsRepositoryTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private lateinit var scope: CoroutineScope
+    private lateinit var repository: SettingsRepository
+
+    @Before
+    fun setUp() {
+        scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val store = PreferenceDataStoreFactory.create(
+            scope = scope,
+            produceFile = { File(tempFolder.newFolder(), "orbit.preferences_pb") },
+        )
+        repository = SettingsRepository(store)
+    }
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    @Test
+    fun `la bienvenue est consideree non vue par defaut`() = runBlocking {
+        assertFalse(repository.current().onboardingSeen)
+    }
+
+    @Test
+    fun `la bienvenue vue est conservee`() = runBlocking {
+        repository.setOnboardingSeen(true)
+        assertTrue(repository.current().onboardingSeen)
+    }
+
+    @Test
+    fun `les preferences restent dans les bornes annoncees`() = runBlocking {
+        repository.setDailyGoal(10)
+        assertEquals(500, repository.current().dailyGoal)
+
+        repository.setDailyGoal(999_999)
+        assertEquals(60_000, repository.current().dailyGoal)
+
+        repository.setStrideMeters(0.1)
+        assertEquals(0.4, repository.current().strideMeters, 0.001)
+
+        repository.setStrideMeters(2.5)
+        assertEquals(1.2, repository.current().strideMeters, 0.001)
+
+        repository.setRetentionYears(7)
+        assertEquals(0, repository.current().retentionYears)
+    }
+
+    @Test
+    fun `le theme choisi est relu tel quel`() = runBlocking {
+        repository.setTheme(ThemeMode.SYSTEM)
+        assertEquals(ThemeMode.SYSTEM, repository.current().theme)
+        repository.setTheme(ThemeMode.LIGHT)
+        assertEquals(ThemeMode.LIGHT, repository.current().theme)
+    }
+
+    @Test
+    fun `une valeur de stockage illisible retombe sur les valeurs sures`() = runBlocking {
+        val store = PreferenceDataStoreFactory.create(
+            scope = scope,
+            produceFile = { File(tempFolder.newFolder(), "corrupt.preferences_pb") },
+        )
+        store.edit { it[androidx.datastore.preferences.core.stringPreferencesKey("theme_mode")] = "NEON" }
+        val fresh = SettingsRepository(store)
+
+        assertEquals(ThemeMode.DARK, fresh.settings.first().theme)
+    }
+}

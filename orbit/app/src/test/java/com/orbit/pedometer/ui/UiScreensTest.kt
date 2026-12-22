@@ -25,6 +25,7 @@ import com.orbit.pedometer.ui.screens.AchievementsScreen
 import com.orbit.pedometer.ui.screens.HomeScreen
 import com.orbit.pedometer.ui.screens.SettingsScreen
 import com.orbit.pedometer.ui.screens.StatsScreen
+import com.orbit.pedometer.ui.screens.WelcomeScreen
 import com.orbit.pedometer.ui.theme.OrbitTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -241,5 +242,23 @@ class UiScreensTest {
         composeRule
             .onNodeWithContentDescription(context.getString(R.string.range_30))
             .assertIsSelected()
+    }
+
+    @Test
+    fun `la bienvenue presente les trois promesses et demarre`() {
+        var started = 0
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                WelcomeScreen(onStart = { started += 1 })
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.welcome_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.welcome_point_sensor_title)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.welcome_point_offline_title)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.welcome_point_control_title)).assertExists()
+
+        composeRule.onNodeWithText(context.getString(R.string.welcome_start)).performClick()
+        assertEquals(1, started)
     }
 }
