@@ -269,6 +269,14 @@
     <string name="month_total">Total</string>
     <string name="month_average">Moyenne</string>
     <string name="month_goals">Objectifs</string>
+    <string name="week_summary_title">Cette semaine</string>
+    <string name="markers_title">Repères</string>
+    <string name="markers_best_week">Meilleure semaine</string>
+    <string name="markers_most_active_day">Jour le plus actif</string>
+    <string name="markers_projection">Projection du mois</string>
+    <string name="markers_variability">Variabilité</string>
+    <string name="markers_variability_value">± %1$s pas</string>
+    <string name="markers_empty">Les repères apparaissent après quelques journées mesurées.</string>
     <string name="top_days_title">Vos meilleures journées</string>
     <string name="top_days_empty">Vos meilleures journées apparaîtront ici.</string>
     <string name="regularity_label">Régularité 30 j</string>

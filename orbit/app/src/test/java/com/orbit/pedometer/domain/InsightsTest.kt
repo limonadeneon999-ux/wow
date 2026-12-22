@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -302,5 +303,90 @@ class InsightsTest {
         assertTrue(text.contains("objectif atteint"))
         assertTrue(text.contains("120 %"))
         assertTrue(text.contains("Aucune série en cours"))
+    }
+
+    @Test
+    fun `la synthese des sept jours ne compte que la fenetre`() {
+        val today = LocalDate.parse("2026-12-22")
+        assertNull(Insights.weekSummary(emptyList(), today))
+        val text = Insights.weekSummary(
+            listOf(
+                day("2026-12-22", 4_000),
+                day("2026-12-21", 6_000),
+                day("2026-12-10", 20_000), // hors fenêtre
+            ),
+            today,
+        )
+        assertNotNull(text)
+        assertTrue(text!!.contains("2 jours mesurés"))
+        assertTrue(text.contains("10\u00A0000 pas au total"))
+        assertTrue(text.contains("5\u00A0000 par jour"))
+        assertTrue(text.contains("Meilleure journée"))
+        assertFalse(text.contains("20\u00A0000"))
+    }
+
+    @Test
+    fun `la meilleure semaine glissante donne ses bornes`() {
+        val days = listOf(
+            day("2026-12-01", 1_000),
+            day("2026-12-02", 1_000),
+            day("2026-12-03", 1_000),
+            day("2026-12-04", 5_000),
+            day("2026-12-05", 5_000),
+            day("2026-12-06", 5_000),
+            day("2026-12-07", 5_000),
+            day("2026-12-08", 5_000),
+        )
+        assertNull(Insights.bestWeekRange(emptyList()))
+        val range = Insights.bestWeekRange(days)!!
+        assertEquals(LocalDate.parse("2026-12-02"), range.start)
+        assertEquals(LocalDate.parse("2026-12-08"), range.endInclusive)
+        // Aucune journée mesurée : pas de semaine inventée.
+        assertNull(Insights.bestWeekRange(listOf(day("2026-12-01", 0))))
+    }
+
+    @Test
+    fun `les tranches d objectif classent chaque journee mesuree`() {
+        val days = listOf(
+            day("2026-12-01", 2_000), // 20 % → tranche 1
+            day("2026-12-02", 3_500), // 35 % → tranche 2
+            day("2026-12-03", 8_000), // 80 % → tranche 3
+            day("2026-12-04", 12_000), // 120 % → tranche 4
+            day("2026-12-05", 0), // ignoré
+        )
+        assertEquals(listOf(1, 1, 1, 1), Insights.goalBands(days, 10_000))
+        assertEquals(listOf(0, 0, 0, 0), Insights.goalBands(days, 0))
+    }
+
+    @Test
+    fun `la projection du mois exige sept journees mesurees`() {
+        val today = LocalDate.parse("2026-12-10")
+        val sixDays = (1..6).map { day("2026-12-0$it", 4_000) }
+        val stats6 = HistoryStats(sixDays, today)
+        assertNull(Insights.monthProjection(stats6, YearMonth.parse("2026-12"), today))
+
+        val sevenDays = sixDays + day("2026-12-07", 4_000)
+        val stats7 = HistoryStats(sevenDays, today)
+        val projection = Insights.monthProjection(stats7, YearMonth.parse("2026-12"), today)
+        assertEquals(4_000L * 10, projection)
+    }
+
+    @Test
+    fun `le jour le plus actif et la variabilite sortent des mesures`() {
+        val today = LocalDate.parse("2026-12-22") // mardi
+        assertNull(Insights.mostActiveWeekday(emptyList(), today))
+        assertNull(Insights.stepVariability(emptyList()))
+        assertNull(Insights.stepVariability(listOf(day("2026-12-21", 5_000))))
+
+        val days = listOf(
+            day("2026-12-21", 10_000), // lundi
+            day("2026-12-22", 2_000), // mardi
+        )
+        assertEquals(
+            java.time.DayOfWeek.MONDAY,
+            Insights.mostActiveWeekday(days, today)?.dayOfWeek,
+        )
+        // Écart-type d'échantillon de 10 000 et 2 000 : 5 657 arrondi.
+        assertEquals(5_657L, Insights.stepVariability(days))
     }
 }

@@ -1,5 +1,6 @@
 package com.orbit.pedometer.domain
 
+import kotlin.math.roundToLong
 import com.orbit.pedometer.domain.model.DaySteps
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -127,6 +128,89 @@ object Insights {
     /** Pourcentage de l'objectif, non plafonné : 130 % reste 130 %. */
     fun goalPercent(steps: Long, goal: Int): Int =
         if (goal <= 0) 0 else ((steps * 100.0) / goal).toInt()
+
+    /** Phrase de synthèse sur les sept derniers jours, sans valeur inventée. */
+    fun weekSummary(days: List<DaySteps>, today: LocalDate): String? {
+        val window = days.filter { !it.date.isBefore(today.minusDays(6)) && !it.date.isAfter(today) }
+        if (window.isEmpty()) return null
+        val total = window.sumOf { it.steps }
+        val average = total / window.size
+        val best = window.maxByOrNull { it.steps } ?: return null
+        val active = window.count { it.steps > 0L }
+        val plural = if (active > 1) "s" else ""
+        return buildString {
+            append(active).append(" jour").append(plural)
+            append(" mesuré").append(plural)
+            append(", ").append(Fr.number(total)).append(" pas au total, ")
+            append(Fr.number(average)).append(" par jour en moyenne.")
+            if (best.steps > 0L) {
+                append(" Meilleure journée : ").append(Fr.shortDate(best.date))
+                append(" avec ").append(Fr.number(best.steps)).append(" pas.")
+            }
+        }
+    }
+
+    /** Meilleure semaine glissante de sept jours, avec ses bornes. */
+    fun bestWeekRange(days: List<DaySteps>, count: Int = 7): ClosedRange<LocalDate>? {
+        if (days.isEmpty() || count <= 0) return null
+        val byDate = days.associate { it.date to it.steps }
+        val first = days.minOf { it.date }
+        val last = days.maxOf { it.date }
+        var bestTotal = -1L
+        var bestStart = first
+        var cursor = first
+        while (!cursor.isAfter(last)) {
+            var total = 0L
+            for (offset in 0 until count) {
+                total += byDate[cursor.plusDays(offset.toLong())] ?: 0L
+            }
+            if (total > bestTotal) {
+                bestTotal = total
+                bestStart = cursor
+            }
+            cursor = cursor.plusDays(1)
+        }
+        if (bestTotal <= 0L) return null
+        return bestStart..bestStart.plusDays(count.toLong() - 1)
+    }
+
+    /** Répartition des journées mesurées en quatre tranches d'objectif. */
+    fun goalBands(days: List<DaySteps>, goal: Int): List<Int> {
+        val bands = IntArray(4)
+        if (goal <= 0) return bands.toList()
+        days.filter { it.steps > 0L }.forEach { day ->
+            val percent = goalPercent(day.steps, goal)
+            when {
+                percent < 25 -> bands[0]++
+                percent < 50 -> bands[1]++
+                percent < 100 -> bands[2]++
+                else -> bands[3]++
+            }
+        }
+        return bands.toList()
+    }
+
+    /** Projection du total du mois : nulle avant sept journées mesurées. */
+    fun monthProjection(stats: HistoryStats, month: YearMonth, today: LocalDate): Long? {
+        val days = stats.days.filter { YearMonth.from(it.date) == month && it.steps > 0L }
+        if (days.size < 7) return null
+        val average = days.sumOf { it.steps } / days.size
+        val length = if (month == YearMonth.from(today)) today.dayOfMonth.toLong() else month.lengthOfMonth().toLong()
+        return average * length
+    }
+
+    /** Jour de la semaine le plus actif, d'après les moyennes réelles. */
+    fun mostActiveWeekday(days: List<DaySteps>, today: LocalDate): WeekdayStat? =
+        weekdayProfile(days, today).filter { it.hasData }.maxByOrNull { it.averageSteps }
+
+    /** Écart-type des journées mesurées, arrondi ; null sous deux mesures. */
+    fun stepVariability(days: List<DaySteps>): Long? {
+        val values = days.filter { it.steps > 0L }.map { it.steps.toDouble() }
+        if (values.size < 2) return null
+        val mean = values.average()
+        val variance = values.sumOf { (it - mean) * (it - mean) } / (values.size - 1)
+        return kotlin.math.sqrt(variance).roundToLong()
+    }
 
     /** Les [count] meilleures journées mesurées, de la plus haute à la plus basse. */
     fun topDays(days: List<DaySteps>, count: Int): List<DaySteps> {

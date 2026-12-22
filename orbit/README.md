@@ -38,6 +38,12 @@ Application native Kotlin + Jetpack Compose + Material 3, **hors ligne**,
 - **TalkBack** : le graphique hebdomadaire et la carte de constance s'annoncent avec un résumé chiffré.
 - **Horloge vivante** : l'heure affichée et la bascule de journée à minuit se mettent à jour chaque minute, même sans nouveau pas.
 
+## 1 quinquies. Nouveautés de la V1.6 « Repères »
+
+- **Cette semaine** : une phrase de synthèse sur vos sept derniers jours (jours mesurés, total, moyenne, meilleure journée), rien de calculé sur du vide.
+- **Repères** : meilleure semaine glissante avec ses dates, jour de la semaine le plus actif, projection du mois (seulement après sept journées mesurées), variabilité (± pas).
+- Six nouvelles analyses testées : `weekSummary`, `bestWeekRange`, `mostActiveWeekday`, `monthProjection`, `stepVariability`, `goalBands`.
+
 ## 1 quater. Nouveautés de la V1.5 « Mesure »
 
 - **Régularité 30 jours** : nombre de jours actifs sur 30, barre de progression et ancienneté du suivi.
@@ -124,7 +130,7 @@ gradle :app:assembleDebug
 Tests :
 
 ```bash
-gradle :app:testDebugUnitTest --rerun   # 246 tests JVM / Robolectric
+gradle :app:testDebugUnitTest --rerun   # 252 tests JVM / Robolectric
 ```
 
 L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
@@ -138,7 +144,7 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 
 ## 5. Tests
 
-246 tests automatisés, tous verts :
+252 tests automatisés, tous verts :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
@@ -161,9 +167,9 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 | `OrbitWidgetProviderTest` | 5 | widget gonflé pour de vrai : pas, objectif, progression plafonnée, clic, distance |
 | `TrackingStatusResolverTest` | 4 | permissions refusées, capteur absent, pause |
 | `UiScreensTest` / `WalkScreenTest` | 15 | rendu des écrans, valeurs affichées, actions remontées |
-| `InsightsTest` | 24 | salutation horaire, tendance bornée, niveaux de constance, grille de 12 semaines, jours à venir exclus, résumé mensuel |
+| `InsightsTest` | 29 | salutation horaire, tendance bornée, niveaux de constance, grille de 12 semaines, jours à venir exclus, résumé mensuel |
 | `UiStateRefreshTest` | 3 | heure locale exposée, passage d'heure, bascule de journée à minuit |
-| `InsightsUiTest` | 16 | salutation affichée (matin/soir), pastille de série (≥ 2 jours), résumé de constance annoncé, bandeau mensuel de l'historique |
+| `InsightsUiTest` | 17 | salutation affichée (matin/soir), pastille de série (≥ 2 jours), résumé de constance annoncé, bandeau mensuel de l'historique |
 | `UiAuditTest` | 32 | rendu au format Pixel 8 (410 × 913 dp) : aucun débordement, zones tactiles ≥ 48 dp, aucune action muette pour TalkBack, sur 7 écrans en clair et en sombre + accueil à police 1,3× et 2,0× |
 
 L'audit d'interface écrit un rapport dans `app/build/reports/ui-audit.txt`.
@@ -235,6 +241,6 @@ L'audit complet, avec les commandes et les sorties, est dans
 
 ## 8. Version
 
-- Version : 1.5.0 (code 7) — régularité, meilleures journées, résumé partageable, contraste vérifié
+- Version : 1.6.0 (code 8) — synthèse hebdomadaire, repères et projection
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)

@@ -351,6 +351,68 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(14.dp))
 
+        val weekSummary = remember(stats.days, state.today) {
+            Insights.weekSummary(stats.days, state.today)
+        }
+        if (weekSummary != null) {
+            OrbitCard {
+                SectionHeader(title = stringResource(R.string.week_summary_title))
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = weekSummary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary,
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+        }
+
+        val bestWeek = remember(stats.days) { Insights.bestWeekRange(stats.days) }
+        val mostActive = remember(stats.days, state.today) {
+            Insights.mostActiveWeekday(stats.days, state.today)
+        }
+        val projection = remember(stats.days, state.today) {
+            Insights.monthProjection(stats, YearMonth.from(state.today), state.today)
+        }
+        val variability = remember(stats.days) { Insights.stepVariability(stats.days) }
+
+        if (bestWeek != null || mostActive != null || projection != null || variability != null) {
+            OrbitCard {
+                SectionHeader(title = stringResource(R.string.markers_title))
+                Spacer(Modifier.height(10.dp))
+                if (bestWeek != null) {
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_best_week),
+                        value = "${Fr.shortDate(bestWeek.start)} – ${Fr.shortDate(bestWeek.endInclusive)}",
+                    )
+                }
+                mostActive?.let {
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_most_active_day),
+                        value = Fr.weekdayName(it.dayOfWeek),
+                    )
+                }
+                projection?.let {
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_projection),
+                        value = Fr.compactNumber(it),
+                    )
+                }
+                variability?.let {
+                    Divider()
+                    KeyValueRow(
+                        label = stringResource(R.string.markers_variability),
+                        value = stringResource(R.string.markers_variability_value, Fr.number(it)),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+        }
+
         OrbitCard {
             SectionHeader(title = stringResource(R.string.top_days_title))
             Spacer(Modifier.height(10.dp))

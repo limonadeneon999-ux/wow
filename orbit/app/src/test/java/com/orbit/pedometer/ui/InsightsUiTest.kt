@@ -265,4 +265,21 @@ class InsightsUiTest {
         // Janvier de l'année en cours est affiché après le raccourci.
         composeRule.onNodeWithText("Janvier 2026", substring = true).assertExists()
     }
+
+    @Test
+    fun `les statistiques affichent la synthese et les reperes`() {
+        val days = listOf(day(0, 9_000), day(1, 5_000), day(2, 11_000), day(3, 7_000))
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) { StatsScreen(state = state(days)) }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Cette semaine", substring = true, ignoreCase = true).assertExists()
+        assertTrue(
+            composeRule.onAllNodesWithText("Meilleure semaine", substring = true, ignoreCase = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
+        composeRule.onNodeWithText("Jour le plus actif", substring = true, ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("±", substring = true).assertExists()
+    }
 }
