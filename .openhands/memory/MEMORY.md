@@ -9,7 +9,8 @@
 - Environnement : pas de KVM → **aucun émulateur**. Build :
   `source ~/orbit-env.sh && gradle :app:assembleDebug` (Gradle système 8.x,
   SDK 35 à `~/android-sdk`). `orbit/local.properties` non versionné.
-- Tests : `gradle :app:testDebugUnitTest` → 178 tests JVM/Robolectric (23 classes).
+- Tests : `source ~/orbit-env.sh && ./gradlew :app:testDebugUnitTest --rerun`
+  → **300 tests JVM/Robolectric (33 classes)**, 0 échec (état 2026-12-22).
   Le wrapper Gradle 8.11.1 est généré mais téléchargerait une distribution.
 - Pièges du sandbox :
   - `captureToImage()` (Compose) échoue sous Robolectric ici (timeout
@@ -27,6 +28,20 @@
   (format vérifiable `sha256sum -c`, sans commentaire sur la ligne de hash),
   `orbit/README.md`, `orbit/docs/TECHNIQUE.md`, skills dans `.skills/`.
 - Honnêteté : aucun test matériel Pixel 8 réel n'a été effectué.
+
+## État courant (2026-12-22)
+
+- Version **1.9.2** ; registre `orbit/docs/AMELIORATIONS-REGISTRE.md` = **126 / 300**
+  livrées (174 planifiées). Ne jamais cocher une ligne sans test ou mesure citée.
+- Lint `:app:lintDebug` : 0 erreur, 134 avertissements.
+- Raccourcis d'application construits **à l'exécution** (`ui/shortcuts/OrbitShortcuts`) :
+  un `shortcuts.xml` statique casse avec le suffixe `.debug`. `reportShortcutUsed` est appelé.
+- Tuile QS `sensor/PauseTileService` (permission vérifiée par test + `aapt2 dump xmltree`).
+- `reduceMotion` : `resolveReduceMotion(system, app)` = OR (le système gagne toujours).
+- Pièges tests : `DaySteps` = `domain.model`, `date: LocalDate`, `activeMillis: Long` ;
+  sémantique Compose via `onAllNodes(..., useUnmergedTree = true)` ; `performScrollTo()`
+  avant `performClick()` ; pas de Mockito → extraire une fonction pure ;
+  `OrbitViewModelTest` : délais portés à 15 s (faux échec sous charge de la suite).
 
 ## Working notes
 - Voir `.openhands/memory/2026-12-22.md`.
@@ -50,7 +65,7 @@
   `goAsync`), rafraîchi par `StepTrackingService`.
 - `usesCleartextTraffic="false"` ; MapLibre ajoute INTERNET et
   ACCESS_NETWORK_STATE au manifeste fusionné.
-- APK : `dist/ORBIT-Pedometer-debug.apk` (1.1.0, code 2, 37 Mo, arm64 +
+- APK : `dist/ORBIT-Pedometer-debug.apk` (1.9.2, code 13 ; 38,5 Mo, arm64 +
   x86_64, SHA-256 `bca81323…`), signature debug vérifiée par `apksigner`.
 - Toujours aucun test physique/émulateur : le rendu MapLibre n'a pas été
   observé. Ne jamais prétendre le contraire.
@@ -74,7 +89,7 @@
 - Pièges de test à retenir : `runTest` = temps virtuel (⇒ `runBlocking` avec
   Room/DataStore réels) ; `Fr.number` utilise une espace insécable ;
   `ShadowSensor.newInstance(type)` ; `SemanticsActions.OnClick`.
-- APK livré 1.6.0 (code 8) : `sha256 e83948cf1bb480996d212c4406a28281038031c8adc424589632938ef823d365`.
+- APK courant 1.9.2 (code 13) : `sha256 77f46f245968022254d12ce00f82772a284e229fd95636ab64721bd26ba568e4`.
 - Campagne « 300 améliorations » : registre suivi dans `orbit/docs/AMELIORATIONS-REGISTRE.md`
   (300 lignes : 71 livrées, 229 planifiées + réserve hors décompte). Livrer ~15-20/tour, cocher
   seulement avec preuve, puis bump version + APK + push.
