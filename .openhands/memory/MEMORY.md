@@ -10,7 +10,7 @@
   `source ~/orbit-env.sh && gradle :app:assembleDebug` (Gradle système 8.x,
   SDK 35 à `~/android-sdk`). `orbit/local.properties` non versionné.
 - Tests : `source ~/orbit-env.sh && ./gradlew :app:testDebugUnitTest --rerun`
-  → **468 tests JVM/Robolectric (62 classes)**, 0 échec (état 2026-12-22).
+  → **524 tests JVM/Robolectric (72 classes)**, 0 échec (état 2026-12-22, v1.9.10).
   Le wrapper Gradle 8.11.1 est généré mais téléchargerait une distribution.
 - Pièges du sandbox :
   - `captureToImage()` (Compose) échoue sous Robolectric ici (timeout
@@ -31,11 +31,19 @@
 
 ## État courant (2026-12-22)
 
-- Version **1.9.9** (versionCode 20) ; registre `orbit/docs/AMELIORATIONS-REGISTRE.md`
-  = **216 / 300** livrées (84 planifiées). Ne jamais cocher une ligne sans test ou
+- Version **1.9.10** (versionCode 21) ; registre `orbit/docs/AMELIORATIONS-REGISTRE.md`
+  = **244 / 300** livrées (56 planifiées). Ne jamais cocher une ligne sans test ou
   mesure citée ; le script de vérif. d'unicité des numéros est décrit dans le log
   du 2026-12-22 (livrées et planifiées ne doivent jamais partager un numéro).
-- Lint `:app:lintDebug` : 0 erreur, 136 avertissements.
+- Lint `:app:lintDebug` : 0 erreur, 137 avertissements.
+- Empreintes v1.9.10 : debug `01d15ebc…21f36` (38 800 800 o), release `29848672…36b1`
+  (28 389 873 o), AAB `ced5ef99…8f87`. `tools/verify-apk.sh` : schéma v2 OK
+  (v1 absent = normal, minSdk 26) — ne pas exiger v1.
+- Règle apprise : ne livrer aucun module non branché. Les uns après les autres
+  (`AutoWalk`, `WalkMiniMap`, `GpsSampling`, `SensorJournal`, `PermissionGuard`,
+  `DemoMode`, `VersionBanner`, `WeekWindow`, `DayComparison`) avaient des tests
+  verts mais zéro appel en production → supprimés. Vérifier avec
+  `grep -rn "\bSymbole\b" app/src/main/java | grep -v "/Symbole.kt"` avant commit.
 - Release : `:app:assembleRelease` (R8) + `:app:bundleRelease`, signature lue dans
   `orbit/keystore.properties` (ignoré par Git ; clé dans `/tmp/orbit-release.jks`
   ici). Baseline profile dans `orbit/app/src/main/baseline-prof.txt`.
