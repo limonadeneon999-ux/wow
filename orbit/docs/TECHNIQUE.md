@@ -246,11 +246,11 @@ bilan notifié.
 
 ## 7. Vérifications effectuées
 
-- `gradle :app:testDebugUnitTest` : **146 tests, 0 échec**.
+- `gradle :app:testDebugUnitTest` : **178 tests, 0 échec** (23 classes).
 - `gradle :app:assembleDebug` : APK produit et signé en debug.
-- Audit de rendu : chaque écran rendu en 410 × 913 dp (Pixel 8), aucun
-  débordement horizontal, zones tactiles conformes
-  (`app/build/reports/ui-audit.txt`).
+- Audit de rendu : 14 passes (7 écrans × clair/sombre) rendues en 410 × 913 dp
+  (Pixel 8), aucun débordement horizontal, aucune zone tactile sous 48 dp,
+  aucune action muette pour TalkBack (`app/build/reports/ui-audit.txt`).
 - Migration Room vérifiée contre le schéma généré.
 
 Non vérifié dans ce sandbox : marche réelle avec GPS sur un Pixel 8 physique,
@@ -268,3 +268,72 @@ heures, consommation batterie réelle, widget sur un lanceur réel.
   les notifications sont activées et que des pas ont été mesurés. Le jour du
   dernier envoi est mémorisé dans DataStore : pas de doublon après
   redémarrage.
+
+---
+
+## 9. Fiabilité (V1.2 — durcissement)
+
+Cette passe ne change aucune promesse fonctionnelle : elle supprime des cas
+où l'application pouvait afficher un chiffre faux ou perdre une marche.
+
+### 9.1 Temps en mouvement sans double compte
+
+`WalkSessionTracker` créditait le temps en mouvement à la fois depuis les pas
+et depuis le GPS. Comme les deux décrivent les mêmes secondes, le total
+pouvait dépasser la durée réelle de la marche. Le tracker n'a plus qu'un seul
+repère, `lastCreditAt` : chaque crédit ajoute uniquement l'intervalle écoulé
+depuis le dernier instant déjà compté. Les pas effectués pendant une pause
+avancent la référence du capteur sans être comptés, pour qu'ils ne
+réapparaissent pas au moment de la reprise.
+
+### 9.2 Redémarrage du téléphone = données estimées
+
+Après un redémarrage, la valeur cumulée de `TYPE_STEP_COUNTER` ne dit pas
+quand les pas ont eu lieu. `StepCounterEngine` les attribue à la journée en
+cours mais lève le drapeau `approximate` : l'interface affiche alors
+« estimé » au lieu de laisser croire à une mesure exacte.
+
+### 9.3 Brouillon de marche atomique
+
+`WalkDraftStore` écrit les totaux dans `orbit-walk.tmp` puis renomme : une
+panne de batterie au mauvais moment ne peut plus laisser un fichier à moitié
+écrit. `begin()` repart d'un état propre (tracé et totaux), `clear()` supprime
+aussi le `.tmp`. La relecture ignore un brouillon illisible plutôt que de
+planter, et `recoverDraft()` lit le disque sur `Dispatchers.IO`.
+
+### 9.4 Lectures de capteur redondantes ignorées
+
+`StepTrackingService` mémorise la dernière valeur brute (`@Volatile`). Le
+capteur répète souvent la même valeur, surtout écran éteint : ces événements
+n'ouvrent plus de transaction Room. La référence est remise à zéro à chaque
+reprise, pour qu'un redémarrage du capteur soit toujours détecté.
+
+### 9.5 Décisions de notification testables
+
+La règle du bilan du soir est sortie du service dans `SummaryPolicy` : heure,
+pas nuls, notifications coupées, un seul envoi par jour. Elle est couverte par
+`SummaryPolicyTest`, au lieu d'être noyée dans le cycle de vie du service.
+
+### 9.6 Widget économe
+
+`OrbitWidgetProvider.requestUpdate` ignore les rafraîchissements demandés à
+moins de 60 s d'intervalle (`SystemClock.elapsedRealtime`, insensible aux
+changements d'heure). Le service met la notification à jour toutes les 15 s,
+donc le widget ne rate rien d'utile tout en restant discret.
+
+### 9.7 Réseau et accessibilité
+
+`NetworkStatus` observe la connectivité : la carte prévient quand les tuiles
+ne peuvent pas descendre et bascule sur le radar sans échouer silencieusement.
+Côté interface :
+
+| Correction | Détail |
+|---|---|
+| Boutons icône 48 dp | `OrbitIconButton` remplace les `IconButton` Material (40 dp de large) : retour des paramètres, flèches de mois |
+| Calendrier | la zone tactile couvre toute la colonne (48,4 dp), le retrait de 3 dp ne concerne que le dessin |
+| Puces d'objectif | `minHeight = 48 dp`, libellé centré |
+| Sélecteur Carte/Radar | 64 × 48 dp minimum |
+| Interrupteurs | toute la ligne bascule (`toggleable`, `Role.Switch`) et TalkBack annonce le libellé avec l'état |
+
+Ces règles sont vérifiées automatiquement : `UiAuditTest` échoue si une zone
+tactile visible descend sous 48 dp ou si une action n'annonce rien.

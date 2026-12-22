@@ -92,22 +92,27 @@ gradle :app:assembleDebug
 Tests :
 
 ```bash
-gradle :app:testDebugUnitTest          # 114 tests JVM / Robolectric
+gradle :app:testDebugUnitTest          # 178 tests JVM / Robolectric
 ```
 
 L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
 (empreinte SHA-256 dans `../dist/SHA256SUMS`).
 
+```bash
+sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
+```
+
 ---
 
 ## 5. Tests
 
-146 tests automatisés, tous verts :
+178 tests automatisés, tous verts :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
-| `StepCounterEngineTest` | 16 | première lecture, valeurs identiques, valeurs croissantes, remise à zéro du capteur, redémarrage, changement de journée, interruption, valeurs invalides, saut aberrant, temps actif, horloge inversée |
-| `WalkSessionTrackerTest` | 14 | pas de session, pause, GPS filtré, distance de repli, vitesses, tracé en boucle |
+| `StepCounterEngineTest` | 19 | première lecture, valeurs identiques, valeurs croissantes, remise à zéro du capteur, redémarrage, changement de journée, interruption, valeurs invalides, saut aberrant, temps actif, horloge inversée |
+| `WalkSessionTrackerTest` | 17 | pas de session, pause (les pas de la pause sont ignorés), GPS filtré, distance de repli, vitesses, temps en mouvement sans double compte, tracé en boucle |
+| `WalkDraftStoreTest` | 7 | écriture atomique, relecture, nettoyage, brouillon corrompu, début de session propre |
 | `WalkGpsQualityTest` | 8 | saut GPS aberrant, resynchronisation, doublon, précision insuffisante, perte de signal, plafond de vitesse, temps en mouvement |
 | `WalkSplitsTest` | 5 | fractions kilométriques réelles, absence d'horodatage, allure, encodage rétrocompatible |
 | `WalkStatsTest` / `WeeklyComparisonTest` | 10 | records de marche, références minimales, comparaison semaine précédente |
@@ -118,9 +123,13 @@ L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
 | `DistanceTest` / `FormattersTest` | 10 | estimations et formatage fr-CA |
 | `StepsRepositoryTest` | 11 | persistance Room, reprise après mort du processus, minuit, suppression, export CSV |
 | `WalkRepositoryTest` | 5 | enregistrement des marches, tri, limite, suppression |
+| `MigrationTest` | 2 | schéma Room 1→3 et 2→3 (colonnes renommées comprises) |
+| `OrbitViewModelTest` | 7 | état assemblé, objectif atteint annoncé une fois, objectif borné, brouillon de marche récupéré, statuts permission/capteur |
+| `SummaryPolicyTest` | 5 | bilan du soir : heure, pas nuls, notifications coupées, un seul par jour |
+| `OrbitWidgetProviderTest` | 5 | widget gonflé pour de vrai : pas, objectif, progression plafonnée, clic, distance |
 | `TrackingStatusResolverTest` | 4 | permissions refusées, capteur absent, pause |
-| `UiScreensTest` / `WalkScreenTest` | 14 | rendu des écrans, valeurs affichées, actions remontées |
-| `UiAuditTest` | 14 | rendu au format Pixel 8 (410 × 913 dp), aucun débordement horizontal, zones tactiles ≥ 40 dp |
+| `UiScreensTest` / `WalkScreenTest` | 15 | rendu des écrans, valeurs affichées, actions remontées |
+| `UiAuditTest` | 14 | rendu au format Pixel 8 (410 × 913 dp) : aucun débordement, zones tactiles ≥ 48 dp, aucune action muette pour TalkBack, sur 7 écrans en clair et en sombre |
 
 L'audit d'interface écrit un rapport dans `app/build/reports/ui-audit.txt`.
 
@@ -169,6 +178,6 @@ L'audit d'interface écrit un rapport dans `app/build/reports/ui-audit.txt`.
 
 ## 8. Version
 
-- Version : 1.1.0 (code 2)
+- Version : 1.2.0 (code 3) — durcissement fiabilité et accessibilité
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)
