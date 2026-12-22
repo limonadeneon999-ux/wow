@@ -1,6 +1,6 @@
 # ORBIT — Dépendances, licences et sécurité
 
-Audit de la version **1.2.0 (code 3)** — branche `feature/orbit-v1.1-map-reliability`.
+Audit de la version **1.2.1 (code 4)** — branche `feature/orbit-v1.1-map-reliability`.
 Date d'exécution : 2026-12-22. Toutes les valeurs ci-dessous proviennent de
 commandes réellement exécutées dans ce conteneur ; les sorties sont citées
 telles quelles.

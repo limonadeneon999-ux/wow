@@ -141,6 +141,8 @@ Tout ce qui suit a été exécuté dans ce conteneur ; les sorties sont réelles
 | Règle du bilan du soir non testable (dans le service) | extraite dans `SummaryPolicy` | `SummaryPolicyTest` (5) |
 | Migration Room 1→3 / 2→3 cassée (`movingMillis` → `movingMs`) | SQL corrigé + test sur le schéma réel | `MigrationTest` (2) |
 | Widget rafraîchi toutes les 15 s | plafonné à 1×/min | `OrbitWidgetProviderTest` (5) |
+| Récupération d'un brouillon non idempotente : un arrêt entre l'écriture en base et l'effacement du brouillon créait une marche en double au démarrage suivant | `WalkRepository.saveRecovered()` supprime puis réinsère dans une transaction | `WalkRepositoryTest` (6) |
+| Test `une marche interrompue est recuperee au demarrage` instable : il supposait l'événement déjà reçu | attente déterministe de l'événement et de l'effacement du brouillon (`CompletableDeferred` + sondage borné) ; 4 exécutions consécutives vertes | `OrbitViewModelTest` (7) |
 
 ## Phase B — Accessibilité (mesurée puis corrigée)
 
@@ -164,7 +166,14 @@ débordement**, **0 zone tactile visible sous 48 dp**, **0 action sans libellé*
 
 ```
 $ ./gradlew :app:testDebugUnitTest
-178 tests, 23 classes, 0 échec, 0 ignoré   (146 avant cette passe)
+179 tests, 23 classes, 0 échec, 0 ignoré   (146 avant cette passe)
+```
+
+La suite a été relancée avec `--rerun` (exécution forcée, aucun résultat mis en
+cache), et le test de récupération a été rejoué 4 fois de suite pour vérifier
+qu'il n'est pas instable.
+
+```
 ```
 
 ## Phase D — Sécurité et dépendances (réel)
@@ -203,9 +212,9 @@ $ zipalign -c -v 4 dist/ORBIT-Pedometer-debug.apk   → Verification succesful
 $ sha256sum -c dist/SHA256SUMS                      → ORBIT-Pedometer-debug.apk: OK
 ```
 
-- Version : **1.2.0 (code 3)**, `minSdk` 26, `targetSdk` 35
+- Version : **1.2.1 (code 4)**, `minSdk` 26, `targetSdk` 35
 - Taille : 38 443 036 octets, ABIs `arm64-v8a` + `x86_64`
-- SHA-256 : `b0761b0cad30edf2c25bafcca776ee14eb7aededb5d673ef3d5f28115599c98e`
+- SHA-256 : `70660479be29b90b9f3dff4c2909e2a57dc332ecf46db875933dfffbc5542dea`
 
 ## Limites (inchangées)
 

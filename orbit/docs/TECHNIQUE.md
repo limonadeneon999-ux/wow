@@ -246,8 +246,9 @@ bilan notifié.
 
 ## 7. Vérifications effectuées
 
-- `gradle :app:testDebugUnitTest` : **178 tests, 0 échec** (23 classes).
-- `gradle :app:assembleDebug` : APK produit et signé en debug.
+- `gradle :app:testDebugUnitTest --rerun` : **179 tests, 0 échec** (23 classes).
+- `gradle :app:assembleDebug` : APK produit et signé en debug, `apksigner
+  verify` OK (schéma v2), `zipalign -c` OK.
 - Audit de rendu : 14 passes (7 écrans × clair/sombre) rendues en 410 × 913 dp
   (Pixel 8), aucun débordement horizontal, aucune zone tactile sous 48 dp,
   aucune action muette pour TalkBack (`app/build/reports/ui-audit.txt`).
@@ -297,7 +298,10 @@ cours mais lève le drapeau `approximate` : l'interface affiche alors
 
 `WalkDraftStore` écrit les totaux dans `orbit-walk.tmp` puis renomme : une
 panne de batterie au mauvais moment ne peut plus laisser un fichier à moitié
-écrit. `begin()` repart d'un état propre (tracé et totaux), `clear()` supprime
+écrit. L'enregistrement d'une marche récupérée est **idempotent**
+(`WalkRepository.saveRecovered`) : si le processus meurt entre l'écriture en
+base et l'effacement du brouillon, la même marche est remplacée au démarrage
+suivant au lieu d'être dupliquée. `begin()` repart d'un état propre (tracé et totaux), `clear()` supprime
 aussi le `.tmp`. La relecture ignore un brouillon illisible plutôt que de
 planter, et `recoverDraft()` lit le disque sur `Dispatchers.IO`.
 
@@ -337,3 +341,27 @@ Côté interface :
 
 Ces règles sont vérifiées automatiquement : `UiAuditTest` échoue si une zone
 tactile visible descend sous 48 dp ou si une action n'annonce rien.
+
+### 9.8 Batterie — ce qui est vérifié, ce qui ne l'est pas
+
+La consommation réelle ne peut pas être mesurée dans ce conteneur (aucun
+appareil, aucun émulateur, pas de Batterystats). Ce qui est vérifié, en
+revanche, est le budget statique :
+
+| Contrôle | Résultat |
+|---|---|
+| Réveils programmés (`AlarmManager`, `setRepeating`, `JobScheduler`, `WorkManager`) | aucun |
+| `WakeLock` (`PARTIAL_WAKE_LOCK`, `newWakeLock`) | aucun |
+| Attente active (`Thread.sleep`, boucle de polling) | aucune ; les deux `while (true)` de `HistoryStats` sortent dès qu'une journée manque ou n'a pas de pas |
+| Capteur | un seul enregistrement : `TYPE_STEP_COUNTER`, `SENSOR_DELAY_NORMAL` (compteur matériel dédié), désenregistré à l'arrêt |
+| Accéléromètre | jamais lu (aucun `TYPE_ACCELEROMETER`, aucune intégration logicielle) |
+| GPS | uniquement pendant une marche : GPS 1 000 ms / 1 m, réseau 2 000 ms / 3 m, `removeUpdates` à la fin |
+| Rafraîchissements | notification 15 s, widget 60 s, brouillon de marche 5 s (pendant la marche seulement) |
+
+Commande de contrôle :
+
+```bash
+grep -rn "AlarmManager\|WakeLock\|JobScheduler\|WorkManager\|Thread.sleep\|TYPE_ACCELEROMETER" app/src/main/java
+```
+
+Elle ne renvoie que l'enregistrement du `TYPE_STEP_COUNTER` et sa libération.

@@ -92,7 +92,7 @@ gradle :app:assembleDebug
 Tests :
 
 ```bash
-gradle :app:testDebugUnitTest          # 178 tests JVM / Robolectric
+gradle :app:testDebugUnitTest          # 179 tests JVM / Robolectric
 ```
 
 L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
@@ -106,7 +106,7 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 
 ## 5. Tests
 
-178 tests automatisés, tous verts :
+179 tests automatisés, tous verts :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
@@ -122,7 +122,7 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 | `AchievementsTest` | 6 | déblocage, progression, jalons |
 | `DistanceTest` / `FormattersTest` | 10 | estimations et formatage fr-CA |
 | `StepsRepositoryTest` | 11 | persistance Room, reprise après mort du processus, minuit, suppression, export CSV |
-| `WalkRepositoryTest` | 5 | enregistrement des marches, tri, limite, suppression |
+| `WalkRepositoryTest` | 6 | enregistrement des marches, tri, limite, suppression, récupération idempotente (pas de doublon) |
 | `MigrationTest` | 2 | schéma Room 1→3 et 2→3 (colonnes renommées comprises) |
 | `OrbitViewModelTest` | 7 | état assemblé, objectif atteint annoncé une fois, objectif borné, brouillon de marche récupéré, statuts permission/capteur |
 | `SummaryPolicyTest` | 5 | bilan du soir : heure, pas nuls, notifications coupées, un seul par jour |
@@ -200,6 +200,6 @@ L'audit complet, avec les commandes et les sorties, est dans
 
 ## 8. Version
 
-- Version : 1.2.0 (code 3) — durcissement fiabilité et accessibilité
+- Version : 1.2.1 (code 4) — durcissement fiabilité, accessibilité et sécurité
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)
