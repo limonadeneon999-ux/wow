@@ -365,3 +365,61 @@ grep -rn "AlarmManager\|WakeLock\|JobScheduler\|WorkManager\|Thread.sleep\|TYPE_
 ```
 
 Elle ne renvoie que l'enregistrement du `TYPE_STEP_COUNTER` et sa libération.
+
+## 10. Lecture de la journée (V1.3)
+
+Trois briques, toutes calculées à partir des journées réellement enregistrées.
+
+### 10.1 `Insights` — analyses pures
+
+`domain/Insights.kt` ne lit ni base ni horloge : il reçoit des `DaySteps`.
+Cela le rend testable sans Robolectric (12 tests JVM).
+
+- `greeting(hour)` : quatre plages (nuit, matin, après-midi, soir), heure
+  bornée à 0–23.
+- `trendPercent(current, previous)` : `null` quand `previous == 0`, pour ne
+  jamais afficher « +∞ % ».
+- `level(steps, goal)` : 0 (rien), 1 (< 25 %), 2 (< 50 %), 3 (< 80 %),
+  4 (objectif atteint). Objectif nul → niveau 1 dès qu'il y a des pas.
+- `constancy(days, today, weeks)` : colonnes lundi → dimanche, dernière
+  colonne contenant `today`; les jours à venir sont omis, les jours absents
+  restent vides (`hasData = false`).
+- `monthSummary(stats, month)` : total, moyenne (jours mesurés du mois),
+  record, objectifs atteints. Mois vide → zéros et `bestDay = null`.
+
+### 10.2 Horloge vivante
+
+Le `combine` principal ne se déclenche que sur un changement de données. Un
+minuteur d'une minute y est donc ajouté :
+
+```kotlin
+private val minuteTicks = flow { while (true) { emit(Unit); delay(clockTickMillis) } }
+uiState = combine(...cinq flux...)
+    .combine(minuteTicks) { state, _ -> state.refreshedAt(clock) }
+```
+
+`refreshedAt` est une fonction pure (`internal`) qui :
+
+- relit l'heure locale et la met dans `OrbitUiState.hour` ;
+- si la date a changé, reconstruit `HistoryStats` **à partir des jours déjà en
+  mémoire** (aucun accès disque) et remet `todaySteps` à zéro ;
+- retourne l'instance d'origine quand rien ne change, pour éviter toute
+  recomposition inutile.
+
+Coût : aucune lecture disque, aucune alarme système. Le flux n'est actif que
+pendant que l'interface collecte (`WhileSubscribed(5_000)`).
+
+### 10.3 Interface
+
+- `StreakPill` : pastille « Série de N jours » avec le glyphe `FLAME`, masquée
+  sous deux jours.
+- `ConstancyGrid` : 12 colonnes `weight(1f)`, 7 cases `aspectRatio(1f)`,
+  légende à 5 niveaux, résumé `contentDescription` pour TalkBack.
+- `ThinProgress` : barre dégradée cyan → violet, `snap()` au lieu de `tween()`
+  quand `LocalReduceMotion` est actif.
+- L'historique affiche un bandeau du mois (total, moyenne, objectifs) juste
+  sous le nom du mois ; un mois sans donnée affiche « — ».
+
+Tests : `InsightsTest` (12), `UiStateRefreshTest` (3), `InsightsUiTest` (6),
+plus deux passes d'audit d'interface à police 1,3× et 2,0×.
+

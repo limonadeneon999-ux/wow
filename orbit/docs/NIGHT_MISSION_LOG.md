@@ -222,3 +222,43 @@ $ sha256sum -c dist/SHA256SUMS                      → ORBIT-Pedometer-debug.ap
   écran éteint, le GPS réel, le rendu des tuiles et la batterie restent à
   valider sur un Pixel 8 standard.
 - L’APK livré est un build `debug` : signature de debug, `debuggable=true`.
+
+---
+
+# Journal — V1.3 « Aurore »
+
+Passe de lecture de la journée : salutation, série, constance, jalons, résumé
+mensuel. Aucune dépendance ni permission ajoutée.
+
+## Livré (22 améliorations, détaillées dans `docs/AMELIORATIONS-V1.3.md`)
+
+- `domain/Insights.kt` : salutation horaire, tendance bornée, niveaux de
+  constance, grille de 12 semaines, résumé mensuel.
+- `OrbitUiState.hour` + `refreshedAt()` + minuteur d'une minute : heure locale
+  vivante et bascule de jour à minuit sans aucune lecture disque.
+- Accueil : salutation + date, pastille « Série de N jours » (glyphe flamme),
+  carte Constance (grille + légende + état vide), barre vers le prochain jalon.
+- Historique : bandeau total / moyenne / objectifs du mois affiché.
+- Accessibilité : descriptions TalkBack du graphique hebdomadaire et de la
+  carte de constance ; vibration légère au changement d'onglet.
+- Audit d'interface étendu à police 1,3× et 2,0×.
+
+## Résultats réels
+
+```
+./gradlew :app:testDebugUnitTest --rerun
+202 tests, 26 classes, 0 échec, 0 ignoré        (179 avant cette passe)
+
+build/reports/ui-audit.txt
+16 passes, 0 débordement, 0 zone tactile < 48 dp, 0 action muette
+```
+
+## Version
+
+- **1.3.0 (code 5)**, `minSdk` 26, `targetSdk` 35.
+- APK : `dist/ORBIT-Pedometer-debug.apk`, 38 460 528 octets, ABIs
+  `arm64-v8a` + `x86_64`.
+- SHA-256 : `a3836dd1ecd3eabbb6c3dceb69ef4473f000faacd15651eb8649cceb7607d187`
+- `apksigner verify` → OK (schéma v2, clé de debug) ; `zipalign -c 4` → OK ;
+  `sha256sum -c dist/SHA256SUMS` → OK.
+
