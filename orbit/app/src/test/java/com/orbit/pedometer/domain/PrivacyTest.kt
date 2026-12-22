@@ -35,7 +35,8 @@ class PrivacyTest {
 
     @Test
     fun `la version de la politique suit celle de l application`() {
-        assertEquals("1.9.10", Privacy.VERSION)
+        val appVersion = com.orbit.pedometer.BuildConfig.VERSION_NAME.removeSuffix("-debug")
+        assertEquals(appVersion, Privacy.VERSION)
         assertEquals(Privacy.VERSION, Changelog.latest().version)
     }
 }
