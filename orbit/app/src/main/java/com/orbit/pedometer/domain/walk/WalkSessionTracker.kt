@@ -32,7 +32,8 @@ class WalkSessionTracker(private val strideMeters: Double) {
     private var active = false
 
     private var movingMillis = 0L
-    private var lastMovementAt: Long? = null
+    /** Dernier instant déjà crédité comme « en mouvement » (jamais deux fois). */
+    private var lastCreditAt: Long? = null
     private var lastAccuracy = 0f
     private var resyncs = 0
 
@@ -51,14 +52,20 @@ class WalkSessionTracker(private val strideMeters: Double) {
         usingGps = false
         active = true
         movingMillis = 0L
-        lastMovementAt = nowMillis
+        lastCreditAt = nowMillis
         lastAccuracy = 0f
         resyncs = 0
     }
 
     /** Le podomètre fournit un total cumulé du jour : on ne garde que le delta. */
     fun pushSteps(totalSteps: Long, nowMillis: Long) {
-        if (!active || pauseStartedAt != null) return
+        if (!active) return
+        if (pauseStartedAt != null) {
+            // Les pas faits pendant la pause ne font pas partie de la marche :
+            // on avance simplement la référence du capteur.
+            lastRawSteps = totalSteps
+            return
+        }
         val delta = totalSteps - lastRawSteps
         lastRawSteps = totalSteps
         when {
@@ -67,12 +74,9 @@ class WalkSessionTracker(private val strideMeters: Double) {
             // delta < 0 : capteur réinitialisé (redémarrage) → on ignore le saut.
         }
         if (delta > 0) {
-            // Sans GPS, un pas prouve le mouvement : on crédite l'intervalle.
-            val previous = lastMovementAt
-            if (previous != null) {
-                movingMillis += (nowMillis - previous).coerceIn(0L, MAX_STEP_INTERVAL_MS)
-            }
-            lastMovementAt = nowMillis
+            // Un pas prouve le mouvement : on crédite l'intervalle depuis le
+            // dernier instant déjà crédité (GPS ou pas), sans double compte.
+            creditMovement(nowMillis, MAX_STEP_INTERVAL_MS)
         }
         stepWindow.add(nowMillis to steps)
         while (stepWindow.size > 2 && nowMillis - stepWindow.first().first > STEP_SPEED_WINDOW_MS) {
@@ -90,7 +94,6 @@ class WalkSessionTracker(private val strideMeters: Double) {
             lastAccepted = point
             usingGps = true
             if (route.isEmpty()) route.add(point)
-            if (point.timeMillis > 0L) lastMovementAt = point.timeMillis
             return
         }
 
@@ -117,8 +120,7 @@ class WalkSessionTracker(private val strideMeters: Double) {
             val capped = smoothedSpeed.coerceIn(0.0, MAX_SPEED_MPS)
             if (capped > maxSpeed) maxSpeed = capped
             if (capped >= MIN_MOVING_SPEED_MPS) {
-                movingMillis += (seconds * 1000).toLong().coerceIn(0L, MAX_LOCATION_INTERVAL_MS)
-                lastMovementAt = point.timeMillis
+                creditMovement(point.timeMillis, MAX_LOCATION_INTERVAL_MS)
             }
         }
     }
@@ -136,7 +138,23 @@ class WalkSessionTracker(private val strideMeters: Double) {
         // La position GPS a vieilli pendant la pause : on repart d'une base
         // neuve pour ne pas compter le trajet effectué pendant celle-ci.
         lastAccepted = null
-        lastMovementAt = nowMillis
+        lastCreditAt = nowMillis
+    }
+
+    /**
+     * Ajoute à [movingMillis] uniquement le temps écoulé depuis le dernier
+     * crédit. Le GPS et les pas décrivent les mêmes secondes : sans ce garde-fou
+     * le temps en mouvement pouvait dépasser la durée réelle de la marche.
+     */
+    private fun creditMovement(untilMillis: Long, capMillis: Long) {
+        val from = lastCreditAt
+        if (from == null) {
+            lastCreditAt = untilMillis
+            return
+        }
+        if (untilMillis <= from) return
+        movingMillis += (untilMillis - from).coerceAtMost(capMillis)
+        lastCreditAt = untilMillis
     }
 
     fun elapsedMillis(nowMillis: Long): Long {

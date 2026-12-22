@@ -207,4 +207,36 @@ class StepCounterEngineTest {
         assertNotNull(state.lastSensorValue)
         assertFalse(state.approximateToday)
     }
+
+    @Test
+    fun `un redemarrage du capteur marque la journee comme estimee`() {
+        val first = engine.onReading(freshState(), reading(8_000f, 1_000L), day)
+        val reset = engine.onReading(first.state, reading(40f, 120_000L), day)
+
+        assertTrue(reset.sensorReset)
+        assertTrue("La reprise après remise à zéro doit être signalée", reset.approximate)
+        assertTrue(reset.state.approximateToday)
+    }
+
+    @Test
+    fun `un redemarrage du telephone marque la journee comme estimee`() {
+        val first = engine.onReading(freshState(), reading(9_000f, 1_000L), day)
+        val afterReboot = engine.onReading(
+            first.state,
+            reading(15f, 3_600_000L, boot = bootMarker + 3_000_000L),
+            day,
+        )
+
+        assertTrue(afterReboot.sensorReset)
+        assertTrue(afterReboot.state.approximateToday)
+    }
+
+    @Test
+    fun `une journee sans incident reste exacte`() {
+        val first = engine.onReading(freshState(), reading(1_000f, 1_000L), day)
+        val second = engine.onReading(first.state, reading(1_200f, 61_000L), day)
+
+        assertFalse(second.approximate)
+        assertFalse(second.state.approximateToday)
+    }
 }

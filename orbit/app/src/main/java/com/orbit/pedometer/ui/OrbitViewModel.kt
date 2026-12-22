@@ -31,9 +31,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -236,7 +238,10 @@ class OrbitViewModel(
     private fun recoverDraft() {
         if (WalkSessionManager.isRunning) return
         viewModelScope.launch {
-            val draft = runCatching { container.walkDraftStore.load() }.getOrNull() ?: return@launch
+            // Lecture disque : jamais sur le fil principal.
+            val draft = withContext(Dispatchers.IO) {
+                runCatching { container.walkDraftStore.load() }.getOrNull()
+            } ?: return@launch
             val snapshot = WalkSnapshot(
                 active = false,
                 startedAtMillis = draft.startedAtMillis,
@@ -251,7 +256,7 @@ class OrbitViewModel(
             )
             runCatching { container.walkRepository.save(snapshot, draft.updatedAtMillis) }
                 .onSuccess {
-                    container.walkDraftStore.clear()
+                    withContext(Dispatchers.IO) { container.walkDraftStore.clear() }
                     _events.tryEmit(OrbitEvent.WalkRecovered)
                 }
         }

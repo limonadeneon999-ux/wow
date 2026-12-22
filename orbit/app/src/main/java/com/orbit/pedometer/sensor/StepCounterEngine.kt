@@ -100,8 +100,18 @@ class StepCounterEngine(
         var rawDelta: Long = 0L
         when {
             previous == null -> rawDelta = 0L
-            bootChanged -> { rawDelta = reading.value.roundToLong(); reset = true }
-            reading.value < previous -> { rawDelta = reading.value.roundToLong(); reset = true }
+            // Après un redémarrage, la valeur cumulée couvre une période que
+            // l'on ne connaît pas : elle est comptée, mais marquée estimée.
+            bootChanged -> {
+                rawDelta = reading.value.roundToLong()
+                reset = true
+                approximate = true
+            }
+            reading.value < previous -> {
+                rawDelta = reading.value.roundToLong()
+                reset = true
+                approximate = true
+            }
             else -> rawDelta = (reading.value - previous).roundToLong()
         }
 

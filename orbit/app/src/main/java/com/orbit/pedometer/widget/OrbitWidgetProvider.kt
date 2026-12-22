@@ -49,9 +49,19 @@ class OrbitWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        /** Met à jour tous les widgets posés, sans réveiller le téléphone. */
+        private const val MIN_UPDATE_INTERVAL_MS = 60_000L
+        private var lastUpdateAt = 0L
+
+        /**
+         * Met à jour tous les widgets posés, sans réveiller le téléphone.
+         * Limité à une fois par minute : le service de suivi met la
+         * notification à jour toutes les 15 s, ce qui suffit largement.
+         */
         fun requestUpdate(context: Context) {
-            val manager = AppWidgetManager.getInstance(context) ?: return
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastUpdateAt < MIN_UPDATE_INTERVAL_MS) return
+            lastUpdateAt = now
+            val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, OrbitWidgetProvider::class.java))
             if (ids.isEmpty()) return
             val intent = Intent(context, OrbitWidgetProvider::class.java).apply {

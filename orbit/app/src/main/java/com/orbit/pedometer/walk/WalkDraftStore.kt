@@ -45,6 +45,10 @@ class WalkDraftStore(private val context: Context) {
         close()
         runCatching {
             routeFile.delete()
+            // Sans cela, des totaux d'une session précédente pourraient
+            // s'associer à un tracé vide.
+            statsFile.delete()
+            lastStatsAt = 0L
             routeFile.parentFile?.mkdirs()
             writer = routeFile.bufferedWriter()
         }.onFailure { Log.w(TAG, "Ouverture du brouillon impossible", it) }
@@ -73,19 +77,25 @@ class WalkDraftStore(private val context: Context) {
         if (nowMillis - lastStatsAt < STATS_INTERVAL_MS) return
         lastStatsAt = nowMillis
         runCatching {
-            statsFile.writeText(
-                listOf(
-                    snapshot.startedAtMillis,
-                    nowMillis,
-                    snapshot.steps,
-                    snapshot.distanceMeters,
-                    snapshot.elapsedMillis,
-                    snapshot.movingMillis,
-                    snapshot.maxSpeedMps,
-                    snapshot.averageSpeedMps,
-                    if (snapshot.usingGps) 1 else 0,
-                ).joinToString("|"),
-            )
+            val payload = listOf(
+                snapshot.startedAtMillis,
+                nowMillis,
+                snapshot.steps,
+                snapshot.distanceMeters,
+                snapshot.elapsedMillis,
+                snapshot.movingMillis,
+                snapshot.maxSpeedMps,
+                snapshot.averageSpeedMps,
+                if (snapshot.usingGps) 1 else 0,
+            ).joinToString("|")
+            // Écriture atomique : un arrêt brutal ne laisse jamais un fichier
+            // de totaux tronqué (qui rendrait la marche irrécupérable).
+            val temp = File(context.filesDir, "$STATS_FILE.tmp")
+            temp.writeText(payload)
+            if (!temp.renameTo(statsFile)) {
+                temp.delete()
+                statsFile.writeText(payload)
+            }
         }.onFailure { Log.w(TAG, "Écriture des totaux impossible", it) }
     }
 
@@ -94,6 +104,7 @@ class WalkDraftStore(private val context: Context) {
         close()
         routeFile.delete()
         statsFile.delete()
+        File(context.filesDir, "$STATS_FILE.tmp").delete()
         lastStatsAt = 0L
     }
 

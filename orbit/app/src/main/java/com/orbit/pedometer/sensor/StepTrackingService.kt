@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import com.orbit.pedometer.OrbitApplication
 import com.orbit.pedometer.core.AppContainer
 import com.orbit.pedometer.data.prefs.UserSettings
+import com.orbit.pedometer.domain.SummaryPolicy
 import com.orbit.pedometer.widget.OrbitWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,6 +45,8 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
     private var paused = false
     private var goal = UserSettings.DEFAULT_DAILY_GOAL
     private var currentSteps = 0L
+    @Volatile
+    private var lastRawValue: Float? = null
     private var lastNotifiedSteps = -1L
     private var lastNotificationAt = 0L
     private var lastGoalNotifiedDay: String? = null
@@ -102,6 +105,10 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         if (paused) return
         val value = event.values.firstOrNull() ?: return
         if (!value.isFinite()) return
+        // Le capteur peut répéter la même valeur (regroupement, écran éteint) :
+        // inutile d'ouvrir une transaction pour un delta nul.
+        if (value == lastRawValue) return
+        lastRawValue = value
         val bootMarker = System.currentTimeMillis() - SystemClock.elapsedRealtime()
         val eventEpoch = bootMarker + event.timestamp / 1_000_000L
         lifecycleScope.launch(Dispatchers.IO) {
@@ -154,6 +161,7 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         val newPaused = !settings.trackingPaused
         container.settingsRepository.setTrackingPaused(newPaused)
         paused = newPaused
+        lastRawValue = null
         applyTrackingState()
         updateNotification(force = true)
     }
@@ -171,12 +179,16 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
      * l'utilisateur a activé les notifications et a marché.
      */
     private suspend fun maybeNotifyDailySummary() {
-        if (!notificationsEnabled || currentSteps <= 0) return
-        val zone = ZoneId.systemDefault()
-        val now = java.time.ZonedDateTime.now(zone)
-        if (now.hour < SUMMARY_HOUR) return
+        val now = java.time.ZonedDateTime.now(ZoneId.systemDefault())
         val today = now.toLocalDate().toString()
-        if (container.settingsRepository.current().lastSummaryNotifiedDay == today) return
+        val shouldNotify = SummaryPolicy.shouldNotify(
+            hour = now.hour,
+            steps = currentSteps,
+            notificationsEnabled = notificationsEnabled,
+            lastNotifiedDay = container.settingsRepository.current().lastSummaryNotifiedDay,
+            today = today,
+        )
+        if (!shouldNotify) return
         container.settingsRepository.setLastSummaryNotifiedDay(today)
         TrackingNotifications.dailySummary(this, currentSteps, goal)
     }
@@ -238,7 +250,6 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
     companion object {
         private const val TAG = "OrbitTracking"
         private const val NOTIFICATION_INTERVAL_MS = 15_000L
-        private const val SUMMARY_HOUR = 20
 
         const val ACTION_START = "com.orbit.pedometer.action.START"
         const val ACTION_STOP = "com.orbit.pedometer.action.STOP"

@@ -172,4 +172,56 @@ class WalkSessionTrackerTest {
         assertTrue(snapshot.distanceMeters > 40.0)
         assertTrue(snapshot.averageSpeedMps > 0.0)
     }
+
+    @Test
+    fun `les pas faits pendant la pause ne sont pas ajoutes apres la reprise`() {
+        tracker.start(start, currentTotalSteps = 0)
+        tracker.pushSteps(100, start + 20_000)
+        tracker.pause(start + 20_000)
+        // 200 pas pendant la pause : ils ne font pas partie de la marche.
+        tracker.pushSteps(300, start + 40_000)
+        tracker.resume(start + 60_000)
+        tracker.pushSteps(320, start + 70_000)
+
+        assertEquals(120L, tracker.snapshot(start + 70_000).steps)
+    }
+
+    @Test
+    fun `le temps en mouvement ne compte pas deux fois le meme intervalle`() {
+        tracker.start(start, currentTotalSteps = 0)
+        var steps = 0L
+        // 100 s de marche : chaque seconde un point GPS (1,4 m) et deux pas.
+        for (second in 1..100) {
+            val now = start + second * 1_000L
+            tracker.pushLocation(
+                point(45.5 + second * 0.0000126, -73.6, now - 400L, accuracy = 5f),
+            )
+            steps += 2
+            tracker.pushSteps(steps, now)
+        }
+        // 200 s à l'arrêt : aucun pas, GPS immobile sous le seuil de distance.
+        for (second in 101..300) {
+            val now = start + second * 1_000L
+            tracker.pushSteps(steps, now)
+            tracker.pushLocation(point(45.5 + 100 * 0.0000126, -73.6, now, accuracy = 5f))
+        }
+
+        val snapshot = tracker.snapshot(start + 300_000)
+        assertEquals(300_000L, snapshot.elapsedMillis)
+        assertTrue(
+            "Temps en mouvement ${snapshot.movingMillis} ms pour 100 s de marche",
+            snapshot.movingMillis in 95_000L..105_000L,
+        )
+    }
+
+    @Test
+    fun `la distance GPS reste nulle quand le signal saute`() {
+        tracker.start(start, currentTotalSteps = 0)
+        tracker.pushLocation(point(45.5, -73.6, start + 1_000))
+        // 500 m en 1 s : impossible à pied, la distance ne doit pas exploser.
+        tracker.pushLocation(point(45.5045, -73.6, start + 2_000))
+        val snapshot = tracker.snapshot(start + 2_000)
+        assertEquals(0.0, snapshot.distanceMeters, 0.0001)
+        assertEquals(1, snapshot.resyncs)
+    }
 }
