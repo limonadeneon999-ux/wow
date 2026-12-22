@@ -440,3 +440,21 @@ plus deux passes d'audit d'interface à police 1,3× et 2,0×.
 - Accessibilité : `heading()` sur les titres des cinq écrans, description
   fusionnée par carte de réussite.
 
+## 12. Mesure et accessibilité (V1.5)
+
+- `Insights.topDays(days, n)` : top des journées mesurées (pas > 0), triées par
+  pas décroissants puis par date croissante.
+- `Insights.activeDays(days, today, n)` / `regularityPercent` : jours actifs sur
+  une fenêtre glissante ; 0 si la fenêtre est vide.
+- `Insights.monthOverMonth(stats, month)` : écart de total avec le mois
+  précédent, `null` si le mois précédent n'a aucune mesure.
+- `Insights.daysSinceFirst(days)` : ancienneté du suivi (première → dernière
+  mesure, bornes incluses).
+- `Insights.dailySummaryText(...)` : texte de partage ; aucune valeur inventée,
+  la série n'est citée que si elle dépasse un jour.
+- `Fr.compactNumber` : « 9 800 », « 12,4 k », « 1,3 M ».
+- `PaletteContrastTest` : contraste WCAG calculé sur `background`, `surface` et
+  `surfaceHigh` pour les deux thèmes (texte ≥ 4,5:1, principal ≥ 7:1).
+- `OrbitButton` porte `defaultMinSize(48.dp)` : plus aucun bouton sous la cible
+  tactile recommandée.
+

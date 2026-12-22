@@ -302,3 +302,43 @@ build/reports/ui-audit.txt
 - SHA-256 : `53ed973ae2e258077d450751b9ca6b2575b73c09e8e464e124467f1a60309c00`
 - `apksigner verify` OK (v2), `zipalign -c 4` OK, `sha256sum -c` OK.
 
+---
+
+# Journal — V1.5 « Mesure »
+
+Améliorations 41 à 63 du registre.
+
+## Livré
+
+- Domaine : `Insights.topDays`, `activeDays`/`regularityPercent`,
+  `monthOverMonth`, `daysSinceFirst`, `dailySummaryText` ; `Fr.compactNumber`.
+- Statistiques : cartes « Régularité 30 j » (avec ancienneté du suivi),
+  « vs mois précédent » et « Vos meilleures journées » (top 5 réel).
+- Accueil : carte « Résumé du jour » avec partage Android et copie presse-papiers,
+  pastille d'objectif annoncée par TalkBack (live region).
+- Réussites : tri « Proches d'abord », compteur « X presque débloquées ».
+- Historique : raccourcis de période, badge « Record personnel ».
+- Constance : apparition en fondu, coupée si les animations sont réduites.
+- Accessibilité mesurée : trois couleurs corrigées après calcul WCAG
+  (texte atténué sombre 4,24 → 5,28 sur surface, alerte claire 3,91 → 5,64,
+  turquoise clair 4,54 → 4,84) et cible tactile minimale de 48 dp sur
+  `OrbitButton` — défaut réel révélé par l'audit.
+
+## Résultats réels
+
+```
+./gradlew :app:testDebugUnitTest --rerun
+246 tests, 27 classes, 0 échec, 0 ignoré        (214 avant)
+
+build/reports/ui-audit.txt
+32 passes, 0 débordement, 0 zone tactile < 48 dp, 0 action muette
+PaletteContrastTest : 4 tests, seuils AA respectés sur 3 fonds × 2 thèmes
+```
+
+## Version
+
+- **1.5.0 (code 7)**.
+- APK : `dist/ORBIT-Pedometer-debug.apk`, 38 495 364 octets.
+- SHA-256 : `dca3620c95809a25cdaa9c3067299e52c5b0951234a3d3923f343ace31753413`
+- `apksigner verify` OK (v2), `zipalign -c 4` OK, `sha256sum -c` OK.
+
