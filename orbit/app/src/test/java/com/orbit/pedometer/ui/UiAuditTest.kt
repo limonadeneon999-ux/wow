@@ -3,6 +3,8 @@ package com.orbit.pedometer.ui
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -125,7 +127,11 @@ class UiAuditTest {
                 overflowing.joinToString { it.config.toString().take(80) },
             overflowing.isEmpty(),
         )
-        assertTrue("Écran $name vide", nodes.size > 15)
+        val textNodes = nodes.count { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.isNotEmpty() == true
+        }
+        report.appendLine("  textes visibles: $textNodes")
+        assertTrue("Écran $name sans contenu textuel", textNodes >= 4)
     }
 
     private fun dumpReport() {
@@ -244,6 +250,62 @@ class UiAuditTest {
                     route = route,
                     usingGps = true,
                 ),
+                recentWalks = emptyList(),
+                trackingReady = true,
+                locationGranted = true,
+                onBack = {},
+                onStart = {},
+                onPause = {},
+                onResume = {},
+                onStop = {},
+                onRequestLocation = {},
+            )
+        }
+        dumpReport()
+    }
+
+
+    @Test
+    fun `audit statistiques clair`() {
+        renderScreen("Statistiques", dark = false) { StatsScreen(state = sampleState()) }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit historique clair`() {
+        renderScreen("Historique", dark = false) { HistoryScreen(state = sampleState()) }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit reussites clair`() {
+        renderScreen("Réussites", dark = false) { AchievementsScreen(state = sampleState()) }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit parametres clair`() {
+        renderScreen("Paramètres", dark = false) {
+            SettingsScreen(
+                state = sampleState(),
+                onBack = {},
+                onSetGoal = {},
+                onSetTheme = {},
+                onSetNotifications = {},
+                onSetStride = {},
+                onSetPaused = {},
+                onExport = {},
+                onDeleteAll = {},
+            )
+        }
+        dumpReport()
+    }
+
+    @Test
+    fun `audit marche clair`() {
+        renderScreen("Marche au repos", dark = false) {
+            WalkScreen(
+                snapshot = WalkSnapshot(),
                 recentWalks = emptyList(),
                 trackingReady = true,
                 locationGranted = true,

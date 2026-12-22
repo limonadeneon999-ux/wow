@@ -194,7 +194,7 @@ foulée, suivi suspendu.
 
 ## 7. Vérifications effectuées
 
-- `gradle :app:testDebugUnitTest` : **109 tests, 0 échec**.
+- `gradle :app:testDebugUnitTest` : **114 tests, 0 échec**.
 - `gradle :app:assembleDebug` : APK produit et signé en debug.
 - Audit de rendu : chaque écran rendu en 410 × 913 dp (Pixel 8), aucun
   débordement horizontal, zones tactiles conformes

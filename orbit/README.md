@@ -87,7 +87,7 @@ gradle :app:assembleDebug
 Tests :
 
 ```bash
-gradle :app:testDebugUnitTest          # 109 tests JVM / Robolectric
+gradle :app:testDebugUnitTest          # 114 tests JVM / Robolectric
 ```
 
 L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
@@ -97,7 +97,7 @@ L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
 
 ## 5. Tests
 
-109 tests automatisés, tous verts :
+114 tests automatisés, tous verts :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
@@ -111,7 +111,7 @@ L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
 | `WalkRepositoryTest` | 5 | enregistrement des marches, tri, limite, suppression |
 | `TrackingStatusResolverTest` | 4 | permissions refusées, capteur absent, pause |
 | `UiScreensTest` / `WalkScreenTest` | 14 | rendu des écrans, valeurs affichées, actions remontées |
-| `UiAuditTest` | 9 | rendu au format Pixel 8 (410 × 913 dp), aucun débordement horizontal, zones tactiles ≥ 40 dp |
+| `UiAuditTest` | 14 | rendu au format Pixel 8 (410 × 913 dp), aucun débordement horizontal, zones tactiles ≥ 40 dp |
 
 L'audit d'interface écrit un rapport dans `app/build/reports/ui-audit.txt`.
 
