@@ -1,18 +1,18 @@
 package com.orbit.pedometer.data.export
 
-import java.time.LocalDate
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class EncryptedBackupTest {
-
     private val password = "motdepasse-orbit".toCharArray()
-    private val payload = """{"format":"orbit-1","days":[{"date":"2026-12-22","steps":8400}]}"""
-        .toByteArray(Charsets.UTF_8)
+    private val payload =
+        """{"format":"orbit-1","days":[{"date":"2026-12-22","steps":8400}]}"""
+            .toByteArray(Charsets.UTF_8)
 
     @Test
     fun `une sauvegarde chiffree se relit avec le bon mot de passe`() {
@@ -39,9 +39,10 @@ class EncryptedBackupTest {
     @Test
     fun `un mauvais mot de passe est refuse clairement`() {
         val blob = EncryptedBackup.encrypt(payload, password)
-        val error = assertThrows(BackupCryptoException::class.java) {
-            EncryptedBackup.decrypt(blob, "mauvais-mot-de-passe".toCharArray())
-        }
+        val error =
+            assertThrows(BackupCryptoException::class.java) {
+                EncryptedBackup.decrypt(blob, "mauvais-mot-de-passe".toCharArray())
+            }
         assertTrue(error.message!!.contains("incorrect") || error.message!!.contains("altérée"))
     }
 
@@ -55,9 +56,10 @@ class EncryptedBackupTest {
     @Test
     fun `un fichier ordinaire n est pas pris pour une sauvegarde`() {
         assertFalse(EncryptedBackup.isEncrypted("""{"format":"orbit-1"}""".toByteArray()))
-        val error = assertThrows(BackupCryptoException::class.java) {
-            EncryptedBackup.decrypt("bonjour".toByteArray(), password)
-        }
+        val error =
+            assertThrows(BackupCryptoException::class.java) {
+                EncryptedBackup.decrypt("bonjour".toByteArray(), password)
+            }
         assertTrue(error.message!!.contains("chiffrée"))
     }
 

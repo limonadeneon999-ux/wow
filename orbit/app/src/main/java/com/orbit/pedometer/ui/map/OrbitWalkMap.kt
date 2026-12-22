@@ -36,7 +36,6 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import kotlin.coroutines.resume
-import kotlin.math.abs
 
 private const val ROUTE_SOURCE = "orbit-route"
 private const val START_SOURCE = "orbit-start"
@@ -69,27 +68,29 @@ fun OrbitWalkMap(
     var lastCameraAt by remember { mutableLongStateOf(0L) }
     var positioned by remember { mutableStateOf(false) }
 
-    val mapView = remember {
-        MapView(context).apply {
-            onCreate(null)
-            setOnTouchListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_MOVE) gesture.value()
-                false
+    val mapView =
+        remember {
+            MapView(context).apply {
+                onCreate(null)
+                setOnTouchListener { _, event ->
+                    if (event.actionMasked == MotionEvent.ACTION_MOVE) gesture.value()
+                    false
+                }
             }
         }
-    }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val lifecycle = lifecycleOwner.lifecycle
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
-                else -> Unit
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> mapView.onStart()
+                    Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                    Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                    Lifecycle.Event.ON_STOP -> mapView.onStop()
+                    else -> Unit
+                }
             }
-        }
         lifecycle.addObserver(observer)
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) mapView.onStart()
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onResume()
@@ -168,7 +169,6 @@ fun OrbitWalkMap(
         )
         positioned = true
     }
-
 }
 
 private fun installLayers(style: Style) {
@@ -211,8 +211,7 @@ private fun installLayers(style: Style) {
     )
 }
 
-private fun emptyCollection(): FeatureCollection =
-    FeatureCollection.fromFeatures(emptyArray<Feature>())
+private fun emptyCollection(): FeatureCollection = FeatureCollection.fromFeatures(emptyArray<Feature>())
 
 private fun routeFeature(route: List<GeoPoint>): FeatureCollection {
     if (route.size < 2) return emptyCollection()
@@ -234,6 +233,7 @@ private fun positionFeature(point: GeoPoint?): FeatureCollection {
     )
 }
 
-private suspend fun MapView.awaitMap(): MapLibreMap = suspendCancellableCoroutine { continuation ->
-    getMapAsync { instance -> if (continuation.isActive) continuation.resume(instance) }
-}
+private suspend fun MapView.awaitMap(): MapLibreMap =
+    suspendCancellableCoroutine { continuation ->
+        getMapAsync { instance -> if (continuation.isActive) continuation.resume(instance) }
+    }

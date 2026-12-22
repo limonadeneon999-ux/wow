@@ -7,7 +7,6 @@ package com.orbit.pedometer.domain
  * atteint : inutile de relancer quelqu'un qui a terminé sa journée.
  */
 object SummaryPolicy {
-
     const val SUMMARY_HOUR = 20
 
     fun shouldNotify(

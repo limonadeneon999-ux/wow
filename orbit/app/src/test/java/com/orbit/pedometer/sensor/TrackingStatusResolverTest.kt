@@ -5,7 +5,6 @@ import org.junit.Test
 
 /** Décisions d'état du suivi, y compris permissions refusées et capteur absent. */
 class TrackingStatusResolverTest {
-
     @Test
     fun `capteur absent prime sur tout`() {
         assertEquals(

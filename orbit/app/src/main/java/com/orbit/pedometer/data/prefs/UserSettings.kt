@@ -61,8 +61,7 @@ data class UserSettings(
 
         val STORAGE_OPTIONS = listOf(0, 90, 180, 365, 730, 1_825)
 
-        fun sanitizeMaxDays(days: Int): Int =
-            if (days in STORAGE_OPTIONS) days else 0
+        fun sanitizeMaxDays(days: Int): Int = if (days in STORAGE_OPTIONS) days else 0
 
         fun sanitizeRetention(years: Int): Int = if (years in RETENTION_OPTIONS) years else 0
     }

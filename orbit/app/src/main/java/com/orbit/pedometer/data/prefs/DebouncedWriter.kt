@@ -25,13 +25,14 @@ class DebouncedWriter<T>(
     fun submit(value: T) {
         pending = value
         job?.cancel()
-        job = scope.launch {
-            delay(windowMillis)
-            val valueToWrite = pending ?: return@launch
-            pending = null
-            write(valueToWrite)
-            writes++
-        }
+        job =
+            scope.launch {
+                delay(windowMillis)
+                val valueToWrite = pending ?: return@launch
+                pending = null
+                write(valueToWrite)
+                writes++
+            }
     }
 
     /** Écrit immédiatement la valeur en attente (départ de l'écran). */

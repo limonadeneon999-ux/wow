@@ -1,12 +1,12 @@
 package com.orbit.pedometer.walk
 
 import android.content.Context
+import com.orbit.pedometer.core.OrbitLog
 import com.orbit.pedometer.domain.walk.GeoPoint
 import com.orbit.pedometer.domain.walk.WalkSnapshot
 import java.io.BufferedWriter
 import java.io.File
 import java.util.Locale
-import com.orbit.pedometer.core.OrbitLog
 
 /** Marche interrompue retrouvée sur le disque. */
 data class WalkDraft(
@@ -33,7 +33,6 @@ data class WalkDraft(
  * n'est inventée : seuls les points réellement reçus sont conservés.
  */
 class WalkDraftStore(private val context: Context) {
-
     private var writer: BufferedWriter? = null
     private var lastStatsAt = 0L
 
@@ -73,21 +72,25 @@ class WalkDraftStore(private val context: Context) {
     }
 
     @Synchronized
-    fun updateStats(snapshot: WalkSnapshot, nowMillis: Long) {
+    fun updateStats(
+        snapshot: WalkSnapshot,
+        nowMillis: Long,
+    ) {
         if (nowMillis - lastStatsAt < STATS_INTERVAL_MS) return
         lastStatsAt = nowMillis
         runCatching {
-            val payload = listOf(
-                snapshot.startedAtMillis,
-                nowMillis,
-                snapshot.steps,
-                snapshot.distanceMeters,
-                snapshot.elapsedMillis,
-                snapshot.movingMillis,
-                snapshot.maxSpeedMps,
-                snapshot.averageSpeedMps,
-                if (snapshot.usingGps) 1 else 0,
-            ).joinToString("|")
+            val payload =
+                listOf(
+                    snapshot.startedAtMillis,
+                    nowMillis,
+                    snapshot.steps,
+                    snapshot.distanceMeters,
+                    snapshot.elapsedMillis,
+                    snapshot.movingMillis,
+                    snapshot.maxSpeedMps,
+                    snapshot.averageSpeedMps,
+                    if (snapshot.usingGps) 1 else 0,
+                ).joinToString("|")
             // Écriture atomique : un arrêt brutal ne laisse jamais un fichier
             // de totaux tronqué (qui rendrait la marche irrécupérable).
             val temp = File(context.filesDir, "$STATS_FILE.tmp")
@@ -139,17 +142,18 @@ class WalkDraftStore(private val context: Context) {
         if (parts.size < 9) return null
         val startedAt = parts[0].toLongOrNull() ?: return null
         val updatedAt = parts[1].toLongOrNull() ?: return null
-        val draft = WalkDraft(
-            startedAtMillis = startedAt,
-            updatedAtMillis = updatedAt,
-            steps = parts[2].toLongOrNull() ?: 0L,
-            distanceMeters = parts[3].toDoubleOrNull() ?: 0.0,
-            elapsedMillis = parts[4].toLongOrNull() ?: 0L,
-            movingMillis = parts[5].toLongOrNull() ?: 0L,
-            maxSpeedMps = parts[6].toDoubleOrNull() ?: 0.0,
-            averageSpeedMps = parts[7].toDoubleOrNull() ?: 0.0,
-            route = readRoute(),
-        )
+        val draft =
+            WalkDraft(
+                startedAtMillis = startedAt,
+                updatedAtMillis = updatedAt,
+                steps = parts[2].toLongOrNull() ?: 0L,
+                distanceMeters = parts[3].toDoubleOrNull() ?: 0.0,
+                elapsedMillis = parts[4].toLongOrNull() ?: 0L,
+                movingMillis = parts[5].toLongOrNull() ?: 0L,
+                maxSpeedMps = parts[6].toDoubleOrNull() ?: 0.0,
+                averageSpeedMps = parts[7].toDoubleOrNull() ?: 0.0,
+                route = readRoute(),
+            )
         return draft.takeIf { it.usable }
     }
 

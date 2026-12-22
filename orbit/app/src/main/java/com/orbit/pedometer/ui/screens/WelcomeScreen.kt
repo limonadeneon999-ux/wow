@@ -21,9 +21,9 @@ import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.R
 import com.orbit.pedometer.ui.components.Glyph
 import com.orbit.pedometer.ui.components.GlyphIcon
+import com.orbit.pedometer.ui.components.OrbitBackground
 import com.orbit.pedometer.ui.components.OrbitButton
 import com.orbit.pedometer.ui.components.OrbitCard
-import com.orbit.pedometer.ui.components.OrbitBackground
 import com.orbit.pedometer.ui.components.OrbitWordmark
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 
@@ -33,14 +33,18 @@ import com.orbit.pedometer.ui.theme.LocalOrbitPalette
  * de reconnaissance d'activité est demandée explicitement.
  */
 @Composable
-fun WelcomeScreen(onStart: () -> Unit, modifier: Modifier = Modifier) {
+fun WelcomeScreen(
+    onStart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val palette = LocalOrbitPalette.current
 
     OrbitBackground(modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 22.dp, vertical = 28.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 22.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

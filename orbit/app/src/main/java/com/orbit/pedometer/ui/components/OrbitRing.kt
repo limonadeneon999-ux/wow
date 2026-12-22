@@ -29,10 +29,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,10 +48,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.traversalIndex
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orbit.pedometer.R
@@ -84,9 +83,10 @@ fun OrbitRing(
     val density = LocalDensity.current
     // Recréé uniquement quand les pas ou l'objectif changent : une simple
     // recomposition (thème, minute, bannière) ne relance pas l'animation.
-    val progress = remember(steps, goal) {
-        if (goal > 0) (steps.toFloat() / goal.toFloat()).coerceIn(0f, 1f) else 0f
-    }
+    val progress =
+        remember(steps, goal) {
+            if (goal > 0) (steps.toFloat() / goal.toFloat()).coerceIn(0f, 1f) else 0f
+        }
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
         animationSpec = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessLow),
@@ -110,18 +110,20 @@ fun OrbitRing(
         breathe = 1f
     } else {
         val infinite = rememberInfiniteTransition(label = "anneau")
-        rotation = infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
-            label = "rotation",
-        ).value
-        breathe = infinite.animateFloat(
-            initialValue = 0.45f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "respiration",
-        ).value
+        rotation =
+            infinite.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
+                label = "rotation",
+            ).value
+        breathe =
+            infinite.animateFloat(
+                initialValue = 0.45f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                label = "respiration",
+            ).value
     }
 
     val percentage = if (goal > 0) ((steps.toFloat() / goal) * 100f).roundToInt() else 0
@@ -130,19 +132,21 @@ fun OrbitRing(
     val fontScale = density.fontScale.coerceIn(1f, 1.35f)
     val stepsStyle = StepCounterStyle.copy(fontSize = (68f / fontScale).sp, lineHeight = (72f / fontScale).sp)
 
-    val stateLabel = if (reached) {
-        stringResource(R.string.ring_state_reached)
-    } else {
-        stringResource(R.string.ring_state_progress, percentage)
-    }
+    val stateLabel =
+        if (reached) {
+            stringResource(R.string.ring_state_reached)
+        } else {
+            stringResource(R.string.ring_state_progress, percentage)
+        }
     Box(
-        modifier = modifier.semantics {
-            contentDescription = description
-            stateDescription = stateLabel
-            // Les changements de valeur sont annoncés sans voler le focus.
-            liveRegion = LiveRegionMode.Polite
-            traversalIndex = 1f
-        },
+        modifier =
+            modifier.semantics {
+                contentDescription = description
+                stateDescription = stateLabel
+                // Les changements de valeur sont annoncés sans voler le focus.
+                liveRegion = LiveRegionMode.Polite
+                traversalIndex = 1f
+            },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -155,11 +159,12 @@ fun OrbitRing(
             val radius = diameter / 2f
 
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(palette.cyan.copy(alpha = 0.13f * breathe), Color.Transparent),
-                    center = center,
-                    radius = size.minDimension * 0.5f,
-                ),
+                brush =
+                    Brush.radialGradient(
+                        colors = listOf(palette.cyan.copy(alpha = 0.13f * breathe), Color.Transparent),
+                        center = center,
+                        radius = size.minDimension * 0.5f,
+                    ),
                 radius = size.minDimension * 0.5f,
                 center = center,
             )
@@ -194,13 +199,14 @@ fun OrbitRing(
             )
 
             if (animatedProgress > 0.003f) {
-                val brush = Brush.sweepGradient(
-                    0f to palette.cyan,
-                    0.35f to palette.violet,
-                    0.72f to palette.turquoise,
-                    1f to palette.cyan,
-                    center = center,
-                )
+                val brush =
+                    Brush.sweepGradient(
+                        0f to palette.cyan,
+                        0.35f to palette.violet,
+                        0.72f to palette.turquoise,
+                        1f to palette.cyan,
+                        center = center,
+                    )
                 drawArc(
                     brush = brush,
                     startAngle = START_ANGLE,
@@ -222,16 +228,18 @@ fun OrbitRing(
                 )
 
                 val headAngle = Math.toRadians((START_ANGLE + SWEEP_ANGLE * animatedProgress).toDouble())
-                val head = Offset(
-                    center.x + radius * cos(headAngle).toFloat(),
-                    center.y + radius * sin(headAngle).toFloat(),
-                )
+                val head =
+                    Offset(
+                        center.x + radius * cos(headAngle).toFloat(),
+                        center.y + radius * sin(headAngle).toFloat(),
+                    )
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.White, palette.cyan.copy(alpha = 0f)),
-                        center = head,
-                        radius = stroke * 1.7f,
-                    ),
+                    brush =
+                        Brush.radialGradient(
+                            colors = listOf(Color.White, palette.cyan.copy(alpha = 0f)),
+                            center = head,
+                            radius = stroke * 1.7f,
+                        ),
                     radius = stroke * 1.6f,
                     center = head,
                     alpha = 0.85f,
@@ -248,30 +256,34 @@ fun OrbitRing(
             )
             val satA = Math.toRadians(rotation.toDouble())
             val satB = Math.toRadians((-rotation * 1.7f + 120f).toDouble())
-            val sat1 = Offset(
-                center.x + (cos(satA) * radius * 0.80f).toFloat(),
-                center.y + (sin(satA) * radius * 0.80f).toFloat(),
-            )
-            val sat2 = Offset(
-                center.x + (cos(satB) * radius * 1.04f).toFloat(),
-                center.y + (sin(satB) * radius * 1.04f).toFloat(),
-            )
+            val sat1 =
+                Offset(
+                    center.x + (cos(satA) * radius * 0.80f).toFloat(),
+                    center.y + (sin(satA) * radius * 0.80f).toFloat(),
+                )
+            val sat2 =
+                Offset(
+                    center.x + (cos(satB) * radius * 1.04f).toFloat(),
+                    center.y + (sin(satB) * radius * 1.04f).toFloat(),
+                )
             drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(palette.cyan.copy(alpha = 0.5f), Color.Transparent),
-                    center = sat1,
-                    radius = stroke * 1.5f,
-                ),
+                brush =
+                    Brush.radialGradient(
+                        listOf(palette.cyan.copy(alpha = 0.5f), Color.Transparent),
+                        center = sat1,
+                        radius = stroke * 1.5f,
+                    ),
                 radius = stroke * 1.5f,
                 center = sat1,
             )
             drawCircle(color = palette.cyan, radius = stroke * 0.15f, center = sat1)
             drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(palette.violet.copy(alpha = 0.5f), Color.Transparent),
-                    center = sat2,
-                    radius = stroke * 1.2f,
-                ),
+                brush =
+                    Brush.radialGradient(
+                        listOf(palette.violet.copy(alpha = 0.5f), Color.Transparent),
+                        center = sat2,
+                        radius = stroke * 1.2f,
+                    ),
                 radius = stroke * 1.2f,
                 center = sat2,
             )
@@ -305,35 +317,38 @@ fun OrbitRing(
             )
             Spacer(Modifier.height(12.dp))
             Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (reached) {
-                            Brush.horizontalGradient(
-                                listOf(palette.turquoise.copy(alpha = 0.24f), palette.cyan.copy(alpha = 0.16f)),
-                            )
-                        } else {
-                            Brush.horizontalGradient(
-                                listOf(palette.surfaceHigh, palette.surfaceHigh),
-                            )
-                        },
-                    )
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (reached) {
+                                Brush.horizontalGradient(
+                                    listOf(palette.turquoise.copy(alpha = 0.24f), palette.cyan.copy(alpha = 0.16f)),
+                                )
+                            } else {
+                                Brush.horizontalGradient(
+                                    listOf(palette.surfaceHigh, palette.surfaceHigh),
+                                )
+                            },
+                        )
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(if (reached) palette.turquoise else palette.cyan),
+                    modifier =
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (reached) palette.turquoise else palette.cyan),
                 )
                 Text(
-                    text = if (reached) {
-                        "$percentage % · ${stringResource(R.string.goal_reached)}"
-                    } else {
-                        "$percentage %"
-                    },
+                    text =
+                        if (reached) {
+                            "$percentage % · ${stringResource(R.string.goal_reached)}"
+                        } else {
+                            "$percentage %"
+                        },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (reached) palette.turquoise else palette.textSecondary,
                 )
@@ -364,15 +379,17 @@ fun ConfettiBurst(modifier: Modifier = Modifier) {
         repeat(count) { index ->
             val angle = (index * 360f / count + 12f) * PI / 180.0
             val distance = size.minDimension * (0.30f + 0.20f * value)
-            val position = Offset(
-                center.x + (cos(angle) * distance).toFloat(),
-                center.y + (sin(angle) * distance).toFloat(),
-            )
-            val color = when (index % 3) {
-                0 -> palette.cyan
-                1 -> palette.violet
-                else -> palette.turquoise
-            }
+            val position =
+                Offset(
+                    center.x + (cos(angle) * distance).toFloat(),
+                    center.y + (sin(angle) * distance).toFloat(),
+                )
+            val color =
+                when (index % 3) {
+                    0 -> palette.cyan
+                    1 -> palette.violet
+                    else -> palette.turquoise
+                }
             drawCircle(
                 color = color.copy(alpha = (1f - value).coerceIn(0f, 1f) * 0.9f),
                 radius = size.minDimension * 0.009f * (1f - value * 0.45f),

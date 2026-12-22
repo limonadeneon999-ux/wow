@@ -1,12 +1,11 @@
 package com.orbit.pedometer.domain
 
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
 
 class DateSearchTest {
-
     private val today = LocalDate.of(2026, 12, 22)
 
     @Test

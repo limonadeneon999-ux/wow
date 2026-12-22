@@ -10,12 +10,15 @@ import org.junit.Test
  * pause, vitesse instantanée et moyenne.
  */
 class WalkSessionTrackerTest {
-
     private val tracker = WalkSessionTracker(strideMeters = 0.75)
     private val start = 1_000_000L
 
-    private fun point(lat: Double, lng: Double, time: Long, accuracy: Float = 5f) =
-        GeoPoint(latitude = lat, longitude = lng, accuracyMeters = accuracy, timeMillis = time)
+    private fun point(
+        lat: Double,
+        lng: Double,
+        time: Long,
+        accuracy: Float = 5f,
+    ) = GeoPoint(latitude = lat, longitude = lng, accuracyMeters = accuracy, timeMillis = time)
 
     @Test
     fun `le demarrage ne compte aucun pas et remet le chrono a zero`() {

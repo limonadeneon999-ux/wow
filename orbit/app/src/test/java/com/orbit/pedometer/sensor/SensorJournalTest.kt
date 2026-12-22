@@ -2,18 +2,17 @@ package com.orbit.pedometer.sensor
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
-import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SensorJournalTest {
-
     private val context: Application = ApplicationProvider.getApplicationContext()
 
     @Test

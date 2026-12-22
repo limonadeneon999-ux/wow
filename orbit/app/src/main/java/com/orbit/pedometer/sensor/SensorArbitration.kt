@@ -11,7 +11,6 @@ import kotlin.math.abs
  * sources, ce qui produirait des doubles comptages.
  */
 object SensorArbitration {
-
     enum class Source { COUNTER, DETECTOR, NONE }
 
     data class Decision(
@@ -21,25 +20,33 @@ object SensorArbitration {
     )
 
     /** Écart toléré entre les deux sources sur une même fenêtre. */
-    fun disagreement(counterDelta: Long, detectorDelta: Long): Double {
+    fun disagreement(
+        counterDelta: Long,
+        detectorDelta: Long,
+    ): Double {
         if (counterDelta <= 0L && detectorDelta <= 0L) return 0.0
         val reference = maxOf(counterDelta, detectorDelta).toDouble()
         return abs(counterDelta - detectorDelta) / reference
     }
 
-    fun decide(hasCounter: Boolean, hasDetector: Boolean): Decision = when {
-        hasCounter && hasDetector -> Decision(
-            Source.COUNTER,
-            true,
-            "Compteur utilisé, détecteur en contrôle.",
-        )
-        hasCounter -> Decision(Source.COUNTER, true, "Compteur utilisé.")
-        hasDetector -> Decision(
-            Source.DETECTOR,
-            true,
-            "Compteur absent : chaque pas est compté par le détecteur.",
-        )
-        else -> Decision(Source.NONE, false, "Aucun capteur de pas sur cet appareil.")
-    }
-
+    fun decide(
+        hasCounter: Boolean,
+        hasDetector: Boolean,
+    ): Decision =
+        when {
+            hasCounter && hasDetector ->
+                Decision(
+                    Source.COUNTER,
+                    true,
+                    "Compteur utilisé, détecteur en contrôle.",
+                )
+            hasCounter -> Decision(Source.COUNTER, true, "Compteur utilisé.")
+            hasDetector ->
+                Decision(
+                    Source.DETECTOR,
+                    true,
+                    "Compteur absent : chaque pas est compté par le détecteur.",
+                )
+            else -> Decision(Source.NONE, false, "Aucun capteur de pas sur cet appareil.")
+        }
 }

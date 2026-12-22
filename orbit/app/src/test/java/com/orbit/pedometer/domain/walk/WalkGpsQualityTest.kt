@@ -8,12 +8,14 @@ import org.junit.Test
 
 /** Qualité du signal GPS : aucun mètre ne doit être inventé. */
 class WalkGpsQualityTest {
+    private fun tracker(): WalkSessionTracker = WalkSessionTracker(strideMeters = 0.75).apply { start(0L, 0L) }
 
-    private fun tracker(): WalkSessionTracker =
-        WalkSessionTracker(strideMeters = 0.75).apply { start(0L, 0L) }
-
-    private fun point(lat: Double, lng: Double, seconds: Long, accuracy: Float = 5f): GeoPoint =
-        GeoPoint(latitude = lat, longitude = lng, accuracyMeters = accuracy, timeMillis = seconds * 1000)
+    private fun point(
+        lat: Double,
+        lng: Double,
+        seconds: Long,
+        accuracy: Float = 5f,
+    ): GeoPoint = GeoPoint(latitude = lat, longitude = lng, accuracyMeters = accuracy, timeMillis = seconds * 1000)
 
     @Test
     fun `un saut GPS aberrant n'ajoute aucune distance`() {
@@ -105,16 +107,16 @@ class WalkGpsQualityTest {
 }
 
 class WalkSplitsTest {
-
     @Test
     fun `les fractions kilometriques utilisent les horodatages reels`() {
-        val points = (0..10).map { index ->
-            GeoPoint(
-                latitude = 45.5 + index * 0.001,
-                longitude = -73.6,
-                timeMillis = index * 60_000L,
-            )
-        }
+        val points =
+            (0..10).map { index ->
+                GeoPoint(
+                    latitude = 45.5 + index * 0.001,
+                    longitude = -73.6,
+                    timeMillis = index * 60_000L,
+                )
+            }
         val splits = WalkMath.splits(points)
         assertTrue(splits.size >= 1)
         assertEquals(1, splits.first().index)
@@ -124,19 +126,21 @@ class WalkSplitsTest {
 
     @Test
     fun `sans horodatage aucune fraction n'est inventee`() {
-        val points = listOf(
-            GeoPoint(45.5, -73.6),
-            GeoPoint(45.501, -73.6),
-        )
+        val points =
+            listOf(
+                GeoPoint(45.5, -73.6),
+                GeoPoint(45.501, -73.6),
+            )
         assertTrue(WalkMath.splits(points).isEmpty())
     }
 
     @Test
     fun `un trace trop court ne produit pas de fraction`() {
-        val points = listOf(
-            GeoPoint(45.5, -73.6, timeMillis = 0),
-            GeoPoint(45.5001, -73.6, timeMillis = 10_000),
-        )
+        val points =
+            listOf(
+                GeoPoint(45.5, -73.6, timeMillis = 0),
+                GeoPoint(45.5001, -73.6, timeMillis = 10_000),
+            )
         assertTrue(WalkMath.splits(points).isEmpty())
     }
 
@@ -149,10 +153,11 @@ class WalkSplitsTest {
 
     @Test
     fun `le trace conserve les horodatages et relit l'ancien format`() {
-        val points = listOf(
-            GeoPoint(45.5, -73.6, timeMillis = 1_700_000_000_000),
-            GeoPoint(45.5001, -73.6001, timeMillis = 1_700_000_060_000),
-        )
+        val points =
+            listOf(
+                GeoPoint(45.5, -73.6, timeMillis = 1_700_000_000_000),
+                GeoPoint(45.5001, -73.6001, timeMillis = 1_700_000_060_000),
+            )
         val decoded = WalkMath.decodeRoute(WalkMath.encodeRoute(points))
         assertEquals(2, decoded.size)
         assertEquals(1_700_000_000_000, decoded[0].timeMillis)

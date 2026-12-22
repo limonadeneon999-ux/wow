@@ -19,14 +19,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.heading
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.R
 import com.orbit.pedometer.domain.Fr
@@ -44,42 +48,43 @@ import com.orbit.pedometer.ui.components.HeatmapConstellation
 import com.orbit.pedometer.ui.components.HeroPanel
 import com.orbit.pedometer.ui.components.KeyValueRow
 import com.orbit.pedometer.ui.components.MedalIcon
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
-import com.orbit.pedometer.ui.components.OrbitSegmented
 import com.orbit.pedometer.ui.components.OrbitCard
+import com.orbit.pedometer.ui.components.OrbitSegmented
 import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.components.StatTile
-import com.orbit.pedometer.ui.components.WeekBarChart
-import java.time.YearMonth
 import com.orbit.pedometer.ui.components.ThinProgress
+import com.orbit.pedometer.ui.components.WeekBarChart
 import com.orbit.pedometer.ui.components.WeekdayProfileChart
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
+import java.time.YearMonth
 import kotlin.math.roundToInt
 
 private val WINDOW_OPTIONS = listOf(7, 30, 90)
 
 @Composable
-fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
+fun StatsScreen(
+    state: OrbitUiState,
+    modifier: Modifier = Modifier,
+) {
     val palette = LocalOrbitPalette.current
     val stats = state.stats
     var windowIndex by rememberSaveable { mutableIntStateOf(0) }
     val windowDays = WINDOW_OPTIONS[windowIndex]
     val trend7 = remember(stats.days, state.today) { Insights.trend7(stats.days, state.today) }
-    val rollingMedian = remember(stats.days, state.today) {
-        Insights.rollingMedian7(stats.days, state.today)
-    }
+    val rollingMedian =
+        remember(stats.days, state.today) {
+            Insights.rollingMedian7(stats.days, state.today)
+        }
     val reached = stats.goalReachedDays.toFloat()
     val missed = (stats.daysTracked - stats.goalReachedDays).coerceAtLeast(0).toFloat()
     val ratio = if (stats.daysTracked == 0) 0f else reached / stats.daysTracked
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(18.dp))
         Text(
@@ -138,13 +143,14 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = stats.yesterdayRecord?.let {
-                        if (it.goalReached) {
-                            stringResource(R.string.goal_reached)
-                        } else {
-                            stringResource(R.string.goal_not_reached)
-                        }
-                    } ?: stringResource(R.string.no_data_yet),
+                    text =
+                        stats.yesterdayRecord?.let {
+                            if (it.goalReached) {
+                                stringResource(R.string.goal_reached)
+                            } else {
+                                stringResource(R.string.goal_not_reached)
+                            }
+                        } ?: stringResource(R.string.no_data_yet),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
                     maxLines = 1,
@@ -188,15 +194,18 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(10.dp))
 
-        val regularity = remember(stats.days, state.today) {
-            Insights.regularityPercent(stats.days, state.today, 30)
-        }
-        val activeLast30 = remember(stats.days, state.today) {
-            Insights.activeDays(stats.days, state.today, 30)
-        }
-        val monthDelta = remember(stats.days, state.today) {
-            Insights.monthOverMonth(stats, YearMonth.from(state.today))
-        }
+        val regularity =
+            remember(stats.days, state.today) {
+                Insights.regularityPercent(stats.days, state.today, 30)
+            }
+        val activeLast30 =
+            remember(stats.days, state.today) {
+                Insights.activeDays(stats.days, state.today, 30)
+            }
+        val monthDelta =
+            remember(stats.days, state.today) {
+                Insights.monthOverMonth(stats, YearMonth.from(state.today))
+            }
         val trackedSince = remember(stats.days) { Insights.daysSinceFirst(stats.days) }
 
         OrbitCard {
@@ -241,18 +250,19 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DonutChart(
-                    segments = listOf(
-                        DonutSegment(
-                            label = stringResource(R.string.goal_reached_days),
-                            value = reached.coerceAtLeast(0.0001f),
-                            color = palette.turquoise,
+                    segments =
+                        listOf(
+                            DonutSegment(
+                                label = stringResource(R.string.goal_reached_days),
+                                value = reached.coerceAtLeast(0.0001f),
+                                color = palette.turquoise,
+                            ),
+                            DonutSegment(
+                                label = stringResource(R.string.goal_not_reached),
+                                value = missed.coerceAtLeast(0.0001f),
+                                color = palette.violet,
+                            ),
                         ),
-                        DonutSegment(
-                            label = stringResource(R.string.goal_not_reached),
-                            value = missed.coerceAtLeast(0.0001f),
-                            color = palette.violet,
-                        ),
-                    ),
                     centerValue = "${(ratio * 100f).roundToInt()} %",
                     centerLabel = stringResource(R.string.goal_success_center),
                     modifier = Modifier.size(148.dp),
@@ -294,11 +304,12 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(16.dp))
             OrbitSegmented(
-                options = listOf(
-                    stringResource(R.string.range_7),
-                    stringResource(R.string.range_30),
-                    stringResource(R.string.range_90),
-                ),
+                options =
+                    listOf(
+                        stringResource(R.string.range_7),
+                        stringResource(R.string.range_30),
+                        stringResource(R.string.range_90),
+                    ),
                 selectedIndex = windowIndex,
                 onSelect = { windowIndex = it },
             )
@@ -333,21 +344,24 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(14.dp))
             val median = remember(stats.days) { Insights.medianSteps(stats.days) }
             Text(
-                text = if (median == null) {
-                    stringResource(R.string.no_data_yet)
-                } else {
-                    stringResource(R.string.typical_day_median, Fr.number(median))
-                },
+                text =
+                    if (median == null) {
+                        stringResource(R.string.no_data_yet)
+                    } else {
+                        stringResource(R.string.typical_day_median, Fr.number(median))
+                    },
                 style = MaterialTheme.typography.titleMedium,
                 color = palette.textPrimary,
             )
             Spacer(Modifier.height(16.dp))
-            val profile = remember(stats.days, state.today) {
-                Insights.weekdayProfile(stats.days, state.today)
-            }
-            val deltas = remember(stats.days, state.today) {
-                Insights.weekdayDeltas(stats.days, state.today)
-            }
+            val profile =
+                remember(stats.days, state.today) {
+                    Insights.weekdayProfile(stats.days, state.today)
+                }
+            val deltas =
+                remember(stats.days, state.today) {
+                    Insights.weekdayDeltas(stats.days, state.today)
+                }
             WeekdayProfileChart(profile = profile)
             if (deltas.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
@@ -358,9 +372,10 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = deltas.joinToString(" · ") {
-                        "${Fr.weekdayName(it.dayOfWeek).take(3)} ${Fr.signedPercent(it.percent)}"
-                    },
+                    text =
+                        deltas.joinToString(" · ") {
+                            "${Fr.weekdayName(it.dayOfWeek).take(3)} ${Fr.signedPercent(it.percent)}"
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
                 )
@@ -399,18 +414,20 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             )
             Spacer(Modifier.height(10.dp))
             DistributionRow(
-                segments = listOf(
-                    DonutSegment("Moins", 1f, palette.outline),
-                    DonutSegment("Objectif", 1f, palette.cyan),
-                ),
+                segments =
+                    listOf(
+                        DonutSegment("Moins", 1f, palette.outline),
+                        DonutSegment("Objectif", 1f, palette.cyan),
+                    ),
             )
         }
 
         Spacer(Modifier.height(14.dp))
 
-        val weekSummary = remember(stats.days, state.today) {
-            Insights.weekSummary(stats.days, state.today)
-        }
+        val weekSummary =
+            remember(stats.days, state.today) {
+                Insights.weekSummary(stats.days, state.today)
+            }
         if (weekSummary != null) {
             OrbitCard {
                 SectionHeader(title = stringResource(R.string.week_summary_title))
@@ -426,31 +443,38 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
         }
 
         val bestWeek = remember(stats.days) { Insights.bestWeekRange(stats.days) }
-        val mostActive = remember(stats.days, state.today) {
-            Insights.mostActiveWeekday(stats.days, state.today)
-        }
-        val projection = remember(stats.days, state.today) {
-            Insights.monthProjection(stats, YearMonth.from(state.today), state.today)
-        }
+        val mostActive =
+            remember(stats.days, state.today) {
+                Insights.mostActiveWeekday(stats.days, state.today)
+            }
+        val projection =
+            remember(stats.days, state.today) {
+                Insights.monthProjection(stats, YearMonth.from(state.today), state.today)
+            }
         val variability = remember(stats.days) { Insights.stepVariability(stats.days) }
         val bestMonth = remember(stats.days) { Insights.bestMonthMonth(stats) }
         val bestQuarter = remember(stats.days) { Insights.bestQuarter(stats.days) }
-        val yearOverYear = remember(stats.days, state.today) {
-            Insights.yearOverYear(stats, YearMonth.from(state.today))
-        }
-        val leastActive = remember(stats.days, state.today) {
-            Insights.leastActiveWeekday(stats.days, state.today)
-        }
+        val yearOverYear =
+            remember(stats.days, state.today) {
+                Insights.yearOverYear(stats, YearMonth.from(state.today))
+            }
+        val leastActive =
+            remember(stats.days, state.today) {
+                Insights.leastActiveWeekday(stats.days, state.today)
+            }
         val bestStreak = remember(stats.days, state.goal) { Insights.bestGoalStreak(stats.days, state.goal) }
-    val belowStreak = remember(stats.days, state.today, state.goal) {
-        Insights.daysBelowGoalStreak(stats.days, state.today, state.goal)
-    }
-    val goalHitRate = remember(stats.days, state.today, state.goal) {
-            Insights.goalHitRate(stats.days, state.today, state.goal)
-        }
-        val newRecordsThisMonth = remember(stats.days, state.today) {
-            Insights.newRecordsIn(stats.days, YearMonth.from(state.today))
-        }
+        val belowStreak =
+            remember(stats.days, state.today, state.goal) {
+                Insights.daysBelowGoalStreak(stats.days, state.today, state.goal)
+            }
+        val goalHitRate =
+            remember(stats.days, state.today, state.goal) {
+                Insights.goalHitRate(stats.days, state.today, state.goal)
+            }
+        val newRecordsThisMonth =
+            remember(stats.days, state.today) {
+                Insights.newRecordsIn(stats.days, YearMonth.from(state.today))
+            }
 
         if (bestWeek != null || mostActive != null || projection != null || variability != null) {
             OrbitCard {
@@ -501,23 +525,25 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                     Divider()
                     KeyValueRow(
                         label = stringResource(R.string.markers_best_month),
-                        value = stringResource(
-                            R.string.markers_month_value,
-                            Fr.monthName(month.monthValue),
-                            Fr.compactNumber(Insights.monthSummary(stats, month).totalSteps),
-                        ),
+                        value =
+                            stringResource(
+                                R.string.markers_month_value,
+                                Fr.monthName(month.monthValue),
+                                Fr.compactNumber(Insights.monthSummary(stats, month).totalSteps),
+                            ),
                     )
                 }
                 bestQuarter?.let { quarter ->
                     Divider()
                     KeyValueRow(
                         label = stringResource(R.string.markers_best_quarter),
-                        value = stringResource(
-                            R.string.markers_quarter_value,
-                            Fr.monthName(quarter.firstMonth.monthValue),
-                            // dernier mois du trimestre : premier + 2
-                            Fr.monthName(((quarter.firstMonth.monthValue + 1) % 12) + 1),
-                        ),
+                        value =
+                            stringResource(
+                                R.string.markers_quarter_value,
+                                Fr.monthName(quarter.firstMonth.monthValue),
+                                // dernier mois du trimestre : premier + 2
+                                Fr.monthName(((quarter.firstMonth.monthValue + 1) % 12) + 1),
+                            ),
                     )
                 }
                 yearOverYear?.let { percent ->
@@ -560,9 +586,10 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(14.dp))
         }
 
-        val weeklySteps = remember(stats.days, state.today) {
-            Insights.weeklyProgress(stats.days, state.today)
-        }
+        val weeklySteps =
+            remember(stats.days, state.today) {
+                Insights.weeklyProgress(stats.days, state.today)
+            }
         val weeklyGoal = state.settings.weeklyGoal
         OrbitCard {
             SectionHeader(title = stringResource(R.string.stats_weekly_title))
@@ -575,11 +602,12 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = stringResource(
-                        R.string.stats_weekly_value,
-                        Fr.number(weeklySteps),
-                        Fr.number(weeklyGoal.toLong()),
-                    ),
+                    text =
+                        stringResource(
+                            R.string.stats_weekly_value,
+                            Fr.number(weeklySteps),
+                            Fr.number(weeklyGoal.toLong()),
+                        ),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted,
                     modifier = Modifier.weight(1f),
@@ -592,26 +620,32 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(10.dp))
             ThinProgress(
-                progress = if (weeklyGoal <= 0) 0f
-                else (weeklySteps.toFloat() / weeklyGoal).coerceIn(0f, 1f),
+                progress =
+                    if (weeklyGoal <= 0) {
+                        0f
+                    } else {
+                        (weeklySteps.toFloat() / weeklyGoal).coerceIn(0f, 1f)
+                    },
             )
         }
 
         Spacer(Modifier.height(14.dp))
 
-        val bands = remember(stats.days, state.goal) {
-            Insights.goalBands(stats.days, state.goal)
-        }
+        val bands =
+            remember(stats.days, state.goal) {
+                Insights.goalBands(stats.days, state.goal)
+            }
         if (bands.sum() > 0) {
             OrbitCard {
                 SectionHeader(title = stringResource(R.string.stats_distribution_title))
                 Spacer(Modifier.height(10.dp))
-                val bandLabels = listOf(
-                    stringResource(R.string.stats_distribution_band_one),
-                    stringResource(R.string.stats_distribution_band_two),
-                    stringResource(R.string.stats_distribution_band_three),
-                    stringResource(R.string.stats_distribution_band_four),
-                )
+                val bandLabels =
+                    listOf(
+                        stringResource(R.string.stats_distribution_band_one),
+                        stringResource(R.string.stats_distribution_band_two),
+                        stringResource(R.string.stats_distribution_band_three),
+                        stringResource(R.string.stats_distribution_band_four),
+                    )
                 val bandColors = listOf(palette.textMuted, palette.violet, palette.cyan, palette.turquoise)
                 val maxCount = bands.max().coerceAtLeast(1)
                 bandLabels.forEachIndexed { index, label ->
@@ -623,18 +657,20 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                             modifier = Modifier.width(118.dp),
                         )
                         Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(9.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(palette.ringTrack),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(bands[index].toFloat() / maxCount)
+                            modifier =
+                                Modifier
+                                    .weight(1f)
                                     .height(9.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(bandColors[index]),
+                                    .background(palette.ringTrack),
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth(bands[index].toFloat() / maxCount)
+                                        .height(9.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(bandColors[index]),
                             )
                         }
                         Spacer(Modifier.width(10.dp))
@@ -763,14 +799,19 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DonutLegendRow(color: Color, label: String, value: Long) {
+private fun DonutLegendRow(
+    color: Color,
+    label: String,
+    value: Long,
+) {
     val palette = LocalOrbitPalette.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            modifier = Modifier
-                .size(10.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(color),
+            modifier =
+                Modifier
+                    .size(10.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(color),
         )
         Spacer(Modifier.size(8.dp))
         Column {

@@ -21,7 +21,6 @@ enum class DayLabel(val text: String) {
 
 /** Encodage compact des étiquettes : « 2026-12-22=WORK;2026-12-23=REST ». */
 object DayLabelCodec {
-
     private const val SEPARATOR = ';'
     private const val KEY_VALUE = '='
 

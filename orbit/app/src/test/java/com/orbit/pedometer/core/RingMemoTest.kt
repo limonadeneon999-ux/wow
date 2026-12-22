@@ -1,8 +1,8 @@
 package com.orbit.pedometer.core
 
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Garde-fou statique : l'anneau mémorise sa cible d'animation et l'accueil
@@ -11,7 +11,6 @@ import org.junit.Test
  * non reproductible dans cet environnement sans appareil).
  */
 class RingMemoTest {
-
     private val root = File("src/main/java/com/orbit/pedometer/ui")
 
     @Test

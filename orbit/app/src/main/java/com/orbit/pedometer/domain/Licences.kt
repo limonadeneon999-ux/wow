@@ -14,29 +14,30 @@ data class Licence(
 object Licences {
     const val OSM_ATTRIBUTION = "© les contributeurs OpenStreetMap — données ODbL 1.0"
 
-    val all: List<Licence> = listOf(
-        Licence(
-            name = "Kotlin, AndroidX, Jetpack Compose, Material 3",
-            terms = "Apache License 2.0",
-        ),
-        Licence(
-            name = "Room, DataStore, WorkManager",
-            terms = "Apache License 2.0",
-        ),
-        Licence(
-            name = "MapLibre Native (fond de carte des marches)",
-            terms = "BSD 2-Clause",
-        ),
-        Licence(
-            name = "Données cartographiques OpenStreetMap",
-            terms = "Open Database License (ODbL) 1.0",
-            note = OSM_ATTRIBUTION,
-        ),
-        Licence(
-            name = "Polices d'écriture",
-            terms = "Polices système d'Android — aucune police tierce embarquée",
-        ),
-    )
+    val all: List<Licence> =
+        listOf(
+            Licence(
+                name = "Kotlin, AndroidX, Jetpack Compose, Material 3",
+                terms = "Apache License 2.0",
+            ),
+            Licence(
+                name = "Room, DataStore, Lifecycle, Navigation",
+                terms = "Apache License 2.0",
+            ),
+            Licence(
+                name = "MapLibre Native (fond de carte des marches)",
+                terms = "BSD 2-Clause",
+            ),
+            Licence(
+                name = "Données cartographiques OpenStreetMap",
+                terms = "Open Database License (ODbL) 1.0",
+                note = OSM_ATTRIBUTION,
+            ),
+            Licence(
+                name = "Polices d'écriture",
+                terms = "Polices système d'Android — aucune police tierce embarquée",
+            ),
+        )
 
     /** Aucun composant de mesure d'audience ou de publicité n'est embarqué. */
     val trackingFree: Boolean = true

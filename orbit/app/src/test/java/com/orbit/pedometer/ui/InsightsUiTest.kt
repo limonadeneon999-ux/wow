@@ -2,16 +2,14 @@ package com.orbit.pedometer.ui
 
 import android.app.Application
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.onNodeWithText
-import androidx.test.core.app.ApplicationProvider
 import com.orbit.pedometer.data.prefs.UserSettings
 import com.orbit.pedometer.domain.Achievements
 import com.orbit.pedometer.domain.Fr
@@ -24,7 +22,6 @@ import com.orbit.pedometer.ui.screens.HomeScreen
 import com.orbit.pedometer.ui.screens.SettingsScreen
 import com.orbit.pedometer.ui.screens.StatsScreen
 import com.orbit.pedometer.ui.theme.OrbitTheme
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,19 +29,21 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 
 /** Vérifie dans l'arbre de sémantique réel les nouveautés de la V1.3. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
 class InsightsUiTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
     private val today = LocalDate.of(2026, 12, 22)
 
-    private fun day(offset: Long, steps: Long) =
-        DaySteps(today.minusDays(offset), steps, 10_000, activeMillis = steps * 400)
+    private fun day(
+        offset: Long,
+        steps: Long,
+    ) = DaySteps(today.minusDays(offset), steps, 10_000, activeMillis = steps * 400)
 
     private fun state(
         days: List<DaySteps>,
@@ -263,9 +262,9 @@ class InsightsUiTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Cette semaine").assertExists()
-        composeRule.onNodeWithText("Ce mois").assertExists()
-        composeRule.onNodeWithText("Cette année").performClick()
+        composeRule.onNodeWithText("Semaine").assertExists()
+        composeRule.onNodeWithText("Mois").assertExists()
+        composeRule.onNodeWithText("Année").performClick()
         composeRule.waitForIdle()
         // Janvier de l'année en cours est affiché après le raccourci.
         composeRule.onNodeWithText("Janvier 2026", substring = true).assertExists()
@@ -344,7 +343,7 @@ class InsightsUiTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Cette année").performClick()
+        composeRule.onNodeWithText("Année").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Aujourd'hui").assertExists()
         composeRule.onNodeWithText("Aujourd'hui").performClick()
@@ -392,12 +391,13 @@ class InsightsUiTest {
 
     @Test
     fun `les reperes affichent meilleur mois trimestre et annee precedente`() {
-        val days = listOf(
-            DaySteps(LocalDate.of(2025, 12, 10), 11_000, 10_000, 0L),
-            day(3, 9_000),
-            day(2, 12_000),
-            day(1, 7_000),
-        )
+        val days =
+            listOf(
+                DaySteps(LocalDate.of(2025, 12, 10), 11_000, 10_000, 0L),
+                day(3, 9_000),
+                day(2, 12_000),
+                day(1, 7_000),
+            )
         composeRule.setContent {
             OrbitTheme(darkTheme = true) { StatsScreen(state = state(days)) }
         }
@@ -481,14 +481,15 @@ class InsightsUiTest {
     fun `l ordre de lecture de l accueil est explicite`() {
         home(state(listOf(day(0, 4_000))))
 
-        val indices = composeRule.onAllNodes(
-            androidx.compose.ui.test.SemanticsMatcher("index de lecture") { node ->
-                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TraversalIndex) != null
-            },
-            useUnmergedTree = true,
-        ).fetchSemanticsNodes().mapNotNull { node ->
-            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TraversalIndex)
-        }.sorted()
+        val indices =
+            composeRule.onAllNodes(
+                androidx.compose.ui.test.SemanticsMatcher("index de lecture") { node ->
+                    node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TraversalIndex) != null
+                },
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes().mapNotNull { node ->
+                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TraversalIndex)
+            }.sorted()
 
         assertEquals(listOf(0f, 1f), indices)
     }

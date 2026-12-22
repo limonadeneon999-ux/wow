@@ -1,29 +1,31 @@
 package com.orbit.pedometer.domain
 
 import com.orbit.pedometer.domain.model.DaySteps
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 /** Étiquettes, rétention, comparaison, week-zoom, entretien et rappels. */
 class CampaignDomainTest {
-
     private val today = LocalDate.of(2026, 12, 22)
 
-    private fun day(date: LocalDate, steps: Long, goal: Int = 10_000) =
-        DaySteps(date = date, steps = steps, goal = goal, activeMillis = 600_000L)
+    private fun day(
+        date: LocalDate,
+        steps: Long,
+        goal: Int = 10_000,
+    ) = DaySteps(date = date, steps = steps, goal = goal, activeMillis = 600_000L)
 
     @Test
     fun `les etiquettes de journee font un aller-retour stable`() {
-        val labels = mapOf(
-            today to DayLabel.WORK,
-            today.minusDays(1) to DayLabel.REST,
-            today.minusDays(2) to DayLabel.SICK,
-        )
+        val labels =
+            mapOf(
+                today to DayLabel.WORK,
+                today.minusDays(1) to DayLabel.REST,
+                today.minusDays(2) to DayLabel.SICK,
+            )
         val encoded = DayLabelCodec.encode(labels)
 
         assertEquals("2026-12-20=SICK;2026-12-21=REST;2026-12-22=WORK", encoded)
@@ -60,10 +62,6 @@ class CampaignDomainTest {
         assertEquals(0, Retention.excessDays(100, 365))
         assertEquals(35, Retention.excessDays(400, 365))
     }
-
-
-
-
 
     @Test
     fun `l entretien propose le reindex quand l integrite echoue`() {
@@ -121,6 +119,4 @@ class CampaignDomainTest {
         assertTrue(ClockCoherence.isImpossibleReading(500_000f, 45_000L))
         assertFalse(ClockCoherence.isImpossibleReading(12_000f, 45_000L))
     }
-
-
 }

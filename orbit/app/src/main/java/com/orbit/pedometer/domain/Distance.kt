@@ -11,12 +11,18 @@ object Distance {
     const val MAX_STRIDE_METERS = 1.20
     const val DEFAULT_STRIDE_METERS = 0.75
 
-    fun kilometers(steps: Long, strideMeters: Double): Double {
+    fun kilometers(
+        steps: Long,
+        strideMeters: Double,
+    ): Double {
         if (steps <= 0L || strideMeters <= 0.0) return 0.0
         return steps * strideMeters / 1000.0
     }
 
-    fun meters(steps: Long, strideMeters: Double): Double = steps * strideMeters
+    fun meters(
+        steps: Long,
+        strideMeters: Double,
+    ): Double = steps * strideMeters
 
     fun strideFromHeightCm(heightCm: Int): Double {
         // Formule anthropométrique usuelle (~0,415 x taille), bornée.
@@ -29,7 +35,10 @@ object Distance {
         return strideMeters.coerceIn(MIN_STRIDE_METERS, MAX_STRIDE_METERS)
     }
 
-    fun stepsForKilometers(km: Double, strideMeters: Double): Long {
+    fun stepsForKilometers(
+        km: Double,
+        strideMeters: Double,
+    ): Long {
         if (km <= 0.0 || strideMeters <= 0.0) return 0L
         return (km * 1000.0 / strideMeters).roundToLong()
     }

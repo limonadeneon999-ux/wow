@@ -1,17 +1,17 @@
 package com.orbit.pedometer.ui.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,7 +19,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -29,36 +31,33 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,20 +81,24 @@ private data class Star(
  * Coût négligeable, rendu « profondeur spatiale ».
  */
 @Composable
-fun Starfield(modifier: Modifier = Modifier, count: Int = 46) {
-    val stars = remember(count) {
-        val random = Random(1234)
-        List(count) {
-            Star(
-                x = random.nextFloat(),
-                y = random.nextFloat(),
-                radiusDp = 0.5f + random.nextFloat() * 1.3f,
-                alpha = 0.18f + random.nextFloat() * 0.55f,
-                phase = random.nextFloat() * (PI.toFloat() * 2f),
-                speed = 0.15f + random.nextFloat() * 0.5f,
-            )
+fun Starfield(
+    modifier: Modifier = Modifier,
+    count: Int = 46,
+) {
+    val stars =
+        remember(count) {
+            val random = Random(1234)
+            List(count) {
+                Star(
+                    x = random.nextFloat(),
+                    y = random.nextFloat(),
+                    radiusDp = 0.5f + random.nextFloat() * 1.3f,
+                    alpha = 0.18f + random.nextFloat() * 0.55f,
+                    phase = random.nextFloat() * (PI.toFloat() * 2f),
+                    speed = 0.15f + random.nextFloat() * 0.5f,
+                )
+            }
         }
-    }
     val palette = LocalOrbitPalette.current
     val starColor = if (palette.isDark) Color.White else palette.violet
     val alphaScale = if (palette.isDark) 1f else 0.45f
@@ -132,38 +135,42 @@ fun HeroPanel(
         label = "angle",
     )
     Box(
-        modifier = modifier
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        palette.surfaceHigh.copy(alpha = if (palette.isDark) 0.96f else 1f),
-                        palette.surface.copy(alpha = if (palette.isDark) 0.94f else 1f),
+        modifier =
+            modifier
+                .clip(shape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            palette.surfaceHigh.copy(alpha = if (palette.isDark) 0.96f else 1f),
+                            palette.surface.copy(alpha = if (palette.isDark) 0.94f else 1f),
+                        ),
                     ),
                 ),
-            ),
     ) {
         Canvas(Modifier.matchParentSize()) {
             val radians = Math.toRadians(angle.toDouble())
             val reach = size.maxDimension
-            val start = Offset(
-                center.x - (cos(radians) * reach).toFloat(),
-                center.y - (sin(radians) * reach).toFloat(),
-            )
-            val end = Offset(
-                center.x + (cos(radians) * reach).toFloat(),
-                center.y + (sin(radians) * reach).toFloat(),
-            )
-            val brush = Brush.linearGradient(
-                listOf(
-                    palette.cyan.copy(alpha = 0.65f),
-                    palette.violet.copy(alpha = 0.35f),
-                    palette.turquoise.copy(alpha = 0.5f),
-                    palette.cyan.copy(alpha = 0.65f),
-                ),
-                start = start,
-                end = end,
-            )
+            val start =
+                Offset(
+                    center.x - (cos(radians) * reach).toFloat(),
+                    center.y - (sin(radians) * reach).toFloat(),
+                )
+            val end =
+                Offset(
+                    center.x + (cos(radians) * reach).toFloat(),
+                    center.y + (sin(radians) * reach).toFloat(),
+                )
+            val brush =
+                Brush.linearGradient(
+                    listOf(
+                        palette.cyan.copy(alpha = 0.65f),
+                        palette.violet.copy(alpha = 0.35f),
+                        palette.turquoise.copy(alpha = 0.5f),
+                        palette.cyan.copy(alpha = 0.65f),
+                    ),
+                    start = start,
+                    end = end,
+                )
             drawRoundRect(
                 brush = brush,
                 cornerRadius = CornerRadius(30.dp.toPx()),
@@ -185,10 +192,14 @@ fun OdometerText(
     AnimatedContent(
         targetState = value,
         transitionSpec = {
-            (slideInVertically(tween(380, easing = FastOutSlowInEasing)) { height -> (height * 0.6f).toInt() } +
-                fadeIn(tween(300))) togetherWith
-                (slideOutVertically(tween(380, easing = FastOutSlowInEasing)) { height -> (-height * 0.6f).toInt() } +
-                    fadeOut(tween(220)))
+            (
+                slideInVertically(tween(380, easing = FastOutSlowInEasing)) { height -> (height * 0.6f).toInt() } +
+                    fadeIn(tween(300))
+            ) togetherWith
+                (
+                    slideOutVertically(tween(380, easing = FastOutSlowInEasing)) { height -> (-height * 0.6f).toInt() } +
+                        fadeOut(tween(220))
+                )
         },
         label = "odometre",
         modifier = modifier,
@@ -199,7 +210,11 @@ fun OdometerText(
 
 /** Onde de choc jouée au franchissement d'un palier. */
 @Composable
-fun Shockwave(play: Boolean, modifier: Modifier = Modifier, color: Color? = null) {
+fun Shockwave(
+    play: Boolean,
+    modifier: Modifier = Modifier,
+    color: Color? = null,
+) {
     val palette = LocalOrbitPalette.current
     val tint = color ?: palette.cyan
     val progress = remember { Animatable(0f) }
@@ -242,21 +257,25 @@ fun SegmentedProgress(
     ) {
         repeat(segments) { index ->
             val fill = (filled - index).coerceIn(0f, 1f)
-            val background = when {
-                fill >= 0.99f -> Brush.horizontalGradient(listOf(palette.cyan, palette.violet))
-                fill <= 0.01f -> Brush.horizontalGradient(
-                    listOf(palette.ringTrack.copy(alpha = 0.9f), palette.ringTrack.copy(alpha = 0.9f)),
-                )
-                else -> Brush.horizontalGradient(
-                    listOf(palette.cyan.copy(alpha = fill), palette.violet.copy(alpha = fill)),
-                )
-            }
+            val background =
+                when {
+                    fill >= 0.99f -> Brush.horizontalGradient(listOf(palette.cyan, palette.violet))
+                    fill <= 0.01f ->
+                        Brush.horizontalGradient(
+                            listOf(palette.ringTrack.copy(alpha = 0.9f), palette.ringTrack.copy(alpha = 0.9f)),
+                        )
+                    else ->
+                        Brush.horizontalGradient(
+                            listOf(palette.cyan.copy(alpha = fill), palette.violet.copy(alpha = fill)),
+                        )
+                }
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(height)
-                    .clip(RoundedCornerShape(50))
-                    .background(background),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(height)
+                        .clip(RoundedCornerShape(50))
+                        .background(background),
             )
         }
     }
@@ -264,14 +283,19 @@ fun SegmentedProgress(
 
 /** Pastille lumineuse avec halo, réutilisée dans les en-têtes. */
 @Composable
-fun GlowDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier) {
+fun GlowDot(
+    color: Color,
+    size: Dp = 8.dp,
+    modifier: Modifier = Modifier,
+) {
     Canvas(modifier.size(size)) {
         drawCircle(
-            brush = Brush.radialGradient(
-                listOf(color.copy(alpha = 0.5f), Color.Transparent),
-                center = center,
-                radius = this.size.minDimension,
-            ),
+            brush =
+                Brush.radialGradient(
+                    listOf(color.copy(alpha = 0.5f), Color.Transparent),
+                    center = center,
+                    radius = this.size.minDimension,
+                ),
             radius = this.size.minDimension,
             center = center,
         )
@@ -281,14 +305,19 @@ fun GlowDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier) {
 
 /** Petit badge de tendance (+12 %, -4 %). */
 @Composable
-fun TrendBadge(text: String, positive: Boolean, modifier: Modifier = Modifier) {
+fun TrendBadge(
+    text: String,
+    positive: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val palette = LocalOrbitPalette.current
     val tint = if (positive) palette.turquoise else palette.warning
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(tint.copy(alpha = 0.14f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(50))
+                .background(tint.copy(alpha = 0.14f))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Text(text = text, style = androidx.compose.material3.MaterialTheme.typography.labelMedium, color = tint)
     }
@@ -299,19 +328,20 @@ fun TrendBadge(text: String, positive: Boolean, modifier: Modifier = Modifier) {
 fun GlowDivider(modifier: Modifier = Modifier) {
     val palette = LocalOrbitPalette.current
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        Color.Transparent,
-                        palette.cyan.copy(alpha = 0.5f),
-                        palette.violet.copy(alpha = 0.4f),
-                        Color.Transparent,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            palette.cyan.copy(alpha = 0.5f),
+                            palette.violet.copy(alpha = 0.4f),
+                            Color.Transparent,
+                        ),
                     ),
                 ),
-            ),
     )
 }
 
@@ -327,10 +357,11 @@ fun Modifier.pressScale(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
+        animationSpec =
+            spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium,
+            ),
         label = "appui",
     )
     return this.graphicsLayer {
@@ -362,30 +393,32 @@ fun PrimaryActionButton(
     )
     val shape = RoundedCornerShape(22.dp)
     Box(
-        modifier = modifier
-            .pressScale(interaction)
-            .clip(shape)
-            .background(
-                Brush.horizontalGradient(
-                    listOf(palette.cyan, palette.violet, palette.turquoise),
-                ),
-            )
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 22.dp, vertical = 17.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
+        modifier =
+            modifier
+                .pressScale(interaction)
+                .clip(shape)
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color.White.copy(alpha = 0.16f * halo), Color.Transparent),
+                        listOf(palette.cyan, palette.violet, palette.turquoise),
                     ),
-                ),
+                )
+                .clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 22.dp, vertical = 17.dp),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.White.copy(alpha = 0.16f * halo), Color.Transparent),
+                        ),
+                    ),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -434,10 +467,11 @@ fun rememberDecorativeMotion(
     return transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(periodMillis, easing = LinearEasing),
-            repeatMode = if (reverse) RepeatMode.Reverse else RepeatMode.Restart,
-        ),
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(periodMillis, easing = LinearEasing),
+                repeatMode = if (reverse) RepeatMode.Reverse else RepeatMode.Restart,
+            ),
         label = label,
     )
 }

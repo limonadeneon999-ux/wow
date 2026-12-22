@@ -25,7 +25,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class MigrationTest {
-
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     @Before
@@ -77,7 +76,6 @@ class MigrationTest {
         db.close()
     }
 
-
     @Test
     fun `migration 3 vers 4 ajoute le titre sans perdre le trace`() {
         createVersion3()
@@ -100,11 +98,12 @@ class MigrationTest {
     fun `chaine 1 vers 4 conserve l historique de pas`() {
         createVersion1()
 
-        val db = openWith(
-            OrbitDatabase.MIGRATION_1_2,
-            OrbitDatabase.MIGRATION_2_3,
-            OrbitDatabase.MIGRATION_3_4,
-        )
+        val db =
+            openWith(
+                OrbitDatabase.MIGRATION_1_2,
+                OrbitDatabase.MIGRATION_2_3,
+                OrbitDatabase.MIGRATION_3_4,
+            )
 
         db.openHelper.readableDatabase.query("SELECT steps FROM day_records").use { cursor ->
             assertEquals(1, cursor.count)
@@ -202,37 +201,39 @@ class MigrationTest {
         /** Identité du schéma 1 (`app/schemas/.../1.json`). */
         const val VERSION_1_IDENTITY = "4bb6b5ddd456adcfc94724f79c88da1f"
 
-        val VERSION_1_SCHEMA = listOf(
-            "CREATE TABLE IF NOT EXISTS `day_records` (`date` TEXT NOT NULL, `steps` INTEGER " +
-                "NOT NULL, `goal` INTEGER NOT NULL, `activeMillis` INTEGER NOT NULL, " +
-                "`approximate` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`date`))",
-            "CREATE TABLE IF NOT EXISTS `tracker_state` (`id` INTEGER NOT NULL, `day` TEXT " +
-                "NOT NULL, `todaySteps` INTEGER NOT NULL, `activeMillis` INTEGER NOT NULL, " +
-                "`lastSensorValue` REAL, `lastEventMillis` INTEGER NOT NULL, `bootMarker` " +
-                "INTEGER, `approximateToday` INTEGER NOT NULL, PRIMARY KEY(`id`))",
-            "CREATE TABLE IF NOT EXISTS `achievement_unlocks` (`id` TEXT NOT NULL, " +
-                "`unlockedAtEpochDay` INTEGER NOT NULL, PRIMARY KEY(`id`))",
-        )
+        val VERSION_1_SCHEMA =
+            listOf(
+                "CREATE TABLE IF NOT EXISTS `day_records` (`date` TEXT NOT NULL, `steps` INTEGER " +
+                    "NOT NULL, `goal` INTEGER NOT NULL, `activeMillis` INTEGER NOT NULL, " +
+                    "`approximate` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`date`))",
+                "CREATE TABLE IF NOT EXISTS `tracker_state` (`id` INTEGER NOT NULL, `day` TEXT " +
+                    "NOT NULL, `todaySteps` INTEGER NOT NULL, `activeMillis` INTEGER NOT NULL, " +
+                    "`lastSensorValue` REAL, `lastEventMillis` INTEGER NOT NULL, `bootMarker` " +
+                    "INTEGER, `approximateToday` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                "CREATE TABLE IF NOT EXISTS `achievement_unlocks` (`id` TEXT NOT NULL, " +
+                    "`unlockedAtEpochDay` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            )
 
         /** Identité du schéma 2 (`app/schemas/.../2.json`). */
         const val VERSION_2_IDENTITY = "5d2199427596fa25547df10910428848"
 
-        val VERSION_2_SCHEMA = listOf(
-            "CREATE TABLE IF NOT EXISTS `day_records` (`date` TEXT NOT NULL, `steps` INTEGER " +
-                "NOT NULL, `goal` INTEGER NOT NULL, `activeMillis` INTEGER NOT NULL, " +
-                "`approximate` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
-                "PRIMARY KEY(`date`))",
-            "CREATE TABLE IF NOT EXISTS `tracker_state` (`id` INTEGER NOT NULL, `day` TEXT " +
-                "NOT NULL, `todaySteps` INTEGER NOT NULL, `activeMillis` INTEGER NOT NULL, " +
-                "`lastSensorValue` REAL, `lastEventMillis` INTEGER NOT NULL, `bootMarker` " +
-                "INTEGER, `approximateToday` INTEGER NOT NULL, PRIMARY KEY(`id`))",
-            "CREATE TABLE IF NOT EXISTS `achievement_unlocks` (`id` TEXT NOT NULL, " +
-                "`unlockedAtEpochDay` INTEGER NOT NULL, PRIMARY KEY(`id`))",
-            "CREATE TABLE IF NOT EXISTS `walk_sessions` (`id` INTEGER PRIMARY KEY " +
-                "AUTOINCREMENT NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER NOT " +
-                "NULL, `steps` INTEGER NOT NULL, `distanceMeters` REAL NOT NULL, " +
-                "`durationMillis` INTEGER NOT NULL, `averageSpeedMps` REAL NOT NULL, " +
-                "`route` TEXT NOT NULL, `usedGps` INTEGER NOT NULL)",
-        )
+        val VERSION_2_SCHEMA =
+            listOf(
+                "CREATE TABLE IF NOT EXISTS `day_records` (`date` TEXT NOT NULL, `steps` INTEGER " +
+                    "NOT NULL, `goal` INTEGER NOT NULL, `activeMillis` INTEGER NOT NULL, " +
+                    "`approximate` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`date`))",
+                "CREATE TABLE IF NOT EXISTS `tracker_state` (`id` INTEGER NOT NULL, `day` TEXT " +
+                    "NOT NULL, `todaySteps` INTEGER NOT NULL, `activeMillis` INTEGER NOT NULL, " +
+                    "`lastSensorValue` REAL, `lastEventMillis` INTEGER NOT NULL, `bootMarker` " +
+                    "INTEGER, `approximateToday` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                "CREATE TABLE IF NOT EXISTS `achievement_unlocks` (`id` TEXT NOT NULL, " +
+                    "`unlockedAtEpochDay` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                "CREATE TABLE IF NOT EXISTS `walk_sessions` (`id` INTEGER PRIMARY KEY " +
+                    "AUTOINCREMENT NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER NOT " +
+                    "NULL, `steps` INTEGER NOT NULL, `distanceMeters` REAL NOT NULL, " +
+                    "`durationMillis` INTEGER NOT NULL, `averageSpeedMps` REAL NOT NULL, " +
+                    "`route` TEXT NOT NULL, `usedGps` INTEGER NOT NULL)",
+            )
     }
 }

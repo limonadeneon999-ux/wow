@@ -5,14 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChangelogTest {
-
     @Test
     fun `les versions sont triees de la plus recente a la plus ancienne`() {
         // Comparaison numérique : 1.9.10 vient après 1.9.9, ce qu'un tri de
         // chaînes ne sait pas faire.
-        val versions = Changelog.entries.map {
-            requireNotNull(SemanticVersion.parse(it.version)) { "version illisible : ${it.version}" }
-        }
+        val versions =
+            Changelog.entries.map {
+                requireNotNull(SemanticVersion.parse(it.version)) { "version illisible : ${it.version}" }
+            }
         assertEquals(versions.sortedDescending(), versions)
     }
 

@@ -16,13 +16,13 @@ import com.orbit.pedometer.ui.navigation.OrbitDestination
  * avec une variante suffixée.
  */
 object OrbitShortcuts {
-
     const val EXTRA_TAB = "orbit.tab"
     const val EXTRA_ACTION = "orbit.action"
     const val ACTION_TOGGLE_PAUSE = "toggle_pause"
 
     fun shortcuts(context: Context): List<ShortcutInfoCompat> {
         val component = ComponentName(context, MainActivity::class.java)
+
         fun shortcut(
             id: String,
             shortLabel: Int,
@@ -30,12 +30,13 @@ object OrbitShortcuts {
             extraKey: String,
             extraValue: String,
         ): ShortcutInfoCompat {
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                this.component = component
-                // paquet explicite : le lanceur résout toujours le bon build
-                setPackage(context.packageName)
-                putExtra(extraKey, extraValue)
-            }
+            val intent =
+                Intent(Intent.ACTION_VIEW).apply {
+                    this.component = component
+                    // paquet explicite : le lanceur résout toujours le bon build
+                    setPackage(context.packageName)
+                    putExtra(extraKey, extraValue)
+                }
             return ShortcutInfoCompat.Builder(context, id)
                 .setShortLabel(context.getString(shortLabel))
                 .setLongLabel(context.getString(longLabel))
@@ -69,26 +70,31 @@ object OrbitShortcuts {
     }
 
     /** Publie les raccourcis ; un échec du lanceur ne doit jamais planter l'app. */
-    fun publish(context: Context): Boolean = runCatching {
-        ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts(context))
-        true
-    }.getOrDefault(false)
+    fun publish(context: Context): Boolean =
+        runCatching {
+            ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts(context))
+            true
+        }.getOrDefault(false)
 
     /** Identifiant du raccourci d'origine, s'il est connu. */
     fun idFrom(intent: Intent?): String? {
         intent ?: return null
         return when {
             togglesPause(intent) -> "orbit_pause"
-            else -> when (tabFrom(intent)) {
-                OrbitDestination.STATS.route -> "orbit_stats"
-                OrbitDestination.HISTORY.route -> "orbit_history"
-                else -> null
-            }
+            else ->
+                when (tabFrom(intent)) {
+                    OrbitDestination.STATS.route -> "orbit_stats"
+                    OrbitDestination.HISTORY.route -> "orbit_history"
+                    else -> null
+                }
         }
     }
 
     /** Signale l'usage réel : le lanceur peut alors classer les raccourcis. */
-    fun reportUsage(context: Context, intent: Intent?): Boolean {
+    fun reportUsage(
+        context: Context,
+        intent: Intent?,
+    ): Boolean {
         val id = idFrom(intent) ?: return false
         return runCatching { ShortcutManagerCompat.reportShortcutUsed(context, id) }
             .isSuccess
@@ -100,6 +106,5 @@ object OrbitShortcuts {
         return OrbitDestination.entries.firstOrNull { it.route == route }?.route
     }
 
-    fun togglesPause(intent: Intent?): Boolean =
-        intent?.getStringExtra(EXTRA_ACTION) == ACTION_TOGGLE_PAUSE
+    fun togglesPause(intent: Intent?): Boolean = intent?.getStringExtra(EXTRA_ACTION) == ACTION_TOGGLE_PAUSE
 }

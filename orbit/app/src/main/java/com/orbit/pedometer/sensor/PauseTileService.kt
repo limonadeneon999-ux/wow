@@ -15,7 +15,6 @@ import kotlinx.coroutines.withContext
  * Elle reflète toujours la préférence réelle ; aucun état n'est dupliqué.
  */
 class PauseTileService : TileService() {
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val repository
@@ -40,10 +39,14 @@ class PauseTileService : TileService() {
         tile.state = if (paused) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
         tile.label = getString(com.orbit.pedometer.R.string.tile_pause_label)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = getString(
-                if (paused) com.orbit.pedometer.R.string.tile_pause_paused
-                else com.orbit.pedometer.R.string.tile_pause_active,
-            )
+            tile.subtitle =
+                getString(
+                    if (paused) {
+                        com.orbit.pedometer.R.string.tile_pause_paused
+                    } else {
+                        com.orbit.pedometer.R.string.tile_pause_active
+                    },
+                )
         }
         tile.updateTile()
     }

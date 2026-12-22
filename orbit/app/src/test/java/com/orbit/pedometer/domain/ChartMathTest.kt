@@ -5,7 +5,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ChartMathTest {
-
     @Test
     fun `la moyenne mobile garde la longueur de la serie`() {
         val values = listOf(0L, 10L, 20L, 30L, 40L)

@@ -2,6 +2,7 @@ package com.orbit.pedometer.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -10,7 +11,6 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import com.orbit.pedometer.ui.screens.HistoryScreen
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -23,11 +23,11 @@ import com.orbit.pedometer.domain.HistoryStats
 import com.orbit.pedometer.domain.model.DaySteps
 import com.orbit.pedometer.sensor.TrackingStatus
 import com.orbit.pedometer.ui.screens.AchievementsScreen
+import com.orbit.pedometer.ui.screens.HistoryScreen
 import com.orbit.pedometer.ui.screens.HomeScreen
 import com.orbit.pedometer.ui.screens.SettingsScreen
 import com.orbit.pedometer.ui.screens.StatsScreen
 import com.orbit.pedometer.ui.screens.WelcomeScreen
-import androidx.compose.ui.test.assertCountEquals
 import com.orbit.pedometer.ui.theme.OrbitTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -45,7 +45,6 @@ import java.time.LocalDate
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h914dp-xxhdpi")
 class UiScreensTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -56,10 +55,11 @@ class UiScreensTest {
         steps: Long = 8_400,
         goal: Int = 10_000,
         status: TrackingStatus = TrackingStatus.ACTIVE,
-        days: List<DaySteps> = listOf(
-            DaySteps(today, steps, goal, 42 * 60_000L),
-            DaySteps(today.minusDays(1), 7_200, goal, 35 * 60_000L),
-        ),
+        days: List<DaySteps> =
+            listOf(
+                DaySteps(today, steps, goal, 42 * 60_000L),
+                DaySteps(today.minusDays(1), 7_200, goal, 35 * 60_000L),
+            ),
     ): OrbitUiState {
         val stats = HistoryStats(days, today)
         return OrbitUiState(
@@ -102,12 +102,13 @@ class UiScreensTest {
     @Test
     fun `anneau expose une description accessible`() {
         renderHome(sampleState())
-        val description = context.getString(
-            R.string.ring_description,
-            Fr.number(8_400),
-            Fr.number(10_000),
-            84,
-        )
+        val description =
+            context.getString(
+                R.string.ring_description,
+                Fr.number(8_400),
+                Fr.number(10_000),
+                84,
+            )
         composeRule.onNodeWithContentDescription(description).assertExists()
     }
 
@@ -151,10 +152,11 @@ class UiScreensTest {
         composeRule.setContent {
             OrbitTheme(darkTheme = true) {
                 SettingsScreen(
-                    state = sampleState(steps = 0, days = emptyList()).copy(
-                        settings = UserSettings(notificationsEnabled = true),
-                        systemNotificationsEnabled = false,
-                    ),
+                    state =
+                        sampleState(steps = 0, days = emptyList()).copy(
+                            settings = UserSettings(notificationsEnabled = true),
+                            systemNotificationsEnabled = false,
+                        ),
                     onBack = {},
                     onSetGoal = {},
                     onSetTheme = {},
@@ -178,10 +180,11 @@ class UiScreensTest {
         composeRule.setContent {
             OrbitTheme(darkTheme = true) {
                 SettingsScreen(
-                    state = sampleState(steps = 0, days = emptyList()).copy(
-                        settings = UserSettings(notificationsEnabled = true),
-                        systemNotificationsEnabled = true,
-                    ),
+                    state =
+                        sampleState(steps = 0, days = emptyList()).copy(
+                            settings = UserSettings(notificationsEnabled = true),
+                            systemNotificationsEnabled = true,
+                        ),
                     onBack = {},
                     onSetGoal = {},
                     onSetTheme = {},
@@ -205,8 +208,9 @@ class UiScreensTest {
         composeRule.setContent {
             OrbitTheme(darkTheme = true) {
                 SettingsScreen(
-                    state = sampleState(steps = 0, goal = goal, days = emptyList())
-                        .copy(settings = UserSettings(dailyGoal = goal)),
+                    state =
+                        sampleState(steps = 0, goal = goal, days = emptyList())
+                            .copy(settings = UserSettings(dailyGoal = goal)),
                     onBack = {},
                     onSetGoal = { goal = it },
                     onSetTheme = {},

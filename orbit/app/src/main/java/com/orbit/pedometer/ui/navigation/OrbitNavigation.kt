@@ -30,10 +30,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
@@ -74,20 +74,21 @@ fun OrbitBottomBar(
     val itemShape = RoundedCornerShape(24.dp)
 
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        palette.surfaceHigh.copy(alpha = if (palette.isDark) 0.96f else 1f),
-                        palette.surface.copy(alpha = if (palette.isDark) 0.97f else 1f),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            palette.surfaceHigh.copy(alpha = if (palette.isDark) 0.96f else 1f),
+                            palette.surface.copy(alpha = if (palette.isDark) 0.97f else 1f),
+                        ),
                     ),
-                ),
-            )
-            .border(1.dp, palette.outline.copy(alpha = 0.55f), shape)
-            .padding(6.dp),
+                )
+                .border(1.dp, palette.outline.copy(alpha = 0.55f), shape)
+                .padding(6.dp),
     ) {
         val gap = 4.dp
         val itemWidth = (maxWidth - gap * (destinations.size - 1)) / destinations.size
@@ -98,20 +99,21 @@ fun OrbitBottomBar(
         )
 
         Box(
-            modifier = Modifier
-                .offset { IntOffset(pillOffset.roundToPx(), 0) }
-                .width(itemWidth)
-                .height(58.dp)
-                .clip(itemShape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            palette.cyan.copy(alpha = if (palette.isDark) 0.20f else 0.16f),
-                            palette.violet.copy(alpha = if (palette.isDark) 0.12f else 0.10f),
+            modifier =
+                Modifier
+                    .offset { IntOffset(pillOffset.roundToPx(), 0) }
+                    .width(itemWidth)
+                    .height(58.dp)
+                    .clip(itemShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                palette.cyan.copy(alpha = if (palette.isDark) 0.20f else 0.16f),
+                                palette.violet.copy(alpha = if (palette.isDark) 0.12f else 0.10f),
+                            ),
                         ),
-                    ),
-                )
-                .border(1.dp, palette.cyan.copy(alpha = 0.24f), itemShape),
+                    )
+                    .border(1.dp, palette.cyan.copy(alpha = 0.24f), itemShape),
         )
 
         Row(
@@ -128,23 +130,24 @@ fun OrbitBottomBar(
                     label = "teinteOnglet",
                 )
                 Column(
-                    modifier = Modifier
-                        .pressScale(interaction, pressedScale = 0.93f)
-                        .width(itemWidth)
-                        .height(58.dp)
-                        .clip(itemShape)
-                        .selectable(
-                            selected = selected,
-                            interactionSource = interaction,
-                            indication = LocalIndication.current,
-                            role = Role.Tab,
-                            onClick = {
-                                if (!selected) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                onNavigate(destination)
-                            },
-                        ),
+                    modifier =
+                        Modifier
+                            .pressScale(interaction, pressedScale = 0.93f)
+                            .width(itemWidth)
+                            .height(58.dp)
+                            .clip(itemShape)
+                            .selectable(
+                                selected = selected,
+                                interactionSource = interaction,
+                                indication = LocalIndication.current,
+                                role = Role.Tab,
+                                onClick = {
+                                    if (!selected) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onNavigate(destination)
+                                },
+                            ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {

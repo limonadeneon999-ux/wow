@@ -12,12 +12,17 @@ enum class TrackingStatus { ACTIVE, PAUSED, PERMISSION_REQUIRED, SENSOR_UNAVAILA
 
 /** Décision pure, testable sans Android. */
 object TrackingStatusResolver {
-    fun resolve(hasSensor: Boolean, hasPermission: Boolean, paused: Boolean): TrackingStatus = when {
-        !hasSensor -> TrackingStatus.SENSOR_UNAVAILABLE
-        !hasPermission -> TrackingStatus.PERMISSION_REQUIRED
-        paused -> TrackingStatus.PAUSED
-        else -> TrackingStatus.ACTIVE
-    }
+    fun resolve(
+        hasSensor: Boolean,
+        hasPermission: Boolean,
+        paused: Boolean,
+    ): TrackingStatus =
+        when {
+            !hasSensor -> TrackingStatus.SENSOR_UNAVAILABLE
+            !hasPermission -> TrackingStatus.PERMISSION_REQUIRED
+            paused -> TrackingStatus.PAUSED
+            else -> TrackingStatus.ACTIVE
+        }
 }
 
 /** Ce que l'appareil expose, dit sans jargon technique. */
@@ -29,11 +34,15 @@ enum class SensorLabel(val text: String) {
     ;
 
     companion object {
-        fun detect(counter: Boolean, detector: Boolean): SensorLabel = when {
-            counter -> COUNTER
-            detector -> DETECTOR_ONLY
-            else -> NONE
-        }
+        fun detect(
+            counter: Boolean,
+            detector: Boolean,
+        ): SensorLabel =
+            when {
+                counter -> COUNTER
+                detector -> DETECTOR_ONLY
+                else -> NONE
+            }
     }
 }
 
@@ -49,14 +58,11 @@ object SensorSupport {
     }
 
     /** Décision unique : le compteur prime, le détecteur prend le relais. */
-    fun arbitration(context: Context): SensorArbitration.Decision =
-        SensorArbitration.decide(hasStepCounter(context), hasStepDetector(context))
+    fun arbitration(context: Context): SensorArbitration.Decision = SensorArbitration.decide(hasStepCounter(context), hasStepDetector(context))
 
-    fun stepCounterSensor(context: Context): Sensor? =
-        context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+    fun stepCounterSensor(context: Context): Sensor? = context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
 
-    fun stepDetectorSensor(context: Context): Sensor? =
-        context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
+    fun stepDetectorSensor(context: Context): Sensor? = context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
 }
 
 object ActivityRecognitionPermission {

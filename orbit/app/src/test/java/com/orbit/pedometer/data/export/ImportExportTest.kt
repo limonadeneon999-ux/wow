@@ -2,22 +2,22 @@ package com.orbit.pedometer.data.export
 
 import com.orbit.pedometer.data.prefs.UserSettings
 import com.orbit.pedometer.domain.model.DaySteps
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 /** Aller-retour CSV et JSON : ce qui sort doit pouvoir rentrer à l'identique. */
 class ImportExportTest {
-
     private val today = LocalDate.of(2026, 12, 22)
     private val settings = UserSettings(dailyGoal = 10_000)
 
-    private fun days() = listOf(
-        DaySteps(today, 12_345L, 10_000, 2_400_000L, approximate = false),
-        DaySteps(today.minusDays(1), 8_000L, 10_000, 1_800_000L, approximate = true),
-    )
+    private fun days() =
+        listOf(
+            DaySteps(today, 12_345L, 10_000, 2_400_000L, approximate = false),
+            DaySteps(today.minusDays(1), 8_000L, 10_000, 1_800_000L, approximate = true),
+        )
 
     @Test
     fun `le CSV exporte se relit sans perte`() {
@@ -36,12 +36,13 @@ class ImportExportTest {
 
     @Test
     fun `une ligne CSV illisible est signalee et non inventee`() {
-        val content = """
+        val content =
+            """
             date;pas;objectif;objectif_atteint;distance_km;minutes_actives;estimation
             2026-12-22;1234;10000;non;0,86;20;non
             pas-une-date;999;10000;non;0,86;20;non
             2026-12-20;abc;10000;non;0,86;20;non
-        """.trimIndent()
+            """.trimIndent()
 
         val result = CsvImporter.parse(content)
 

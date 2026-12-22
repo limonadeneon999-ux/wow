@@ -7,7 +7,6 @@ package com.orbit.pedometer.domain
  * horodaté, et la fenêtre glisse. Sert au démarrage automatique d'une marche.
  */
 class CadenceDetector(private val windowMillis: Long = 20_000L, private val maxPoints: Int = 40) {
-
     private val stamps = ArrayDeque<Long>()
 
     fun reset() {
@@ -16,7 +15,10 @@ class CadenceDetector(private val windowMillis: Long = 20_000L, private val maxP
         lastStepAt = null
     }
 
-    fun onSteps(totalSteps: Long, nowMillis: Long): Double {
+    fun onSteps(
+        totalSteps: Long,
+        nowMillis: Long,
+    ): Double {
         val previous = lastTotal
         lastTotal = totalSteps
         val delta = if (previous == null) 0L else totalSteps - previous

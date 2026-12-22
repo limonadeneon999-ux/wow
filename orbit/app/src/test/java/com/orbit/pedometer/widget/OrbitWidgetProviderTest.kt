@@ -22,7 +22,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class OrbitWidgetProviderTest {
-
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     private fun inflate(
@@ -33,15 +32,16 @@ class OrbitWidgetProviderTest {
         dark: Boolean = true,
         paused: Boolean = false,
     ): View {
-        val remote = OrbitWidgetProvider.buildViews(
-            context = context,
-            steps = steps,
-            goal = goal,
-            strideMeters = stride,
-            streak = streak,
-            dark = dark,
-            paused = paused,
-        )
+        val remote =
+            OrbitWidgetProvider.buildViews(
+                context = context,
+                steps = steps,
+                goal = goal,
+                strideMeters = stride,
+                streak = streak,
+                dark = dark,
+                paused = paused,
+            )
         return remote.apply(context, FrameLayout(context))
     }
 

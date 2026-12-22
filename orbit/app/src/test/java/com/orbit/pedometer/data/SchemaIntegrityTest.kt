@@ -22,7 +22,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class SchemaIntegrityTest {
-
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val dbName = "orbit-integrity.db"
 
@@ -34,8 +33,7 @@ class SchemaIntegrityTest {
         context.deleteDatabase(dbName)
     }
 
-    private fun open(): OrbitDatabase =
-        Room.databaseBuilder(context, OrbitDatabase::class.java, dbName).build()
+    private fun open(): OrbitDatabase = Room.databaseBuilder(context, OrbitDatabase::class.java, dbName).build()
 
     @Test
     fun `la base passe le controle d integrite`() {
@@ -62,9 +60,10 @@ class SchemaIntegrityTest {
             assertTrue("l'index de la date doit être unique : $uniqueIndexes", uniqueIndexes.isNotEmpty())
         }
         sqlite.query("EXPLAIN QUERY PLAN SELECT * FROM day_records WHERE date = '2026-12-20'").use { cursor ->
-            val plan = buildString {
-                while (cursor.moveToNext()) append(cursor.getString(3)).append(' ')
-            }
+            val plan =
+                buildString {
+                    while (cursor.moveToNext()) append(cursor.getString(3)).append(' ')
+                }
             assertTrue("plan sans index : $plan", plan.contains("INDEX", ignoreCase = true))
         }
         database.close()
@@ -87,10 +86,11 @@ class SchemaIntegrityTest {
     @Test
     fun `ecriture groupee de cinq mille journees`() {
         val database = open()
-        val records = (0 until 5_000).map { index ->
-            val date = java.time.LocalDate.parse("2000-01-01").plusDays(index.toLong()).toString()
-            DayRecordEntity(date, index.toLong(), 8_000, 0L, false, 0L)
-        }
+        val records =
+            (0 until 5_000).map { index ->
+                val date = java.time.LocalDate.parse("2000-01-01").plusDays(index.toLong()).toString()
+                DayRecordEntity(date, index.toLong(), 8_000, 0L, false, 0L)
+            }
         val started = System.nanoTime()
         kotlinx.coroutines.runBlocking { database.dayRecordDao().upsertAll(records) }
         val elapsedMs = (System.nanoTime() - started) / 1_000_000

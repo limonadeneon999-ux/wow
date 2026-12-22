@@ -2,14 +2,14 @@ package com.orbit.pedometer.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ApplicationProvider
 import com.orbit.pedometer.R
 import com.orbit.pedometer.data.prefs.UserSettings
@@ -22,7 +22,6 @@ import com.orbit.pedometer.ui.screens.FocusScreen
 import com.orbit.pedometer.ui.screens.HomeScreen
 import com.orbit.pedometer.ui.screens.SettingsScreen
 import com.orbit.pedometer.ui.theme.OrbitTheme
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -30,12 +29,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 
 /** Mode focus, heure du bilan, capteur affiché et bascule de thème. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
 class FocusAndSettingsTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -43,11 +42,17 @@ class FocusAndSettingsTest {
 
     /** Nombre de nœuds porteurs de texte visibles par TalkBack. */
     private fun textCount(node: androidx.compose.ui.semantics.SemanticsNode): Int {
-        val self = if (node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)
-                ?.isNotEmpty() == true
-        ) 1 else 0
+        val self =
+            if (node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)
+                    ?.isNotEmpty() == true
+            ) {
+                1
+            } else {
+                0
+            }
         return self + node.children.sumOf { textCount(it) }
     }
+
     private val today = LocalDate.of(2026, 12, 22)
 
     private fun state(
@@ -57,9 +62,10 @@ class FocusAndSettingsTest {
         status: TrackingStatus = TrackingStatus.ACTIVE,
         sensor: SensorLabel = SensorLabel.COUNTER,
     ): OrbitUiState {
-        val days = (0L..6L).map { offset ->
-            DaySteps(date = today.minusDays(offset), steps = steps, goal = goal, activeMillis = 600_000L)
-        }
+        val days =
+            (0L..6L).map { offset ->
+                DaySteps(date = today.minusDays(offset), steps = steps, goal = goal, activeMillis = 600_000L)
+            }
         return OrbitUiState(
             loading = false,
             today = today,
@@ -170,7 +176,10 @@ class FocusAndSettingsTest {
     fun `basculer clair sombre pendant l animation garde le contenu`() {
         val darkState = androidx.compose.runtime.mutableStateOf(true)
         val dark = darkState.value
-        fun setDark(value: Boolean) { darkState.value = value }
+
+        fun setDark(value: Boolean) {
+            darkState.value = value
+        }
         composeRule.setContent {
             OrbitTheme(darkTheme = darkState.value) {
                 HomeScreen(
@@ -239,11 +248,12 @@ class FocusAndSettingsTest {
     @Test
     fun `rotation pendant une marche garde les chiffres`() {
         org.robolectric.RuntimeEnvironment.setQualifiers("w914dp-h411dp-land-420dpi")
-        val walk = com.orbit.pedometer.domain.walk.WalkSnapshot(
-            active = true,
-            steps = 1_234,
-            startedAtMillis = 1_766_400_000_000L,
-        )
+        val walk =
+            com.orbit.pedometer.domain.walk.WalkSnapshot(
+                active = true,
+                steps = 1_234,
+                startedAtMillis = 1_766_400_000_000L,
+            )
         composeRule.setContent {
             OrbitTheme(darkTheme = true) {
                 com.orbit.pedometer.ui.screens.WalkScreen(
@@ -264,8 +274,10 @@ class FocusAndSettingsTest {
         }
         composeRule.mainClock.advanceTimeBy(1_500)
 
-        assertTrue(composeRule.onAllNodes(androidx.compose.ui.test.hasText("", substring = true))
-            .fetchSemanticsNodes().size >= 3)
+        assertTrue(
+            composeRule.onAllNodes(androidx.compose.ui.test.hasText("", substring = true))
+                .fetchSemanticsNodes().size >= 3,
+        )
     }
 
     @Test

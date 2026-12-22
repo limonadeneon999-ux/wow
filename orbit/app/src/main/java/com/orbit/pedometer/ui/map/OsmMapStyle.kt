@@ -14,7 +14,6 @@ package com.orbit.pedometer.ui.map
  * - cache HTTP standard géré par MapLibre, sans contournement.
  */
 object OsmMapStyle {
-
     const val ATTRIBUTION = "© OpenStreetMap contributors"
     const val ATTRIBUTION_URL = "https://www.openstreetmap.org/copyright"
     const val TILE_URL_TEMPLATE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -31,46 +30,51 @@ object OsmMapStyle {
         val contrast = if (dark) "0.12" else "0.02"
         val background = if (dark) "#070B16" else "#EEF3FB"
         return """
-        {
-          "version": 8,
-          "name": "ORBIT · OpenStreetMap",
-          "sources": {
-            "osm": {
-              "type": "raster",
-              "tiles": ["$TILE_URL_TEMPLATE"],
-              "tileSize": 256,
-              "minzoom": $MIN_ZOOM,
-              "maxzoom": $MAX_ZOOM,
-              "attribution": "$ATTRIBUTION"
-            }
-          },
-          "layers": [
             {
-              "id": "fond",
-              "type": "background",
-              "paint": { "background-color": "$background" }
-            },
-            {
-              "id": "osm",
-              "type": "raster",
-              "source": "osm",
-              "paint": {
-                "raster-opacity": 0.96,
-                "raster-brightness-max": $brightnessMax,
-                "raster-saturation": $saturation,
-                "raster-contrast": $contrast
-              }
+              "version": 8,
+              "name": "ORBIT · OpenStreetMap",
+              "sources": {
+                "osm": {
+                  "type": "raster",
+                  "tiles": ["$TILE_URL_TEMPLATE"],
+                  "tileSize": 256,
+                  "minzoom": $MIN_ZOOM,
+                  "maxzoom": $MAX_ZOOM,
+                  "attribution": "$ATTRIBUTION"
+                }
+              },
+              "layers": [
+                {
+                  "id": "fond",
+                  "type": "background",
+                  "paint": { "background-color": "$background" }
+                },
+                {
+                  "id": "osm",
+                  "type": "raster",
+                  "source": "osm",
+                  "paint": {
+                    "raster-opacity": 0.96,
+                    "raster-brightness-max": $brightnessMax,
+                    "raster-saturation": $saturation,
+                    "raster-contrast": $contrast
+                  }
+                }
+              ]
             }
-          ]
-        }
-        """.trimIndent()
+            """.trimIndent()
     }
 
     /** URL réellement demandée pour une tuile (vérifiable en test). */
-    fun tileUrl(zoom: Int, x: Int, y: Int): String = TILE_URL_TEMPLATE
-        .replace("{z}", zoom.toString())
-        .replace("{x}", x.toString())
-        .replace("{y}", y.toString())
+    fun tileUrl(
+        zoom: Int,
+        x: Int,
+        y: Int,
+    ): String =
+        TILE_URL_TEMPLATE
+            .replace("{z}", zoom.toString())
+            .replace("{x}", x.toString())
+            .replace("{y}", y.toString())
 
     /** Une tuile n'est demandée que si le fournisseur est crédité à l'écran. */
     fun isCompliant(styleJson: String): Boolean =

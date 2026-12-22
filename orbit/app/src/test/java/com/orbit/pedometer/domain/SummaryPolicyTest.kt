@@ -6,7 +6,6 @@ import org.junit.Test
 
 /** Le bilan du soir ne doit jamais se répéter ni culpabiliser qui n'a pas marché. */
 class SummaryPolicyTest {
-
     private val today = "2026-12-22"
 
     @Test

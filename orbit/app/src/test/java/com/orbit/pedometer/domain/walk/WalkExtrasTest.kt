@@ -1,17 +1,14 @@
 package com.orbit.pedometer.domain.walk
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
 import javax.xml.parsers.DocumentBuilderFactory
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 /** Cadence, calibrage de foulée, GPX, mini-carte, partage et politiques de marche. */
 class WalkExtrasTest {
-
     private val zone = ZoneId.of("America/Toronto")
     private val start = Instant.parse("2026-12-22T14:00:00Z").toEpochMilli()
 
@@ -37,24 +34,15 @@ class WalkExtrasTest {
         title = title,
     )
 
-
-
-
-
-
-
-
-
-
-
     @Test
     fun `le GPX est un XML valide avec les points reels`() {
         val gpx = Gpx.build(listOf(walk()), zone)
 
-        val document = DocumentBuilderFactory.newInstance()
-            .apply { isNamespaceAware = true }
-            .newDocumentBuilder()
-            .parse(gpx.byteInputStream())
+        val document =
+            DocumentBuilderFactory.newInstance()
+                .apply { isNamespaceAware = true }
+                .newDocumentBuilder()
+                .parse(gpx.byteInputStream())
 
         val points = document.getElementsByTagName("trkpt")
         assertEquals(2, points.length)
@@ -83,13 +71,14 @@ class WalkExtrasTest {
 
     @Test
     fun `le resume partage dit les faits et rien de plus`() {
-        val day = ShareSummary.forDay(
-            date = java.time.LocalDate.of(2026, 12, 22),
-            steps = 8_420,
-            goal = 10_000,
-            distanceKm = 5.89,
-            activeMinutes = 62,
-        )
+        val day =
+            ShareSummary.forDay(
+                date = java.time.LocalDate.of(2026, 12, 22),
+                steps = 8_420,
+                goal = 10_000,
+                distanceKm = 5.89,
+                activeMinutes = 62,
+            )
         assertTrue(day.contains("${com.orbit.pedometer.domain.Fr.number(8_420L)} pas"))
         assertTrue(day.contains("objectif de ${com.orbit.pedometer.domain.Fr.number(10_000L)}"))
         assertTrue(day.contains("aucune position partagée"))

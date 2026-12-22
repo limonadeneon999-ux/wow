@@ -84,7 +84,10 @@ object WalkMath {
     private const val EARTH_RADIUS_METERS = 6_371_000.0
 
     /** Distance orthodromique réelle entre deux points GPS. */
-    fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {
+    fun distanceMeters(
+        a: GeoPoint,
+        b: GeoPoint,
+    ): Double {
         val lat1 = Math.toRadians(a.latitude)
         val lat2 = Math.toRadians(b.latitude)
         val dLat = lat2 - lat1
@@ -116,13 +119,14 @@ object WalkMath {
      * Format actuel : `lat,lng,horodatage` ; le format historique à deux
      * champs reste lisible.
      */
-    fun encodeRoute(points: List<GeoPoint>): String = points.joinToString(";") { point ->
-        if (point.timeMillis > 0L) {
-            String.format(Locale.US, "%.6f,%.6f,%d", point.latitude, point.longitude, point.timeMillis)
-        } else {
-            String.format(Locale.US, "%.6f,%.6f", point.latitude, point.longitude)
+    fun encodeRoute(points: List<GeoPoint>): String =
+        points.joinToString(";") { point ->
+            if (point.timeMillis > 0L) {
+                String.format(Locale.US, "%.6f,%.6f,%d", point.latitude, point.longitude, point.timeMillis)
+            } else {
+                String.format(Locale.US, "%.6f,%.6f", point.latitude, point.longitude)
+            }
         }
-    }
 
     fun decodeRoute(text: String): List<GeoPoint> {
         if (text.isBlank()) return emptyList()
@@ -138,8 +142,7 @@ object WalkMath {
     }
 
     /** Allure en secondes par kilomètre, ou null si la vitesse est nulle. */
-    fun paceSecondsPerKm(speedMps: Double): Double? =
-        if (speedMps < MIN_PACE_SPEED_MPS) null else 1_000.0 / speedMps
+    fun paceSecondsPerKm(speedMps: Double): Double? = if (speedMps < MIN_PACE_SPEED_MPS) null else 1_000.0 / speedMps
 
     /** Allure lisible : « 5:42 /km », ou tiret si indéterminée. */
     fun formatPace(speedMps: Double): String {
@@ -158,7 +161,10 @@ object WalkMath {
      * tracé. Retourne une liste vide si le tracé n'a pas d'horodatage
      * exploitable : on n'invente jamais d'allure.
      */
-    fun splits(route: List<GeoPoint>, maxSplits: Int = 50): List<WalkSplit> {
+    fun splits(
+        route: List<GeoPoint>,
+        maxSplits: Int = 50,
+    ): List<WalkSplit> {
         if (route.size < 2) return emptyList()
         val timed = route.filter { it.timeMillis > 0L }
         if (timed.size < 2) return emptyList()
@@ -205,7 +211,6 @@ data class ScreenPoint(val x: Float, val y: Float)
  * (longitude corrigée par le cosinus de la latitude).
  */
 class RouteProjection(private val points: List<GeoPoint>) {
-
     private val centerLat: Double =
         if (points.isEmpty()) 0.0 else points.sumOf { it.latitude } / points.size
 
@@ -220,7 +225,12 @@ class RouteProjection(private val points: List<GeoPoint>) {
 
     val usable: Boolean = points.size >= 2
 
-    fun project(point: GeoPoint, width: Float, height: Float, padding: Float): ScreenPoint {
+    fun project(
+        point: GeoPoint,
+        width: Float,
+        height: Float,
+        padding: Float,
+    ): ScreenPoint {
         val usableWidth = (width - padding * 2f).coerceAtLeast(1f)
         val usableHeight = (height - padding * 2f).coerceAtLeast(1f)
         val scale = min(usableWidth / lngSpan, usableHeight / latSpan)
@@ -232,7 +242,11 @@ class RouteProjection(private val points: List<GeoPoint>) {
     }
 
     /** Mètres réels représentés par un pixel, pour la barre d'échelle. */
-    fun metersPerPixel(width: Float, height: Float, padding: Float): Double {
+    fun metersPerPixel(
+        width: Float,
+        height: Float,
+        padding: Float,
+    ): Double {
         val usableWidth = (width - padding * 2f).coerceAtLeast(1f)
         val usableHeight = (height - padding * 2f).coerceAtLeast(1f)
         val scale = min(usableWidth / lngSpan, usableHeight / latSpan)

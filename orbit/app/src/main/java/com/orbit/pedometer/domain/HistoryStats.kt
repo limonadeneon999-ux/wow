@@ -28,9 +28,10 @@ class HistoryStats(
      * années de données, où `bestWeek` appelait `totalBetween` n fois.
      */
     private val sortedDays: List<DaySteps> = days.sortedBy { it.date }
-    private val prefixSums: LongArray = LongArray(sortedDays.size + 1).also { sums ->
-        sortedDays.forEachIndexed { index, record -> sums[index + 1] = sums[index] + record.steps }
-    }
+    private val prefixSums: LongArray =
+        LongArray(sortedDays.size + 1).also { sums ->
+            sortedDays.forEachIndexed { index, record -> sums[index + 1] = sums[index] + record.steps }
+        }
 
     val todayRecord: DaySteps? get() = byDate[today]
     val todaySteps: Long get() = byDate[today]?.steps ?: 0L
@@ -38,9 +39,13 @@ class HistoryStats(
     val yesterdaySteps: Long? get() = yesterdayRecord?.steps
 
     fun day(date: LocalDate): DaySteps? = byDate[date]
+
     fun stepsOn(date: LocalDate): Long? = byDate[date]?.steps
 
-    fun series(count: Int, endInclusive: LocalDate = today): List<DayPoint> {
+    fun series(
+        count: Int,
+        endInclusive: LocalDate = today,
+    ): List<DayPoint> {
         if (count <= 0) return emptyList()
         return (count - 1 downTo 0).map { offset ->
             val date = endInclusive.minusDays(offset.toLong())
@@ -49,7 +54,10 @@ class HistoryStats(
         }
     }
 
-    fun seriesBetween(from: LocalDate, to: LocalDate): List<DayPoint> {
+    fun seriesBetween(
+        from: LocalDate,
+        to: LocalDate,
+    ): List<DayPoint> {
         if (to.isBefore(from)) return emptyList()
         val out = ArrayList<DayPoint>()
         var cursor = from
@@ -61,7 +69,10 @@ class HistoryStats(
         return out
     }
 
-    fun totalBetween(from: LocalDate, to: LocalDate): Long {
+    fun totalBetween(
+        from: LocalDate,
+        to: LocalDate,
+    ): Long {
         if (to.isBefore(from)) return 0L
         return prefixSums[indexAfter(to)] - prefixSums[indexBefore(from)]
     }

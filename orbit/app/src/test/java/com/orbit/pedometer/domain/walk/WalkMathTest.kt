@@ -8,7 +8,6 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 class WalkMathTest {
-
     @Test
     fun `distance haversine connue`() {
         val montreal = GeoPoint(45.5019, -73.5674)
@@ -40,11 +39,12 @@ class WalkMathTest {
 
     @Test
     fun `trace encode et decode sans perte visible`() {
-        val route = listOf(
-            GeoPoint(45.501234, -73.567890),
-            GeoPoint(45.502345, -73.568901),
-            GeoPoint(45.503456, -73.569012),
-        )
+        val route =
+            listOf(
+                GeoPoint(45.501234, -73.567890),
+                GeoPoint(45.502345, -73.568901),
+                GeoPoint(45.503456, -73.569012),
+            )
         val encoded = WalkMath.encodeRoute(route)
         assertTrue(encoded.contains("45.501234,-73.567890"))
 
@@ -71,12 +71,13 @@ class WalkMathTest {
 
     @Test
     fun `projection conserve les proportions et l echelle`() {
-        val route = listOf(
-            GeoPoint(45.5000, -73.6000),
-            GeoPoint(45.5020, -73.6000),
-            GeoPoint(45.5020, -73.5980),
-            GeoPoint(45.5000, -73.5980),
-        )
+        val route =
+            listOf(
+                GeoPoint(45.5000, -73.6000),
+                GeoPoint(45.5020, -73.6000),
+                GeoPoint(45.5020, -73.5980),
+                GeoPoint(45.5000, -73.5980),
+            )
         val projection = RouteProjection(route)
         assertTrue(projection.usable)
 
@@ -92,14 +93,16 @@ class WalkMathTest {
             assertTrue(point.y <= height - padding + 0.5f)
         }
 
-        val screenA = hypot(
-            (projected[1].x - projected[0].x).toDouble(),
-            (projected[1].y - projected[0].y).toDouble(),
-        )
-        val screenB = hypot(
-            (projected[2].x - projected[1].x).toDouble(),
-            (projected[2].y - projected[1].y).toDouble(),
-        )
+        val screenA =
+            hypot(
+                (projected[1].x - projected[0].x).toDouble(),
+                (projected[1].y - projected[0].y).toDouble(),
+            )
+        val screenB =
+            hypot(
+                (projected[2].x - projected[1].x).toDouble(),
+                (projected[2].y - projected[1].y).toDouble(),
+            )
         val realA = WalkMath.distanceMeters(route[0], route[1])
         val realB = WalkMath.distanceMeters(route[1], route[2])
         assertTrue(abs(screenA / screenB - realA / realB) < 0.05)
@@ -107,10 +110,11 @@ class WalkMathTest {
 
     @Test
     fun `echelle en metres par pixel coherente`() {
-        val route = listOf(
-            GeoPoint(45.5000, -73.6000),
-            GeoPoint(45.5020, -73.6000),
-        )
+        val route =
+            listOf(
+                GeoPoint(45.5000, -73.6000),
+                GeoPoint(45.5020, -73.6000),
+            )
         val projection = RouteProjection(route)
         val width = 400f
         val height = 400f

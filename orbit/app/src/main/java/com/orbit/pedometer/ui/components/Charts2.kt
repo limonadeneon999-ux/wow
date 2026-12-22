@@ -4,18 +4,20 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,12 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -41,14 +38,17 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.orbit.pedometer.R
 import com.orbit.pedometer.domain.DayPoint
 import com.orbit.pedometer.domain.Fr
 import com.orbit.pedometer.domain.Insights
-import com.orbit.pedometer.R
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import java.time.LocalDate
 import kotlin.math.PI
@@ -78,17 +78,18 @@ fun AreaChart(
     )
     val maxValue = max(points.maxOfOrNull { it.steps } ?: 0L, goal.toLong()).coerceAtLeast(1L)
     val measured = points.filter { it.hasData }
-    val description = if (measured.isEmpty()) {
-        stringResource(R.string.chart_area_empty)
-    } else {
-        stringResource(
-            R.string.chart_area_description,
-            measured.size,
-            Fr.number(measured.minOf { it.steps }),
-            Fr.number(measured.maxOf { it.steps }),
-            Fr.number(goal),
-        )
-    }
+    val description =
+        if (measured.isEmpty()) {
+            stringResource(R.string.chart_area_empty)
+        } else {
+            stringResource(
+                R.string.chart_area_description,
+                measured.size,
+                Fr.number(measured.minOf { it.steps }),
+                Fr.number(measured.maxOf { it.steps }),
+                Fr.number(goal),
+            )
+        }
 
     Column(modifier = modifier) {
         Canvas(
@@ -145,29 +146,32 @@ fun AreaChart(
             }
 
             if (first != null && previous != null && plotted.size >= 2) {
-                val fillPath = Path().apply {
-                    addPath(linePath)
-                    lineTo(previous!!.x, baseline)
-                    lineTo(first!!.x, baseline)
-                    close()
-                }
+                val fillPath =
+                    Path().apply {
+                        addPath(linePath)
+                        lineTo(previous!!.x, baseline)
+                        lineTo(first!!.x, baseline)
+                        close()
+                    }
                 drawPath(
                     path = fillPath,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            palette.cyan.copy(alpha = 0.34f),
-                            palette.violet.copy(alpha = 0.10f),
-                            Color.Transparent,
+                    brush =
+                        Brush.verticalGradient(
+                            listOf(
+                                palette.cyan.copy(alpha = 0.34f),
+                                palette.violet.copy(alpha = 0.10f),
+                                Color.Transparent,
+                            ),
+                            startY = topPadding,
+                            endY = baseline,
                         ),
-                        startY = topPadding,
-                        endY = baseline,
-                    ),
                 )
                 drawPath(
                     path = linePath,
-                    brush = Brush.horizontalGradient(
-                        listOf(palette.cyan, palette.violet, palette.turquoise),
-                    ),
+                    brush =
+                        Brush.horizontalGradient(
+                            listOf(palette.cyan, palette.violet, palette.turquoise),
+                        ),
                     style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
@@ -178,11 +182,12 @@ fun AreaChart(
             }
             plotted.lastOrNull()?.let { last ->
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(palette.cyan.copy(alpha = 0.45f), Color.Transparent),
-                        center = last,
-                        radius = 16.dp.toPx(),
-                    ),
+                    brush =
+                        Brush.radialGradient(
+                            listOf(palette.cyan.copy(alpha = 0.45f), Color.Transparent),
+                            center = last,
+                            radius = 16.dp.toPx(),
+                        ),
                     radius = 16.dp.toPx(),
                     center = last,
                 )
@@ -237,10 +242,11 @@ fun DonutChart(
         label = "donut",
     )
     val total = segments.sumOf { it.value.toDouble() }.toFloat().coerceAtLeast(0.0001f)
-    val description = com.orbit.pedometer.domain.ChartA11y.donut(
-        segments = segments.map { it.label to it.value },
-        centerLabel = centerLabel,
-    )
+    val description =
+        com.orbit.pedometer.domain.ChartA11y.donut(
+            segments = segments.map { it.label to it.value },
+            centerLabel = centerLabel,
+        )
 
     Box(
         modifier = modifier.semantics { contentDescription = description },
@@ -266,10 +272,11 @@ fun DonutChart(
                 val sweep = (segment.value / total) * 360f * growth
                 if (sweep > 0.5f) {
                     drawArc(
-                        brush = Brush.sweepGradient(
-                            listOf(segment.color, segment.color.copy(alpha = 0.65f), segment.color),
-                            center = center,
-                        ),
+                        brush =
+                            Brush.sweepGradient(
+                                listOf(segment.color, segment.color.copy(alpha = 0.65f), segment.color),
+                                center = center,
+                            ),
                         startAngle = startAngle,
                         sweepAngle = (sweep - gap).coerceAtLeast(0.5f),
                         useCenter = false,
@@ -313,16 +320,18 @@ fun HeatmapConstellation(
     val palette = LocalOrbitPalette.current
     val lastMonday = today.minusDays((today.dayOfWeek.value - 1).toLong())
     val firstMonday = lastMonday.minusDays(((weeks - 1) * 7).toLong())
-    val description = stringResource(
-        R.string.heatmap_description,
-        Fr.number(days.values.sum()),
-    )
+    val description =
+        stringResource(
+            R.string.heatmap_description,
+            Fr.number(days.values.sum()),
+        )
 
     Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(112.dp)
-            .semantics { contentDescription = description },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(112.dp)
+                .semantics { contentDescription = description },
     ) {
         val gap = 3.dp.toPx()
         val cell = ((size.width - gap * (weeks - 1)) / weeks).coerceAtMost((size.height - gap * 6) / 7f)
@@ -334,15 +343,16 @@ fun HeatmapConstellation(
                 val left = offsetX + column * (cell + gap)
                 val top = row * (cell + gap)
                 val steps = days[date]
-                val color = when {
-                    date.isAfter(today) -> palette.outline.copy(alpha = 0.12f)
-                    steps == null -> palette.outline.copy(alpha = 0.35f)
-                    steps == 0L -> palette.outline.copy(alpha = 0.55f)
-                    else -> {
-                        val ratio = (steps.toFloat() / goal.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        palette.cyan.copy(alpha = 0.16f + 0.74f * ratio)
+                val color =
+                    when {
+                        date.isAfter(today) -> palette.outline.copy(alpha = 0.12f)
+                        steps == null -> palette.outline.copy(alpha = 0.35f)
+                        steps == 0L -> palette.outline.copy(alpha = 0.55f)
+                        else -> {
+                            val ratio = (steps.toFloat() / goal.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            palette.cyan.copy(alpha = 0.16f + 0.74f * ratio)
+                        }
                     }
-                }
                 drawRoundRect(
                     color = color,
                     topLeft = Offset(left, top),
@@ -356,19 +366,23 @@ fun HeatmapConstellation(
 
 /** Médaille dessinée pour les records. */
 @Composable
-fun MedalIcon(tint: Color, modifier: Modifier = Modifier) {
+fun MedalIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
     Canvas(modifier) {
         val unit = size.minDimension / 24f
         val ribbonTop = 2f * unit
         val ribbonWidth = 4.2f * unit
         listOf(-1f, 1f).forEach { direction ->
-            val path = Path().apply {
-                moveTo(center.x + direction * 2.4f * unit, 7f * unit)
-                lineTo(center.x + direction * 6.2f * unit, 2f * unit)
-                lineTo(center.x + direction * 8.6f * unit, 2f * unit)
-                lineTo(center.x + direction * 5.4f * unit, 10.6f * unit)
-                close()
-            }
+            val path =
+                Path().apply {
+                    moveTo(center.x + direction * 2.4f * unit, 7f * unit)
+                    lineTo(center.x + direction * 6.2f * unit, 2f * unit)
+                    lineTo(center.x + direction * 8.6f * unit, 2f * unit)
+                    lineTo(center.x + direction * 5.4f * unit, 10.6f * unit)
+                    close()
+                }
             drawPath(path, tint.copy(alpha = 0.45f))
         }
         drawCircle(color = tint, radius = 7.2f * unit, center = Offset(center.x, 14.6f * unit))
@@ -423,10 +437,11 @@ fun DistributionRow(
         segments.forEach { segment ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(segment.color),
+                    modifier =
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(segment.color),
                 )
                 Spacer(Modifier.width(7.dp))
                 Text(
@@ -447,17 +462,19 @@ fun WeekdayProfileChart(
 ) {
     val palette = LocalOrbitPalette.current
     val maxAverage = (profile.maxOfOrNull { it.averageSteps } ?: 0L).coerceAtLeast(1L)
-    val description = stringResource(
-        R.string.weekday_profile_description,
-        profile.filter { it.hasData }
-            .joinToString(", ") { "${Fr.weekdayName(it.dayOfWeek)} ${Fr.number(it.averageSteps)}" },
-    )
+    val description =
+        stringResource(
+            R.string.weekday_profile_description,
+            profile.filter { it.hasData }
+                .joinToString(", ") { "${Fr.weekdayName(it.dayOfWeek)} ${Fr.number(it.averageSteps)}" },
+        )
 
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(122.dp)
-            .semantics { contentDescription = description },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(122.dp)
+                .semantics { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -467,34 +484,37 @@ fun WeekdayProfileChart(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     if (stat.hasData) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight((stat.averageSteps.toFloat() / maxAverage).coerceIn(0.06f, 1f))
-                                .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
-                                .background(
-                                    if (stat.isToday) {
-                                        Brush.verticalGradient(listOf(palette.cyan, palette.cyan.copy(alpha = 0.55f)))
-                                    } else {
-                                        Brush.verticalGradient(
-                                            listOf(palette.violet.copy(alpha = 0.85f), palette.violet.copy(alpha = 0.35f)),
-                                        )
-                                    },
-                                ),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight((stat.averageSteps.toFloat() / maxAverage).coerceIn(0.06f, 1f))
+                                    .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                                    .background(
+                                        if (stat.isToday) {
+                                            Brush.verticalGradient(listOf(palette.cyan, palette.cyan.copy(alpha = 0.55f)))
+                                        } else {
+                                            Brush.verticalGradient(
+                                                listOf(palette.violet.copy(alpha = 0.85f), palette.violet.copy(alpha = 0.35f)),
+                                            )
+                                        },
+                                    ),
                         )
                     } else {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(palette.surfaceHigh),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(palette.surfaceHigh),
                         )
                     }
                 }

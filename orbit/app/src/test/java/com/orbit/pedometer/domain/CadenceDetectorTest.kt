@@ -5,7 +5,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CadenceDetectorTest {
-
     @Test
     fun `aucune cadence sans deux pas horodates`() {
         val detector = CadenceDetector()

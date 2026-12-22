@@ -7,15 +7,22 @@ flowchart TD
         GPS[LocationManager] --> WS[WalkSessionService]
     end
 
+    subgraph Persistance
+        ROOM[(Room orbit.db<br/>jours + marches)]
+        PREF[(DataStore préférences)]
+        DRAFT[[Brouillons de marche<br/>fichiers atomiques]]
+    end
+
     subgraph Domaine
         SVC --> ENG[StepCounterEngine<br/>pur, testé]
         ENG --> REPO[StepsRepository]
         WS --> WREPO[WalkRepository]
-        REPO --> ROOM[(Room orbit.db)]
+        WS -.-> DRAFT
+        REPO --> ROOM
         WREPO --> ROOM
-        PREF[(DataStore préférences)] --> VM
         ROOM --> VM[OrbitViewModel<br/>StateFlow]
-        DOM[Insights / HistoryStats / Achievements<br/>fonctions pures] --> VM
+        PREF --> VM
+        DOM[Insights / HistoryStats / Achievements<br/>Retention / MaintenancePolicy<br/>fonctions pures] --> VM
     end
 
     subgraph Interface
@@ -24,13 +31,18 @@ flowchart TD
         VM --> HIST[Historique]
         VM --> ACH[Réussites]
         VM --> SET[Paramètres]
+        VM --> WALK[Marche<br/>carte MapLibre / radar]
         VM --> WIDGET[Widget RemoteViews]
-        VM --> SHORT[ Raccourcis + tuile QS]
+        VM --> SHORT[Raccourcis + tuile QS]
     end
 
-    subgraph Sorties
-        HOME --> CSV[Export CSV via SAF]
+    subgraph Entrées / sorties
+        CSV[Export / import CSV, JSON, GPX<br/>via SAF]
+        BKP[Sauvegarde chiffrée]
+        MAP[[Tuiles OpenStreetMap<br/>uniquement en mode marche]]
         SET --> CSV
+        SET --> BKP
+        WALK --> MAP
     end
 ```
 

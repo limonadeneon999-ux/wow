@@ -1,13 +1,12 @@
 package com.orbit.pedometer.domain
 
-import java.time.LocalDate
-import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
 
 class AchievementsMonthTest {
-
     @Test
     fun `les reussites sont regroupees par mois calendaire`() {
         val january = LocalDate.of(2026, 1, 10).toEpochDay()
@@ -25,12 +24,13 @@ class AchievementsMonthTest {
 
     @Test
     fun `le dernier jour du mois ne deborde pas sur le suivant`() {
-        val months = Achievements.byMonth(
-            listOf(
-                LocalDate.of(2026, 2, 28).toEpochDay(),
-                LocalDate.of(2026, 3, 1).toEpochDay(),
-            ),
-        )
+        val months =
+            Achievements.byMonth(
+                listOf(
+                    LocalDate.of(2026, 2, 28).toEpochDay(),
+                    LocalDate.of(2026, 3, 1).toEpochDay(),
+                ),
+            )
         assertEquals(1, months[YearMonth.of(2026, 2)])
         assertEquals(1, months[YearMonth.of(2026, 3)])
     }

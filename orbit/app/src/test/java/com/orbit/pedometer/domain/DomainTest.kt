@@ -10,7 +10,6 @@ import java.time.LocalDate
 import kotlin.math.abs
 
 class DistanceTest {
-
     @Test
     fun `distance calculee a partir de la foulee`() {
         assertEquals(7.5, Distance.kilometers(10_000, 0.75), 0.0001)
@@ -39,10 +38,14 @@ class DistanceTest {
 }
 
 class HistoryStatsTest {
-
     private val today = LocalDate.of(2026, 12, 22)
 
-    private fun day(offset: Long, steps: Long, goal: Int = 8_000, active: Long = 0L) = DaySteps(
+    private fun day(
+        offset: Long,
+        steps: Long,
+        goal: Int = 8_000,
+        active: Long = 0L,
+    ) = DaySteps(
         date = today.minusDays(offset),
         steps = steps,
         goal = goal,
@@ -91,10 +94,11 @@ class HistoryStatsTest {
 
     @Test
     fun `serie en cours et meilleure serie`() {
-        val stats = HistoryStats(
-            listOf(day(0, 3_000), day(1, 2_000), day(2, 1_000), day(4, 5_000), day(5, 5_000)),
-            today,
-        )
+        val stats =
+            HistoryStats(
+                listOf(day(0, 3_000), day(1, 2_000), day(2, 1_000), day(4, 5_000), day(5, 5_000)),
+                today,
+            )
         assertEquals(3, stats.currentStreak())
         assertEquals(3, stats.bestStreak())
     }
@@ -114,14 +118,15 @@ class HistoryStatsTest {
 
     @Test
     fun `objectifs atteints et serie d objectifs`() {
-        val stats = HistoryStats(
-            listOf(
-                day(0, 9_000),
-                day(1, 8_500),
-                day(2, 7_000),
-            ),
-            today,
-        )
+        val stats =
+            HistoryStats(
+                listOf(
+                    day(0, 9_000),
+                    day(1, 8_500),
+                    day(2, 7_000),
+                ),
+                today,
+            )
         assertEquals(2, stats.goalReachedDays)
         assertEquals(2, stats.currentGoalStreak())
     }
@@ -143,18 +148,23 @@ class HistoryStatsTest {
 }
 
 class AchievementsTest {
-
     private val today = LocalDate.of(2026, 12, 22)
 
-    private fun day(offset: Long, steps: Long, goal: Int = 8_000) = DaySteps(
+    private fun day(
+        offset: Long,
+        steps: Long,
+        goal: Int = 8_000,
+    ) = DaySteps(
         date = today.minusDays(offset),
         steps = steps,
         goal = goal,
         activeMillis = 0L,
     )
 
-    private fun achievement(stats: HistoryStats, id: String) =
-        Achievements.evaluate(stats).first { it.id == id }
+    private fun achievement(
+        stats: HistoryStats,
+        id: String,
+    ) = Achievements.evaluate(stats).first { it.id == id }
 
     @Test
     fun `aucune reussite sans donnee`() {
@@ -203,7 +213,6 @@ class AchievementsTest {
 }
 
 class FormattersTest {
-
     @Test
     fun `nombres avec espaces insecables`() {
         assertEquals("8\u00A0000", Fr.number(8_000))

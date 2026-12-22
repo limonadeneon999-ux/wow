@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -19,12 +18,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
@@ -64,9 +63,10 @@ fun RouteMap(
         val heightPx = with(density) { maxHeight.toPx() }
         val paddingPx = with(density) { 18.dp.toPx() }
         val targetBarPx = with(density) { 84.dp.toPx() }
-        val metersPerPixel = remember(route, widthPx, heightPx) {
-            if (projection.usable) projection.metersPerPixel(widthPx, heightPx, paddingPx) else 0.0
-        }
+        val metersPerPixel =
+            remember(route, widthPx, heightPx) {
+                if (projection.usable) projection.metersPerPixel(widthPx, heightPx, paddingPx) else 0.0
+            }
         val scaleMeters = remember(metersPerPixel) { niceScale(metersPerPixel * targetBarPx) }
 
         Canvas(Modifier.fillMaxSize()) {
@@ -95,13 +95,14 @@ fun RouteMap(
             }
 
             if (radar) {
-                val radarCenter = if (projection.usable) {
-                    val last = route.last()
-                    val projected = projection.project(last, size.width, size.height, paddingPx)
-                    Offset(projected.x, projected.y)
-                } else {
-                    center
-                }
+                val radarCenter =
+                    if (projection.usable) {
+                        val last = route.last()
+                        val projected = projection.project(last, size.width, size.height, paddingPx)
+                        Offset(projected.x, projected.y)
+                    } else {
+                        center
+                    }
                 repeat(3) { index ->
                     drawCircle(
                         color = palette.cyan.copy(alpha = 0.12f - index * 0.025f),
@@ -113,10 +114,11 @@ fun RouteMap(
                 val sweepRadius = 116.dp.toPx()
                 rotate(pulse * 360f, pivot = radarCenter) {
                     drawArc(
-                        brush = Brush.sweepGradient(
-                            listOf(Color.Transparent, palette.cyan.copy(alpha = 0.20f)),
-                            center = radarCenter,
-                        ),
+                        brush =
+                            Brush.sweepGradient(
+                                listOf(Color.Transparent, palette.cyan.copy(alpha = 0.20f)),
+                                center = radarCenter,
+                            ),
                         startAngle = 0f,
                         sweepAngle = 62f,
                         useCenter = true,
@@ -129,11 +131,12 @@ fun RouteMap(
             if (!projection.usable) {
                 val halo = (26.dp.toPx() * (0.65f + 0.35f * pulse))
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(palette.cyan.copy(alpha = 0.20f), Color.Transparent),
-                        center = center,
-                        radius = halo * 1.6f,
-                    ),
+                    brush =
+                        Brush.radialGradient(
+                            listOf(palette.cyan.copy(alpha = 0.20f), Color.Transparent),
+                            center = center,
+                            radius = halo * 1.6f,
+                        ),
                     radius = halo * 1.6f,
                     center = center,
                 )
@@ -147,10 +150,11 @@ fun RouteMap(
                 return@Canvas
             }
 
-            val points = route.map {
-                val projected = projection.project(it, size.width, size.height, paddingPx)
-                Offset(projected.x, projected.y)
-            }
+            val points =
+                route.map {
+                    val projected = projection.project(it, size.width, size.height, paddingPx)
+                    Offset(projected.x, projected.y)
+                }
             val path = Path()
             points.forEachIndexed { index, point ->
                 if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
@@ -168,11 +172,12 @@ fun RouteMap(
             )
             drawPath(
                 path = path,
-                brush = Brush.linearGradient(
-                    listOf(palette.cyan, palette.violet, palette.turquoise),
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width, size.height),
-                ),
+                brush =
+                    Brush.linearGradient(
+                        listOf(palette.cyan, palette.violet, palette.turquoise),
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width, size.height),
+                    ),
                 style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
 
@@ -224,9 +229,10 @@ fun RouteMap(
                 text = formatScale(scaleMeters),
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textSecondary,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 16.dp, bottom = 26.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 16.dp, bottom = 26.dp),
             )
         }
 
@@ -235,9 +241,10 @@ fun RouteMap(
                 text = "N",
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textMuted,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 12.dp, end = 14.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 12.dp, end = 14.dp),
             )
         }
     }
@@ -250,11 +257,12 @@ private fun niceScale(meters: Double): Double {
     return SCALE_STEPS.firstOrNull { it >= meters } ?: SCALE_STEPS.last()
 }
 
-private fun formatScale(meters: Double): String = when {
-    meters >= 1_000.0 -> {
-        val km = meters / 1_000.0
-        val rounded = (km * 10).roundToInt() / 10.0
-        String.format(Locale.CANADA_FRENCH, "%.1f km", rounded)
+private fun formatScale(meters: Double): String =
+    when {
+        meters >= 1_000.0 -> {
+            val km = meters / 1_000.0
+            val rounded = (km * 10).roundToInt() / 10.0
+            String.format(Locale.CANADA_FRENCH, "%.1f km", rounded)
+        }
+        else -> "${meters.roundToInt()} m"
     }
-    else -> "${meters.roundToInt()} m"
-}

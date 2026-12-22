@@ -1,18 +1,17 @@
 package com.orbit.pedometer.domain
 
 import com.orbit.pedometer.domain.model.DaySteps
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
 
 class InsightsTest {
-
     @Test
     fun `les salutations couvrent toute la journee`() {
         assertEquals("Bonne nuit", Insights.greeting(0))
@@ -62,8 +61,11 @@ class InsightsTest {
         assertEquals(0, Insights.level(0, 0))
     }
 
-    private fun day(date: String, steps: Long, goal: Int = 10_000) =
-        DaySteps(LocalDate.parse(date), steps, goal, activeMillis = steps * 400)
+    private fun day(
+        date: String,
+        steps: Long,
+        goal: Int = 10_000,
+    ) = DaySteps(LocalDate.parse(date), steps, goal, activeMillis = steps * 400)
 
     @Test
     fun `la grille couvre douze semaines et se termine aujourd hui`() {
@@ -90,11 +92,12 @@ class InsightsTest {
     @Test
     fun `les valeurs mesurees alimentent les niveaux`() {
         val today = LocalDate.parse("2026-12-22")
-        val days = listOf(
-            day("2026-12-20", 0),
-            day("2026-12-21", 9_000),
-            day("2026-12-22", 12_000),
-        )
+        val days =
+            listOf(
+                day("2026-12-20", 0),
+                day("2026-12-21", 9_000),
+                day("2026-12-22", 12_000),
+            )
         val grid = Insights.constancy(days, today, weeks = 2)
 
         val cells = grid.flatten().associateBy { it.date }
@@ -131,15 +134,16 @@ class InsightsTest {
 
     @Test
     fun `le resume mensuel agrege les journees du mois`() {
-        val stats = HistoryStats(
-            listOf(
-                day("2026-11-30", 9_000),
-                day("2026-12-01", 4_000),
-                day("2026-12-02", 11_000),
-                day("2026-12-03", 6_000),
-            ),
-            LocalDate.parse("2026-12-22"),
-        )
+        val stats =
+            HistoryStats(
+                listOf(
+                    day("2026-11-30", 9_000),
+                    day("2026-12-01", 4_000),
+                    day("2026-12-02", 11_000),
+                    day("2026-12-03", 6_000),
+                ),
+                LocalDate.parse("2026-12-22"),
+            )
         val summary = Insights.monthSummary(stats, YearMonth.parse("2026-12"))
 
         assertEquals(3, summary.trackedDays)
@@ -153,12 +157,18 @@ class InsightsTest {
     fun `la journee typique est une mediane robuste`() {
         assertNull(Insights.medianSteps(emptyList()))
         assertEquals(4_000L, Insights.medianSteps(listOf(day("2026-12-20", 4_000))))
-        assertEquals(5_000L, Insights.medianSteps(
-            listOf(day("2026-12-19", 9_000), day("2026-12-20", 1_000), day("2026-12-21", 5_000)),
-        ))
-        assertEquals(5_000L, Insights.medianSteps(
-            listOf(day("2026-12-19", 8_000), day("2026-12-20", 2_000)),
-        ))
+        assertEquals(
+            5_000L,
+            Insights.medianSteps(
+                listOf(day("2026-12-19", 9_000), day("2026-12-20", 1_000), day("2026-12-21", 5_000)),
+            ),
+        )
+        assertEquals(
+            5_000L,
+            Insights.medianSteps(
+                listOf(day("2026-12-19", 8_000), day("2026-12-20", 2_000)),
+            ),
+        )
     }
 
     @Test
@@ -177,14 +187,18 @@ class InsightsTest {
     @Test
     fun `le profil de semaine moyenne uniquement les jours mesures`() {
         val today = LocalDate.parse("2026-12-22")
-        val profile = Insights.weekdayProfile(
-            listOf(
-                day("2026-12-21", 10_000), // lundi
-                day("2026-12-14", 6_000), // lundi précédent
-                day("2026-12-22", 3_000), // mardi (aujourd'hui)
-            ),
-            today,
-        )
+        val profile =
+            Insights.weekdayProfile(
+                listOf(
+                    // lundi
+                    day("2026-12-21", 10_000),
+                    // lundi précédent
+                    day("2026-12-14", 6_000),
+                    // mardi (aujourd'hui)
+                    day("2026-12-22", 3_000),
+                ),
+                today,
+            )
         val monday = profile.first { it.dayOfWeek == java.time.DayOfWeek.MONDAY }
         val tuesday = profile.first { it.dayOfWeek == java.time.DayOfWeek.TUESDAY }
         val sunday = profile.first { it.dayOfWeek == java.time.DayOfWeek.SUNDAY }
@@ -216,12 +230,13 @@ class InsightsTest {
 
     @Test
     fun `le top des journees ignore les jours vides et trie`() {
-        val days = listOf(
-            day("2026-12-18", 0),
-            day("2026-12-19", 9_000),
-            day("2026-12-20", 12_000),
-            day("2026-12-21", 9_000),
-        )
+        val days =
+            listOf(
+                day("2026-12-18", 0),
+                day("2026-12-19", 9_000),
+                day("2026-12-20", 12_000),
+                day("2026-12-21", 9_000),
+            )
         val top = Insights.topDays(days, 3)
         assertEquals(listOf(12_000L, 9_000L, 9_000L), top.map { it.steps })
         assertEquals(LocalDate.parse("2026-12-19"), top[1].date)
@@ -233,13 +248,15 @@ class InsightsTest {
     @Test
     fun `la regularite compte uniquement les jours de la fenetre`() {
         val today = LocalDate.parse("2026-12-22")
-        val days = listOf(
-            day("2026-12-22", 5_000),
-            day("2026-12-21", 5_000),
-            day("2026-12-20", 0),
-            day("2026-12-15", 0),
-            day("2026-12-10", 5_000), // hors fenêtre de 7 jours
-        )
+        val days =
+            listOf(
+                day("2026-12-22", 5_000),
+                day("2026-12-21", 5_000),
+                day("2026-12-20", 0),
+                day("2026-12-15", 0),
+                // hors fenêtre de 7 jours
+                day("2026-12-10", 5_000),
+            )
         assertEquals(2, Insights.activeDays(days, today, 7))
         assertEquals(28, Insights.regularityPercent(days, today, 7))
         assertEquals(0, Insights.activeDays(days, today, 0))
@@ -254,14 +271,15 @@ class InsightsTest {
 
     @Test
     fun `l ecart au mois precedent se calcule sur les totaux`() {
-        val stats = HistoryStats(
-            listOf(
-                day("2026-11-10", 10_000),
-                day("2026-11-11", 10_000),
-                day("2026-12-10", 30_000),
-            ),
-            LocalDate.parse("2026-12-22"),
-        )
+        val stats =
+            HistoryStats(
+                listOf(
+                    day("2026-11-10", 10_000),
+                    day("2026-11-11", 10_000),
+                    day("2026-12-10", 30_000),
+                ),
+                LocalDate.parse("2026-12-22"),
+            )
         assertEquals(50, Insights.monthOverMonth(stats, YearMonth.parse("2026-12")))
     }
 
@@ -277,13 +295,14 @@ class InsightsTest {
 
     @Test
     fun `le resume partage ne contient que des valeurs reelles`() {
-        val text = Insights.dailySummaryText(
-            date = LocalDate.parse("2026-12-22"),
-            steps = 4_200,
-            goal = 10_000,
-            distanceKm = 3.02,
-            streak = 3,
-        )
+        val text =
+            Insights.dailySummaryText(
+                date = LocalDate.parse("2026-12-22"),
+                steps = 4_200,
+                goal = 10_000,
+                distanceKm = 3.02,
+                streak = 3,
+            )
         assertTrue(text.contains("Mardi 22 décembre 2026"))
         assertTrue(text.contains("4\u00A0200"))
         assertTrue(text.contains("encore 5\u00A0800"))
@@ -294,13 +313,14 @@ class InsightsTest {
 
     @Test
     fun `le resume partage signale l objectif atteint`() {
-        val text = Insights.dailySummaryText(
-            date = LocalDate.parse("2026-12-22"),
-            steps = 12_000,
-            goal = 10_000,
-            distanceKm = 8.6,
-            streak = 1,
-        )
+        val text =
+            Insights.dailySummaryText(
+                date = LocalDate.parse("2026-12-22"),
+                steps = 12_000,
+                goal = 10_000,
+                distanceKm = 8.6,
+                streak = 1,
+            )
         assertTrue(text.contains("objectif atteint"))
         assertTrue(text.contains("120 %"))
         assertTrue(text.contains("Aucune série en cours"))
@@ -310,14 +330,16 @@ class InsightsTest {
     fun `la synthese des sept jours ne compte que la fenetre`() {
         val today = LocalDate.parse("2026-12-22")
         assertNull(Insights.weekSummary(emptyList(), today))
-        val text = Insights.weekSummary(
-            listOf(
-                day("2026-12-22", 4_000),
-                day("2026-12-21", 6_000),
-                day("2026-12-10", 20_000), // hors fenêtre
-            ),
-            today,
-        )
+        val text =
+            Insights.weekSummary(
+                listOf(
+                    day("2026-12-22", 4_000),
+                    day("2026-12-21", 6_000),
+                    // hors fenêtre
+                    day("2026-12-10", 20_000),
+                ),
+                today,
+            )
         assertNotNull(text)
         assertTrue(text!!.contains("2 jours mesurés"))
         assertTrue(text.contains("10\u00A0000 pas au total"))
@@ -328,16 +350,17 @@ class InsightsTest {
 
     @Test
     fun `la meilleure semaine glissante donne ses bornes`() {
-        val days = listOf(
-            day("2026-12-01", 1_000),
-            day("2026-12-02", 1_000),
-            day("2026-12-03", 1_000),
-            day("2026-12-04", 5_000),
-            day("2026-12-05", 5_000),
-            day("2026-12-06", 5_000),
-            day("2026-12-07", 5_000),
-            day("2026-12-08", 5_000),
-        )
+        val days =
+            listOf(
+                day("2026-12-01", 1_000),
+                day("2026-12-02", 1_000),
+                day("2026-12-03", 1_000),
+                day("2026-12-04", 5_000),
+                day("2026-12-05", 5_000),
+                day("2026-12-06", 5_000),
+                day("2026-12-07", 5_000),
+                day("2026-12-08", 5_000),
+            )
         assertNull(Insights.bestWeekRange(emptyList()))
         val range = Insights.bestWeekRange(days)!!
         assertEquals(LocalDate.parse("2026-12-02"), range.start)
@@ -348,13 +371,19 @@ class InsightsTest {
 
     @Test
     fun `les tranches d objectif classent chaque journee mesuree`() {
-        val days = listOf(
-            day("2026-12-01", 2_000), // 20 % → tranche 1
-            day("2026-12-02", 3_500), // 35 % → tranche 2
-            day("2026-12-03", 8_000), // 80 % → tranche 3
-            day("2026-12-04", 12_000), // 120 % → tranche 4
-            day("2026-12-05", 0), // ignoré
-        )
+        val days =
+            listOf(
+                // 20 % → tranche 1
+                day("2026-12-01", 2_000),
+                // 35 % → tranche 2
+                day("2026-12-02", 3_500),
+                // 80 % → tranche 3
+                day("2026-12-03", 8_000),
+                // 120 % → tranche 4
+                day("2026-12-04", 12_000),
+                // ignoré
+                day("2026-12-05", 0),
+            )
         assertEquals(listOf(1, 1, 1, 1), Insights.goalBands(days, 10_000))
         assertEquals(listOf(0, 0, 0, 0), Insights.goalBands(days, 0))
     }
@@ -379,10 +408,13 @@ class InsightsTest {
         assertNull(Insights.stepVariability(emptyList()))
         assertNull(Insights.stepVariability(listOf(day("2026-12-21", 5_000))))
 
-        val days = listOf(
-            day("2026-12-21", 10_000), // lundi
-            day("2026-12-22", 2_000), // mardi
-        )
+        val days =
+            listOf(
+                // lundi
+                day("2026-12-21", 10_000),
+                // mardi
+                day("2026-12-22", 2_000),
+            )
         assertEquals(
             java.time.DayOfWeek.MONDAY,
             Insights.mostActiveWeekday(days, today)?.dayOfWeek,
@@ -394,13 +426,17 @@ class InsightsTest {
     @Test
     fun `la semaine commence le lundi et s arrete aujourd hui`() {
         val today = LocalDate.parse("2026-12-24") // jeudi
-        val days = listOf(
-            day("2026-12-21", 1_000), // lundi
-            day("2026-12-23", 2_000),
-            day("2026-12-24", 500),
-            day("2026-12-20", 9_000), // dimanche précédent
-            day("2026-12-25", 9_000), // futur
-        )
+        val days =
+            listOf(
+                // lundi
+                day("2026-12-21", 1_000),
+                day("2026-12-23", 2_000),
+                day("2026-12-24", 500),
+                // dimanche précédent
+                day("2026-12-20", 9_000),
+                // futur
+                day("2026-12-25", 9_000),
+            )
         assertEquals(3_500L, Insights.weeklyProgress(days, today))
         assertEquals(0L, Insights.weeklyProgress(emptyList(), today))
         assertEquals(7, Insights.weeklyPercent(3_500, 50_000))
@@ -410,14 +446,20 @@ class InsightsTest {
 
     @Test
     fun `les records du mois ne comptent que les progressions reelles`() {
-        val days = listOf(
-            day("2026-11-30", 9_000),
-            day("2026-12-01", 5_000), // pas un record (9000 déjà fait)
-            day("2026-12-02", 12_000), // record
-            day("2026-12-03", 12_000), // égalité : pas un nouveau record
-            day("2026-12-04", 15_000), // record
-            day("2026-12-05", 0), // ignoré
-        )
+        val days =
+            listOf(
+                day("2026-11-30", 9_000),
+                // pas un record (9000 déjà fait)
+                day("2026-12-01", 5_000),
+                // record
+                day("2026-12-02", 12_000),
+                // égalité : pas un nouveau record
+                day("2026-12-03", 12_000),
+                // record
+                day("2026-12-04", 15_000),
+                // ignoré
+                day("2026-12-05", 0),
+            )
         assertEquals(2, Insights.newRecordsIn(days, YearMonth.parse("2026-12")))
         assertEquals(1, Insights.newRecordsIn(days, YearMonth.parse("2026-11")))
         assertEquals(0, Insights.newRecordsIn(emptyList(), YearMonth.parse("2026-12")))
@@ -428,10 +470,11 @@ class InsightsTest {
     @Test
     fun `les ecarts par jour de semaine sont relatifs a la moyenne mesuree`() {
         val today = LocalDate.parse("2026-12-20") // dimanche
-        val days = (0..13).map { offset ->
-            val date = today.minusDays(offset.toLong())
-            day(date.toString(), if (date.dayOfWeek == DayOfWeek.SATURDAY) 20_000 else 10_000)
-        }
+        val days =
+            (0..13).map { offset ->
+                val date = today.minusDays(offset.toLong())
+                day(date.toString(), if (date.dayOfWeek == DayOfWeek.SATURDAY) 20_000 else 10_000)
+            }
         val deltas = Insights.weekdayDeltas(days, today)
         val saturday = deltas.first { it.dayOfWeek == DayOfWeek.SATURDAY }
         assertTrue("samedi doit ressortir au-dessus", saturday.percent > 40)
@@ -443,12 +486,14 @@ class InsightsTest {
     @Test
     fun `moyenne mobile et mediane sur sept jours reelles`() {
         val today = LocalDate.parse("2026-12-20")
-        val days = listOf(
-            day("2026-12-14", 10_000),
-            day("2026-12-15", 0), // journée non mesurée : ignorée
-            day("2026-12-16", 20_000),
-            day("2026-12-20", 30_000),
-        )
+        val days =
+            listOf(
+                day("2026-12-14", 10_000),
+                // journée non mesurée : ignorée
+                day("2026-12-15", 0),
+                day("2026-12-16", 20_000),
+                day("2026-12-20", 30_000),
+            )
         assertEquals(20_000L, Insights.movingAverage7(days, today))
         assertEquals(20_000L, Insights.rollingMedian7(days, today))
         assertNull(Insights.movingAverage7(days, LocalDate.parse("2026-11-01")))
@@ -458,25 +503,30 @@ class InsightsTest {
     @Test
     fun `la tendance sept jours compare deux fenetres`() {
         val today = LocalDate.parse("2026-12-20")
-        val days = (0..13).map { offset ->
-            val date = today.minusDays(offset.toLong())
-            day(date.toString(), if (offset < 7) 12_000 else 8_000)
-        }
+        val days =
+            (0..13).map { offset ->
+                val date = today.minusDays(offset.toLong())
+                day(date.toString(), if (offset < 7) 12_000 else 8_000)
+            }
         assertEquals(50, Insights.trend7(days, today))
         assertNull(Insights.trend7(days.take(3), today))
     }
 
     @Test
     fun `meilleur mois et meilleur trimestre`() {
-        val days = listOf(
-            day("2026-01-10", 5_000),
-            day("2026-02-10", 5_000),
-            day("2026-03-10", 5_000), // T1 : 15 000
-            day("2026-10-10", 9_000),
-            day("2026-11-10", 9_000),
-            day("2026-12-10", 12_000), // T4 : 30 000, meilleur mois
-            day("2027-01-05", 1_000), // nouveau T1, ne doit pas fusionner avec 2026
-        )
+        val days =
+            listOf(
+                day("2026-01-10", 5_000),
+                day("2026-02-10", 5_000),
+                // T1 : 15 000
+                day("2026-03-10", 5_000),
+                day("2026-10-10", 9_000),
+                day("2026-11-10", 9_000),
+                // T4 : 30 000, meilleur mois
+                day("2026-12-10", 12_000),
+                // nouveau T1, ne doit pas fusionner avec 2026
+                day("2027-01-05", 1_000),
+            )
         val stats = HistoryStats(days, LocalDate.parse("2027-01-06"))
         assertEquals(YearMonth.parse("2026-12"), Insights.bestMonthMonth(stats))
         val quarter = Insights.bestQuarter(days)!!
@@ -487,10 +537,11 @@ class InsightsTest {
 
     @Test
     fun `comparaison avec l annee precedente`() {
-        val days = listOf(
-            day("2025-12-10", 10_000),
-            day("2026-12-10", 12_000),
-        )
+        val days =
+            listOf(
+                day("2025-12-10", 10_000),
+                day("2026-12-10", 12_000),
+            )
         val stats = HistoryStats(days, LocalDate.parse("2026-12-22"))
         assertEquals(20, Insights.yearOverYear(stats, YearMonth.parse("2026-12")))
         assertNull(Insights.yearOverYear(stats, YearMonth.parse("2024-12")))
@@ -499,11 +550,15 @@ class InsightsTest {
     @Test
     fun `jour le moins actif et frequence d atteinte`() {
         val today = LocalDate.parse("2026-12-20")
-        val days = listOf(
-            day("2026-12-14", 12_000), // lundi
-            day("2026-12-15", 3_000), // mardi, le plus faible
-            day("2026-12-16", 11_000), // mercredi
-        )
+        val days =
+            listOf(
+                // lundi
+                day("2026-12-14", 12_000),
+                // mardi, le plus faible
+                day("2026-12-15", 3_000),
+                // mercredi
+                day("2026-12-16", 11_000),
+            )
         assertEquals(DayOfWeek.TUESDAY, Insights.leastActiveWeekday(days, today)?.dayOfWeek)
         assertNull(Insights.leastActiveWeekday(emptyList(), today))
         assertEquals(66, Insights.goalHitRate(days, today, 10_000))
@@ -514,11 +569,12 @@ class InsightsTest {
     @Test
     fun `les jours sous l objectif se comptent depuis aujourd hui ou hier`() {
         val today = LocalDate.parse("2026-12-22")
-        val days = listOf(
-            day("2026-12-19", 9_000),
-            day("2026-12-20", 4_000),
-            day("2026-12-21", 2_000),
-        )
+        val days =
+            listOf(
+                day("2026-12-19", 9_000),
+                day("2026-12-20", 4_000),
+                day("2026-12-21", 2_000),
+            )
         // Aujourd'hui (22) non mesuré : la série part d'hier (21).
         assertEquals(3, Insights.daysBelowGoalStreak(days, today, 10_000))
         // Une journée au-dessus de l'objectif coupe la série.
@@ -530,26 +586,28 @@ class InsightsTest {
 
     @Test
     fun `la meilleure serie d objectifs ignore les trous de calendrier`() {
-        val days = listOf(
-            day("2026-12-10", 11_000),
-            day("2026-12-11", 12_000),
-            day("2026-12-12", 10_000),
-            day("2026-12-14", 15_000),
-            day("2026-12-15", 15_000),
-            day("2026-12-18", 10_000),
-        )
+        val days =
+            listOf(
+                day("2026-12-10", 11_000),
+                day("2026-12-11", 12_000),
+                day("2026-12-12", 10_000),
+                day("2026-12-14", 15_000),
+                day("2026-12-15", 15_000),
+                day("2026-12-18", 10_000),
+            )
         assertEquals(3, Insights.bestGoalStreak(days, 10_000))
         assertEquals(0, Insights.bestGoalStreak(days, 0))
     }
 
     @Test
     fun `les records par mois suivent l ordre chronologique`() {
-        val days = listOf(
-            day("2025-12-31", 5_000),
-            day("2026-01-10", 7_000),
-            day("2026-02-05", 9_000),
-            day("2026-02-20", 9_000),
-        )
+        val days =
+            listOf(
+                day("2025-12-31", 5_000),
+                day("2026-01-10", 7_000),
+                day("2026-02-05", 9_000),
+                day("2026-02-20", 9_000),
+            )
         val byMonth = Insights.recordsByMonth(days)
         assertEquals(1, byMonth[YearMonth.of(2026, 1)])
         assertEquals(1, byMonth[YearMonth.of(2026, 2)])

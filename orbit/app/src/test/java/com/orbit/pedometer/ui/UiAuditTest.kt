@@ -5,12 +5,12 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.orbit.pedometer.data.prefs.UserSettings
@@ -29,7 +29,6 @@ import com.orbit.pedometer.ui.screens.SettingsScreen
 import com.orbit.pedometer.ui.screens.StatsScreen
 import com.orbit.pedometer.ui.screens.WalkScreen
 import com.orbit.pedometer.ui.theme.OrbitTheme
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,7 +55,6 @@ import kotlin.math.abs
     qualifiers = "w411dp-h914dp-420dpi",
 )
 class UiAuditTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -77,14 +75,15 @@ class UiAuditTest {
     private val report = StringBuilder()
 
     private fun sampleState(): OrbitUiState {
-        val days = (0L..13L).map { offset ->
-            DaySteps(
-                date = today.minusDays(offset),
-                steps = if (offset == 3L) 0L else 6_200 + (offset * 431) % 5_400,
-                goal = 10_000,
-                activeMillis = if (offset == 3L) 0L else 42 * 60_000L,
-            )
-        }
+        val days =
+            (0L..13L).map { offset ->
+                DaySteps(
+                    date = today.minusDays(offset),
+                    steps = if (offset == 3L) 0L else 6_200 + (offset * 431) % 5_400,
+                    goal = 10_000,
+                    activeMillis = if (offset == 3L) 0L else 42 * 60_000L,
+                )
+            }
         val stats = HistoryStats(days, today)
         return OrbitUiState(
             loading = false,
@@ -121,16 +120,18 @@ class UiAuditTest {
         val root = composeRule.onRoot().fetchSemanticsNode()
         val rootRect = root.boundsInRoot
         val nodes = mutableListOf<SemanticsNode>()
+
         fun walk(node: SemanticsNode) {
             nodes += node
             node.children.forEach(::walk)
         }
         walk(root)
 
-        val overflowing = nodes.filter { node ->
-            val rect = node.boundsInRoot
-            rect.left < -0.5f || rect.right > rootRect.right + 0.5f
-        }
+        val overflowing =
+            nodes.filter { node ->
+                val rect = node.boundsInRoot
+                rect.left < -0.5f || rect.right > rootRect.right + 0.5f
+            }
         val density = composeRule.density
         val widthDp = with(density) { rootRect.width.toDp() }
         val heightDp = with(density) { rootRect.height.toDp() }
@@ -152,23 +153,26 @@ class UiAuditTest {
                 overflowing.joinToString { it.config.toString().take(80) },
             overflowing.isEmpty(),
         )
-        val textNodes = nodes.count { node ->
-            node.config.getOrNull(SemanticsProperties.Text)?.isNotEmpty() == true
-        }
+        val textNodes =
+            nodes.count { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.isNotEmpty() == true
+            }
         report.appendLine("  textes visibles: $textNodes")
         assertTrue("Écran $name sans contenu textuel", textNodes >= 4)
 
-        val clickable = nodes.filter { node ->
-            node.config.getOrNull(SemanticsActions.OnClick) != null ||
-                node.config.getOrNull(SemanticsProperties.Role) != null
-        }
+        val clickable =
+            nodes.filter { node ->
+                node.config.getOrNull(SemanticsActions.OnClick) != null ||
+                    node.config.getOrNull(SemanticsProperties.Role) != null
+            }
         // Les nœuds entièrement hors de la zone visible ont des bornes vides :
         // ils ne sont pas mesurables (TalkBack fait défiler jusqu'à eux).
-        val tooSmall = clickable.filter { node ->
-            val rect = node.boundsInRoot
-            rect.width > 0f && rect.height > 0f &&
-                with(density) { rect.width.toDp() < 48.dp && rect.height.toDp() < 48.dp }
-        }
+        val tooSmall =
+            clickable.filter { node ->
+                val rect = node.boundsInRoot
+                rect.width > 0f && rect.height > 0f &&
+                    with(density) { rect.width.toDp() < 48.dp && rect.height.toDp() < 48.dp }
+            }
         report.appendLine("  zones tactiles: ${clickable.size}, trop petites: ${tooSmall.size}")
         assertTrue(
             "Zones tactiles trop petites sur $name : " +
@@ -177,11 +181,12 @@ class UiAuditTest {
         )
 
         // TalkBack : tout élément actionnable doit annoncer quelque chose.
-        val unlabeled = clickable.filter { node ->
-            val description = node.config.getOrNull(SemanticsProperties.ContentDescription)
-            val text = node.config.getOrNull(SemanticsProperties.Text)
-            description.isNullOrEmpty() && text.isNullOrEmpty()
-        }
+        val unlabeled =
+            clickable.filter { node ->
+                val description = node.config.getOrNull(SemanticsProperties.ContentDescription)
+                val text = node.config.getOrNull(SemanticsProperties.Text)
+                description.isNullOrEmpty() && text.isNullOrEmpty()
+            }
         report.appendLine("  actions sans libellé: ${unlabeled.size}")
         assertTrue(
             "Actions sans libellé sur $name : " + unlabeled.joinToString { it.config.toString().take(90) },
@@ -196,7 +201,11 @@ class UiAuditTest {
         report.clear()
     }
 
-    private fun home(dark: Boolean, fontScale: Float = 1f, highContrast: Boolean = false) {
+    private fun home(
+        dark: Boolean,
+        fontScale: Float = 1f,
+        highContrast: Boolean = false,
+    ) {
         renderScreen("Accueil", dark, fontScale, highContrast) {
             HomeScreen(
                 state = sampleState(),
@@ -211,22 +220,34 @@ class UiAuditTest {
         dumpReport()
     }
 
-    private fun stats(dark: Boolean, fontScale: Float) {
+    private fun stats(
+        dark: Boolean,
+        fontScale: Float,
+    ) {
         renderScreen("Statistiques", dark, fontScale) { StatsScreen(state = sampleState()) }
         dumpReport()
     }
 
-    private fun history(dark: Boolean, fontScale: Float) {
+    private fun history(
+        dark: Boolean,
+        fontScale: Float,
+    ) {
         renderScreen("Historique", dark, fontScale) { HistoryScreen(state = sampleState()) }
         dumpReport()
     }
 
-    private fun achievements(dark: Boolean, fontScale: Float) {
+    private fun achievements(
+        dark: Boolean,
+        fontScale: Float,
+    ) {
         renderScreen("Réussites", dark, fontScale) { AchievementsScreen(state = sampleState()) }
         dumpReport()
     }
 
-    private fun settings(dark: Boolean, fontScale: Float) {
+    private fun settings(
+        dark: Boolean,
+        fontScale: Float,
+    ) {
         renderScreen("Paramètres", dark, fontScale) {
             SettingsScreen(
                 state = sampleState(),
@@ -345,18 +366,19 @@ class UiAuditTest {
         renderScreen("Marche au repos") {
             WalkScreen(
                 snapshot = WalkSnapshot(),
-                recentWalks = listOf(
-                    WalkRecord(
-                        id = 1,
-                        startedAtMillis = 1_766_400_000_000L,
-                        endedAtMillis = 1_766_401_200_000L,
-                        steps = 1_500,
-                        distanceMeters = 1_125.0,
-                        durationMillis = 1_200_000L,
-                        averageSpeedMps = 0.94,
-                        route = listOf(GeoPoint(45.5, -73.6), GeoPoint(45.5002, -73.6)),
+                recentWalks =
+                    listOf(
+                        WalkRecord(
+                            id = 1,
+                            startedAtMillis = 1_766_400_000_000L,
+                            endedAtMillis = 1_766_401_200_000L,
+                            steps = 1_500,
+                            distanceMeters = 1_125.0,
+                            durationMillis = 1_200_000L,
+                            averageSpeedMps = 0.94,
+                            route = listOf(GeoPoint(45.5, -73.6), GeoPoint(45.5002, -73.6)),
+                        ),
                     ),
-                ),
                 trackingReady = true,
                 locationGranted = false,
                 mapMode = com.orbit.pedometer.data.prefs.MapMode.RADAR,
@@ -374,26 +396,28 @@ class UiAuditTest {
 
     @Test
     fun `audit marche active`() {
-        val route = (0..40).map { index ->
-            val angle = index * 0.16
-            GeoPoint(
-                latitude = 45.5010 + 0.0018 * kotlin.math.sin(angle),
-                longitude = -73.5680 + 0.0026 * kotlin.math.cos(angle),
-            )
-        }
+        val route =
+            (0..40).map { index ->
+                val angle = index * 0.16
+                GeoPoint(
+                    latitude = 45.5010 + 0.0018 * kotlin.math.sin(angle),
+                    longitude = -73.5680 + 0.0026 * kotlin.math.cos(angle),
+                )
+            }
         renderScreen("Marche active") {
             WalkScreen(
-                snapshot = WalkSnapshot(
-                    active = true,
-                    startedAtMillis = 1_766_400_000_000L,
-                    elapsedMillis = 1_486_000L,
-                    steps = 1_842,
-                    distanceMeters = 1_381.5,
-                    currentSpeedMps = 1.34,
-                    averageSpeedMps = 1.12,
-                    route = route,
-                    usingGps = true,
-                ),
+                snapshot =
+                    WalkSnapshot(
+                        active = true,
+                        startedAtMillis = 1_766_400_000_000L,
+                        elapsedMillis = 1_486_000L,
+                        steps = 1_842,
+                        distanceMeters = 1_381.5,
+                        currentSpeedMps = 1.34,
+                        averageSpeedMps = 1.12,
+                        route = route,
+                        usingGps = true,
+                    ),
                 recentWalks = emptyList(),
                 trackingReady = true,
                 locationGranted = true,
@@ -410,23 +434,24 @@ class UiAuditTest {
         dumpReport()
     }
 
-
     @Test
     fun `audit detail de marche`() {
         renderScreen("Détail de marche") {
             com.orbit.pedometer.ui.screens.WalkDetailScreen(
-                record = WalkRecord(
-                    id = 7,
-                    startedAtMillis = 1_766_400_000_000L,
-                    endedAtMillis = 1_766_403_600_000L,
-                    steps = 4_820,
-                    distanceMeters = 3_615.0,
-                    durationMillis = 3_600_000L,
-                    averageSpeedMps = 1.0,
-                    route = (0..30).map { index ->
-                        GeoPoint(45.501 + index * 0.0001, -73.568 - index * 0.00008)
-                    },
-                ),
+                record =
+                    WalkRecord(
+                        id = 7,
+                        startedAtMillis = 1_766_400_000_000L,
+                        endedAtMillis = 1_766_403_600_000L,
+                        steps = 4_820,
+                        distanceMeters = 3_615.0,
+                        durationMillis = 3_600_000L,
+                        averageSpeedMps = 1.0,
+                        route =
+                            (0..30).map { index ->
+                                GeoPoint(45.501 + index * 0.0001, -73.568 - index * 0.00008)
+                            },
+                    ),
                 online = true,
                 onBack = {},
             )

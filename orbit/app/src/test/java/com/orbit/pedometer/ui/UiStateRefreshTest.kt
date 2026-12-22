@@ -3,31 +3,31 @@ package com.orbit.pedometer.ui
 import com.orbit.pedometer.core.FixedClock
 import com.orbit.pedometer.domain.HistoryStats
 import com.orbit.pedometer.domain.model.DaySteps
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /** L'état doit suivre l'horloge : heure affichée et bascule de journée à minuit. */
 class UiStateRefreshTest {
-
     private val zone: ZoneId = ZoneId.of("America/Toronto")
 
-    private fun millisAt(dateTime: String): Long =
-        LocalDateTime.parse(dateTime).atZone(zone).toInstant().toEpochMilli()
+    private fun millisAt(dateTime: String): Long = LocalDateTime.parse(dateTime).atZone(zone).toInstant().toEpochMilli()
 
-    private fun state() = OrbitUiState(
-        loading = false,
-        today = LocalDate.parse("2026-12-22"),
-        todaySteps = 4_200L,
-        stats = HistoryStats(
-            listOf(DaySteps(LocalDate.parse("2026-12-21"), 9_000L, 10_000, 3_600_000L)),
-            LocalDate.parse("2026-12-22"),
-        ),
-        hour = 23,
-    )
+    private fun state() =
+        OrbitUiState(
+            loading = false,
+            today = LocalDate.parse("2026-12-22"),
+            todaySteps = 4_200L,
+            stats =
+                HistoryStats(
+                    listOf(DaySteps(LocalDate.parse("2026-12-21"), 9_000L, 10_000, 3_600_000L)),
+                    LocalDate.parse("2026-12-22"),
+                ),
+            hour = 23,
+        )
 
     @Test
     fun `une minute sans changement conserve l instance`() {

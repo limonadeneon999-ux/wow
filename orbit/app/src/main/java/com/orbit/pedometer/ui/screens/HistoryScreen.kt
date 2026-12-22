@@ -1,6 +1,7 @@
 package com.orbit.pedometer.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,15 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,15 +28,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.R
-import androidx.compose.foundation.clickable
+import com.orbit.pedometer.domain.DateSearch
 import com.orbit.pedometer.domain.DayLabel
 import com.orbit.pedometer.domain.Distance
 import com.orbit.pedometer.domain.Fr
@@ -46,12 +46,10 @@ import com.orbit.pedometer.ui.components.Divider
 import com.orbit.pedometer.ui.components.EmptyState
 import com.orbit.pedometer.ui.components.KeyValueRow
 import com.orbit.pedometer.ui.components.MonthCalendar
-import com.orbit.pedometer.ui.components.OrbitIconButton
-import androidx.compose.foundation.layout.width
 import com.orbit.pedometer.ui.components.OrbitButton
-import com.orbit.pedometer.domain.DateSearch
-import com.orbit.pedometer.ui.components.OrbitTextField
 import com.orbit.pedometer.ui.components.OrbitCard
+import com.orbit.pedometer.ui.components.OrbitIconButton
+import com.orbit.pedometer.ui.components.OrbitTextField
 import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import java.time.LocalDate
@@ -73,16 +71,18 @@ fun HistoryScreen(
     var searchFailed by remember { mutableStateOf(false) }
 
     val daysMap = remember(state.stats.days) { state.stats.days.associateBy { it.date } }
-    val maxSteps = remember(state.stats.days, state.goal) {
-        maxOf(state.stats.days.maxOfOrNull { it.steps } ?: 0L, state.goal.toLong())
-    }
+    val maxSteps =
+        remember(state.stats.days, state.goal) {
+            maxOf(state.stats.days.maxOfOrNull { it.steps } ?: 0L, state.goal.toLong())
+        }
     val selectedRecord = selected?.let { daysMap[it] }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(18.dp))
         Text(
@@ -250,10 +250,11 @@ fun HistoryScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(0.15f, 0.35f, 0.55f, 0.8f).forEach { alpha ->
                         Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(palette.cyan.copy(alpha = alpha)),
+                            modifier =
+                                Modifier
+                                    .size(14.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(palette.cyan.copy(alpha = alpha)),
                         )
                     }
                 }
@@ -313,23 +314,25 @@ fun HistoryScreen(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(
-                                if (selectedRecord.goalReached) {
-                                    palette.turquoise.copy(alpha = 0.18f)
-                                } else {
-                                    palette.surfaceHigh
-                                },
-                            )
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier =
+                            Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (selectedRecord.goalReached) {
+                                        palette.turquoise.copy(alpha = 0.18f)
+                                    } else {
+                                        palette.surfaceHigh
+                                    },
+                                )
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = if (selectedRecord.goalReached) {
-                                stringResource(R.string.goal_reached)
-                            } else {
-                                stringResource(R.string.goal_not_reached)
-                            },
+                            text =
+                                if (selectedRecord.goalReached) {
+                                    stringResource(R.string.goal_reached)
+                                } else {
+                                    stringResource(R.string.goal_not_reached)
+                                },
                             style = MaterialTheme.typography.labelMedium,
                             color = if (selectedRecord.goalReached) palette.turquoise else palette.textSecondary,
                         )
@@ -337,10 +340,11 @@ fun HistoryScreen(
                     if (state.stats.bestDay?.date == selectedRecord.date) {
                         Spacer(Modifier.width(8.dp))
                         Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(palette.warning.copy(alpha = 0.16f))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            modifier =
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(palette.warning.copy(alpha = 0.16f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.record_badge),
@@ -395,9 +399,10 @@ private fun WeekZoomCard(state: OrbitUiState) {
         Spacer(Modifier.height(8.dp))
         state.weekDays.forEach { point ->
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -436,11 +441,12 @@ private fun ComparisonCard(
         Spacer(Modifier.height(8.dp))
         val dates = state.compareDates
         Text(
-            text = if (dates.isEmpty()) {
-                stringResource(R.string.history_compare_hint)
-            } else {
-                dates.joinToString(" · ") { Fr.shortDate(it) }
-            },
+            text =
+                if (dates.isEmpty()) {
+                    stringResource(R.string.history_compare_hint)
+                } else {
+                    dates.joinToString(" · ") { Fr.shortDate(it) }
+                },
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted,
         )
@@ -502,11 +508,12 @@ private fun DayLabelPicker(
         DayLabel.entries.forEach { label ->
             val active = current == label
             Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (active) palette.cyan.copy(alpha = 0.22f) else palette.surfaceHigh)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                    .clickable { onSetLabel(selected, if (active) null else label) },
+                modifier =
+                    Modifier
+                        .clip(CircleShape)
+                        .background(if (active) palette.cyan.copy(alpha = 0.22f) else palette.surfaceHigh)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .clickable { onSetLabel(selected, if (active) null else label) },
             ) {
                 Text(
                     text = label.text,
@@ -519,7 +526,11 @@ private fun DayLabelPicker(
 }
 
 @Composable
-private fun MonthMetric(value: String, label: String, modifier: Modifier = Modifier) {
+private fun MonthMetric(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
     val palette = LocalOrbitPalette.current
     Column(modifier) {
         Text(

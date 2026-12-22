@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThemeResolutionTest {
-
     @Test
     fun `la palette suit le theme et le contraste eleve`() {
         assertEquals(DarkOrbitPalette, resolvePalette(darkTheme = true, highContrast = false))
@@ -20,11 +19,12 @@ class ThemeResolutionTest {
     @Test
     fun `les accents dynamiques ne touchent ni fonds ni textes`() {
         val base = resolvePalette(darkTheme = true, highContrast = false)
-        val merged = base.withDynamicAccents(
-            cyan = Color(0xFF00E5FF),
-            violet = Color(0xFFD0BCFF),
-            turquoise = Color(0xFF00C853),
-        )
+        val merged =
+            base.withDynamicAccents(
+                cyan = Color(0xFF00E5FF),
+                violet = Color(0xFFD0BCFF),
+                turquoise = Color(0xFF00C853),
+            )
         assertEquals(Color(0xFF00E5FF), merged.cyan)
         assertEquals(Color(0xFFD0BCFF), merged.violet)
         assertEquals(Color(0xFF00C853), merged.turquoise)

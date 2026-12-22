@@ -22,7 +22,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class RingSemanticsTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -35,13 +34,14 @@ class RingSemanticsTest {
         }
         composeRule.waitForIdle()
 
-        val nodes = composeRule.onAllNodes(
-            SemanticsMatcher("état de progression annoncé") { node ->
-                node.config.getOrNull(SemanticsProperties.StateDescription)
-                    ?.contains("% de l'objectif") == true
-            },
-            useUnmergedTree = true,
-        ).fetchSemanticsNodes()
+        val nodes =
+            composeRule.onAllNodes(
+                SemanticsMatcher("état de progression annoncé") { node ->
+                    node.config.getOrNull(SemanticsProperties.StateDescription)
+                        ?.contains("% de l'objectif") == true
+                },
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes()
         assertEquals(1, nodes.size)
     }
 
@@ -54,12 +54,13 @@ class RingSemanticsTest {
         }
         composeRule.waitForIdle()
 
-        val nodes = composeRule.onAllNodes(
-            SemanticsMatcher("objectif atteint annoncé") { node ->
-                node.config.getOrNull(SemanticsProperties.StateDescription) == "Objectif atteint"
-            },
-            useUnmergedTree = true,
-        ).fetchSemanticsNodes()
+        val nodes =
+            composeRule.onAllNodes(
+                SemanticsMatcher("objectif atteint annoncé") { node ->
+                    node.config.getOrNull(SemanticsProperties.StateDescription) == "Objectif atteint"
+                },
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes()
         assertEquals(1, nodes.size)
     }
 
@@ -74,12 +75,13 @@ class RingSemanticsTest {
         }
         composeRule.waitForIdle()
 
-        val nodes = composeRule.onAllNodes(
-            SemanticsMatcher("anneau toujours décrit") { node ->
-                node.config.getOrNull(SemanticsProperties.StateDescription) != null
-            },
-            useUnmergedTree = true,
-        ).fetchSemanticsNodes()
+        val nodes =
+            composeRule.onAllNodes(
+                SemanticsMatcher("anneau toujours décrit") { node ->
+                    node.config.getOrNull(SemanticsProperties.StateDescription) != null
+                },
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes()
         assertEquals(1, nodes.size)
     }
 
@@ -92,12 +94,13 @@ class RingSemanticsTest {
         }
         composeRule.waitForIdle()
 
-        val nodes = composeRule.onAllNodes(
-            SemanticsMatcher("région vive polie") { node ->
-                node.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite
-            },
-            useUnmergedTree = true,
-        ).fetchSemanticsNodes()
+        val nodes =
+            composeRule.onAllNodes(
+                SemanticsMatcher("région vive polie") { node ->
+                    node.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite
+                },
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes()
         assertEquals(1, nodes.size)
     }
 }

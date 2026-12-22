@@ -10,14 +10,13 @@ import org.junit.Test
  * en mètres quand c'est plus lisible. Aucun séparateur décimal anglais.
  */
 class UnitsConsistencyTest {
-
-    private val NBSP = "\u00A0"
+    private val nbsp = "\u00A0"
 
     @Test
     fun `les pas s affichent sans decimale`() {
-        assertEquals("1${NBSP}234", Fr.number(1_234L))
+        assertEquals("1${nbsp}234", Fr.number(1_234L))
         assertEquals("0", Fr.number(0L))
-        assertEquals("12${NBSP}345", Fr.number(12_345L))
+        assertEquals("12${nbsp}345", Fr.number(12_345L))
         listOf(0L, 7L, 999L, 1_000L, 10_000L, 45_000L).forEach { steps ->
             assertFalse("décimale sur $steps", Fr.number(steps).contains(","))
             assertFalse("point décimal sur $steps", Fr.number(steps).contains("."))
@@ -44,7 +43,7 @@ class UnitsConsistencyTest {
 
     @Test
     fun `l objectif et les pas utilisent le meme format de nombre`() {
-        assertEquals("8${NBSP}000", Fr.number(8_000L))
+        assertEquals("8${nbsp}000", Fr.number(8_000L))
         assertFalse(Fr.number(8_000).contains("8000"))
     }
 }

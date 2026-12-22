@@ -3,15 +3,14 @@ package com.orbit.pedometer
 import android.app.Application
 import android.os.StrictMode
 import com.orbit.pedometer.core.AppContainer
+import com.orbit.pedometer.core.OrbitLog
 import com.orbit.pedometer.sensor.TrackingNotifications
 import com.orbit.pedometer.ui.map.OsmMapStyle
 import okhttp3.OkHttpClient
 import org.maplibre.android.MapLibre
 import org.maplibre.android.module.http.HttpRequestUtil
-import com.orbit.pedometer.core.OrbitLog
 
 class OrbitApplication : Application() {
-
     lateinit var container: AppContainer
         private set
 

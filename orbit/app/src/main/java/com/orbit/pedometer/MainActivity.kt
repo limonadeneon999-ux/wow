@@ -3,13 +3,10 @@ package com.orbit.pedometer
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
-import kotlinx.coroutines.flow.MutableStateFlow
-import com.orbit.pedometer.data.export.EncryptedBackup
-import androidx.compose.foundation.layout.Column
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -23,14 +20,12 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -41,17 +36,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -59,41 +54,42 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.orbit.pedometer.core.AppContainer
+import com.orbit.pedometer.data.export.EncryptedBackup
+import com.orbit.pedometer.domain.Changelog
+import com.orbit.pedometer.domain.Privacy
+import com.orbit.pedometer.location.LocationPermission
+import com.orbit.pedometer.sensor.TrackingStatus
 import com.orbit.pedometer.ui.OrbitEvent
 import com.orbit.pedometer.ui.OrbitViewModel
 import com.orbit.pedometer.ui.components.OrbitBackground
+import com.orbit.pedometer.ui.map.OrbitWalkMap
+import com.orbit.pedometer.ui.map.rememberOnlineState
+import com.orbit.pedometer.ui.navigation.CHANGELOG_ROUTE
+import com.orbit.pedometer.ui.navigation.FOCUS_ROUTE
 import com.orbit.pedometer.ui.navigation.OrbitBottomBar
 import com.orbit.pedometer.ui.navigation.OrbitDestination
-import com.orbit.pedometer.ui.shortcuts.OrbitShortcuts
-import com.orbit.pedometer.ui.navigation.FOCUS_ROUTE
-import com.orbit.pedometer.ui.navigation.CHANGELOG_ROUTE
 import com.orbit.pedometer.ui.navigation.PRIVACY_ROUTE
 import com.orbit.pedometer.ui.navigation.SETTINGS_ROUTE
-import com.orbit.pedometer.domain.Changelog
-import com.orbit.pedometer.domain.Privacy
-import com.orbit.pedometer.ui.screens.ChangelogScreen
-import com.orbit.pedometer.ui.screens.InfoScreen
 import com.orbit.pedometer.ui.navigation.WALK_DETAIL_ROUTE
 import com.orbit.pedometer.ui.navigation.WALK_ROUTE
 import com.orbit.pedometer.ui.screens.AchievementsScreen
-import com.orbit.pedometer.ui.screens.HistoryScreen
+import com.orbit.pedometer.ui.screens.ChangelogScreen
 import com.orbit.pedometer.ui.screens.FocusScreen
+import com.orbit.pedometer.ui.screens.HistoryScreen
 import com.orbit.pedometer.ui.screens.HomeScreen
+import com.orbit.pedometer.ui.screens.InfoScreen
 import com.orbit.pedometer.ui.screens.SettingsScreen
 import com.orbit.pedometer.ui.screens.StatsScreen
-import com.orbit.pedometer.ui.screens.WelcomeScreen
 import com.orbit.pedometer.ui.screens.WalkDetailScreen
 import com.orbit.pedometer.ui.screens.WalkScreen
-import com.orbit.pedometer.ui.map.OrbitWalkMap
-import com.orbit.pedometer.ui.map.rememberOnlineState
+import com.orbit.pedometer.ui.screens.WelcomeScreen
+import com.orbit.pedometer.ui.shortcuts.OrbitShortcuts
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
-import com.orbit.pedometer.location.LocationPermission
-import com.orbit.pedometer.sensor.TrackingStatus
-import kotlinx.coroutines.launch
 import com.orbit.pedometer.ui.theme.OrbitTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-
     private val container: AppContainer
         get() = (application as OrbitApplication).container
 
@@ -119,17 +115,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             val pendingIntent by incomingIntent.collectAsStateWithLifecycle()
-            val darkTheme = when (state.settings.theme) {
-                com.orbit.pedometer.data.prefs.ThemeMode.DARK -> true
-                com.orbit.pedometer.data.prefs.ThemeMode.LIGHT -> false
-                com.orbit.pedometer.data.prefs.ThemeMode.SYSTEM -> isSystemInDarkTheme()
-            }
+            val darkTheme =
+                when (state.settings.theme) {
+                    com.orbit.pedometer.data.prefs.ThemeMode.DARK -> true
+                    com.orbit.pedometer.data.prefs.ThemeMode.LIGHT -> false
+                    com.orbit.pedometer.data.prefs.ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                }
             OrbitTheme(
-                    darkTheme = darkTheme,
-                    highContrast = state.settings.highContrast,
-                    dynamicColor = state.settings.dynamicColor,
-                    forceReduceMotion = state.settings.reduceMotion,
-                ) {
+                darkTheme = darkTheme,
+                highContrast = state.settings.highContrast,
+                dynamicColor = state.settings.dynamicColor,
+                forceReduceMotion = state.settings.reduceMotion,
+            ) {
                 OrbitApp(
                     viewModel = viewModel,
                     state = state,
@@ -190,70 +187,90 @@ private fun OrbitApp(
     val walkRecovered = stringResource(R.string.walk_recovered)
     val prefsReset = stringResource(R.string.reset_prefs_done)
 
-    val notificationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { viewModel.refreshPermissions() }
+    val notificationLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { viewModel.refreshPermissions() }
 
-    val trackingLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) viewModel.clearPermissionDenials() else viewModel.notePermissionDenial()
-        viewModel.refreshPermissions()
-        if (granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    val trackingLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            if (granted) viewModel.clearPermissionDenials() else viewModel.notePermissionDenial()
+            viewModel.refreshPermissions()
+            if (granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
-    }
 
     val walkGpsMessage = stringResource(R.string.walk_gps_denied)
     val walkSensorMessage = stringResource(R.string.walk_sensor_unavailable)
 
-    val locationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (!granted) {
-            scope.launch { snackbarHostState.showSnackbar(walkGpsMessage) }
+    val locationLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            if (!granted) {
+                scope.launch { snackbarHostState.showSnackbar(walkGpsMessage) }
+            }
+            if (pendingWalkStart) {
+                pendingWalkStart = false
+                viewModel.startWalk()
+            }
         }
-        if (pendingWalkStart) {
-            pendingWalkStart = false
-            viewModel.startWalk()
-        }
-    }
 
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv"),
-    ) { uri -> uri?.let { viewModel.exportCsv(context.contentResolver, it) } }
+    val exportLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("text/csv"),
+        ) { uri -> uri?.let { viewModel.exportCsv(context.contentResolver, it) } }
 
-    val exportWalksLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv"),
-    ) { uri -> uri?.let { viewModel.exportWalksCsv(context.contentResolver, it) } }
+    val exportWalksLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("text/csv"),
+        ) { uri -> uri?.let { viewModel.exportWalksCsv(context.contentResolver, it) } }
 
-    val exportJsonLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri -> uri?.let { viewModel.exportJson(context.contentResolver, it) } }
+    val exportJsonLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri -> uri?.let { viewModel.exportJson(context.contentResolver, it) } }
 
-    val exportGpxLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/gpx+xml"),
-    ) { uri -> uri?.let { viewModel.exportGpx(context.contentResolver, it) } }
+    val exportGpxLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/gpx+xml"),
+        ) { uri -> uri?.let { viewModel.exportGpx(context.contentResolver, it) } }
 
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri -> uri?.let { viewModel.importFile(context.contentResolver, it) } }
+    val importLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri -> uri?.let { viewModel.importFile(context.contentResolver, it) } }
 
     var backupUri by remember { mutableStateOf<Uri?>(null) }
     var backupMode by remember { mutableStateOf(BackupMode.NONE) }
 
-    val exportEncryptedLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream"),
-    ) { uri -> uri?.let { backupUri = it; backupMode = BackupMode.EXPORT } }
+    val exportEncryptedLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/octet-stream"),
+        ) { uri ->
+            uri?.let {
+                backupUri = it
+                backupMode = BackupMode.EXPORT
+            }
+        }
 
-    val importEncryptedLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri -> uri?.let { backupUri = it; backupMode = BackupMode.IMPORT } }
+    val importEncryptedLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            uri?.let {
+                backupUri = it
+                backupMode = BackupMode.IMPORT
+            }
+        }
 
-    val journalLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain"),
-    ) { uri -> uri?.let { viewModel.exportSensorJournal(context.contentResolver, it) } }
-
+    val journalLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("text/plain"),
+        ) { uri -> uri?.let { viewModel.exportSensorJournal(context.contentResolver, it) } }
 
     val requestTracking: () -> Unit = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -287,9 +304,10 @@ private fun OrbitApp(
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.onResume()
-        }
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) viewModel.onResume()
+            }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
@@ -354,9 +372,10 @@ private fun OrbitApp(
             NavHost(
                 navController = navController,
                 startDestination = OrbitDestination.HOME.route,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
                 enterTransition = {
                     fadeIn(tween(300)) + slideInVertically(tween(340)) { it / 22 }
                 },
@@ -372,10 +391,11 @@ private fun OrbitApp(
                         onOpenSettings = { navController.navigate(SETTINGS_ROUTE) },
                         onRequestPermission = requestTracking,
                         onOpenSystemSettings = {
-                            val intent = Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null),
-                            )
+                            val intent =
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", context.packageName, null),
+                                )
                             context.startActivity(intent)
                         },
                         onResumeTracking = { viewModel.setPaused(false) },
@@ -383,10 +403,11 @@ private fun OrbitApp(
                         onOpenWalk = { navController.navigate(WALK_ROUTE) },
                         onDismissUpdateBanner = { viewModel.dismissUpdateBanner() },
                         onShareDay = {
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, viewModel.shareText(viewModel.dayShareText()))
-                            }
+                            val send =
+                                Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, viewModel.shareText(viewModel.dayShareText()))
+                                }
                             context.startActivity(
                                 Intent.createChooser(send, context.getString(R.string.share_chooser)),
                             )
@@ -594,4 +615,3 @@ private fun BackupPasswordDialog(
         },
     )
 }
-

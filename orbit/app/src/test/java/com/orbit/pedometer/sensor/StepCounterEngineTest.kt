@@ -3,7 +3,6 @@ package com.orbit.pedometer.sensor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -13,13 +12,15 @@ import java.time.LocalDate
  * comportement réel du capteur TYPE_STEP_COUNTER.
  */
 class StepCounterEngineTest {
-
     private val engine = StepCounterEngine()
     private val day = LocalDate.of(2026, 12, 22)
     private val bootMarker = 1_700_000_000_000L
 
-    private fun reading(value: Float, atMillis: Long, boot: Long = bootMarker) =
-        SensorReading(value = value, eventEpochMillis = atMillis, bootMarker = boot)
+    private fun reading(
+        value: Float,
+        atMillis: Long,
+        boot: Long = bootMarker,
+    ) = SensorReading(value = value, eventEpochMillis = atMillis, bootMarker = boot)
 
     private fun freshState() = TrackerState(day = day)
 
@@ -78,11 +79,12 @@ class StepCounterEngineTest {
     @Test
     fun `redemarrage du telephone detecte par la signature de demarrage`() {
         val first = engine.onReading(freshState(), reading(9_000f, 1_000L), day)
-        val afterReboot = engine.onReading(
-            first.state,
-            reading(15f, 3_600_000L, boot = bootMarker + 3_000_000L),
-            day,
-        )
+        val afterReboot =
+            engine.onReading(
+                first.state,
+                reading(15f, 3_600_000L, boot = bootMarker + 3_000_000L),
+                day,
+            )
 
         assertTrue(afterReboot.sensorReset)
         assertEquals(15L, afterReboot.delta)
@@ -232,11 +234,12 @@ class StepCounterEngineTest {
     @Test
     fun `un redemarrage du telephone marque la journee comme estimee`() {
         val first = engine.onReading(freshState(), reading(9_000f, 1_000L), day)
-        val afterReboot = engine.onReading(
-            first.state,
-            reading(15f, 3_600_000L, boot = bootMarker + 3_000_000L),
-            day,
-        )
+        val afterReboot =
+            engine.onReading(
+                first.state,
+                reading(15f, 3_600_000L, boot = bootMarker + 3_000_000L),
+                day,
+            )
 
         assertTrue(afterReboot.sensorReset)
         assertTrue(afterReboot.state.approximateToday)
@@ -255,11 +258,12 @@ class StepCounterEngineTest {
     fun `un rattrapage massif apres une journee ecoulee est signale comme estime`() {
         val evening = engine.onReading(freshState(), reading(1_000f, 1_000L), day)
         val nextDay = day.plusDays(1)
-        val resume = engine.onReading(
-            evening.state,
-            reading(2_500f, 1_000L + 20L * 60L * 60L * 1_000L),
-            nextDay,
-        )
+        val resume =
+            engine.onReading(
+                evening.state,
+                reading(2_500f, 1_000L + 20L * 60L * 60L * 1_000L),
+                nextDay,
+            )
 
         assertEquals(1, resume.closedDays.size)
         assertEquals(1_500L, resume.delta)
@@ -271,11 +275,12 @@ class StepCounterEngineTest {
     fun `une reprise matinale avec quelques pas reste exacte`() {
         val evening = engine.onReading(freshState(), reading(1_000f, 1_000L), day)
         val nextDay = day.plusDays(1)
-        val morning = engine.onReading(
-            evening.state,
-            reading(1_040f, 1_000L + 9L * 60L * 60L * 1_000L),
-            nextDay,
-        )
+        val morning =
+            engine.onReading(
+                evening.state,
+                reading(1_040f, 1_000L + 9L * 60L * 60L * 1_000L),
+                nextDay,
+            )
 
         assertEquals(40L, morning.delta)
         assertFalse(morning.approximate)

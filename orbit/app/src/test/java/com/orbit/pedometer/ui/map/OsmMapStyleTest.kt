@@ -11,7 +11,6 @@ import org.junit.Test
  * aucun préchargement.
  */
 class OsmMapStyleTest {
-
     @Test
     fun `le style affiche l'attribution obligatoire`() {
         assertTrue(OsmMapStyle.build(dark = true).contains(OsmMapStyle.ATTRIBUTION))

@@ -8,102 +8,123 @@ data class ChangelogEntry(
 
 /** Journal des versions, embarqué dans l'application (aucun accès réseau). */
 object Changelog {
-
-    val entries: List<ChangelogEntry> = listOf(
-        ChangelogEntry(
-            version = "1.10.0",
-            date = "2026-12-22",
-            items = listOf(
-                "Marche automatique : démarrage sur cadence réelle, pause et reprise seules.",
-                "Mode économie pendant une marche longue, avec alerte optionnelle.",
-                "Marches : nom personnalisé, cadence moyenne et mini-carte du tracé.",
-                "Sauvegarde chiffrée (AES-GCM + PBKDF2) exportable et réimportable.",
-                "Étiquettes de journée : travail, vacances, maladie, repos, déplacement.",
-                "Zoom sur la semaine et comparaison honnête de deux journées.",
-                "Palier des 10 000 pas, réussites réparties par mois.",
-                "Contrôle croisé compteur/détecteur et journal de capteur en debug.",
-                "Bannière de mise à jour et escalade quand une permission est refusée.",
-                "TalkBack : descriptions sur tous les graphiques, dont l'anneau et le calendrier.",
+    val entries: List<ChangelogEntry> =
+        listOf(
+            ChangelogEntry(
+                version = "1.11.0",
+                date = "2026-12-22",
+                items =
+                    listOf(
+                        "Accueil lisible à 200 % de police : en-tête empilé, tuiles pleine largeur.",
+                        "Raccourcis d'historique sur une seule ligne, libellés raccourcis.",
+                        "Captures de référence des sept écrans, régénérées par les tests.",
+                        "Style Kotlin unique (ktlint) et couverture mesurée à chaque compilation.",
+                        "Contrôle des licences et des vulnérabilités connues à chaque poussée.",
+                        "Historique des versions généré depuis les commits réels.",
+                    ),
             ),
-        ),
-        ChangelogEntry(
-            version = "1.9.10",
-            date = "2026-12-22",
-            items = listOf(
-                "Import d'une sauvegarde CSV ou JSON, avec lignes ignorées comptées.",
-                "Export JSON et export GPX des tracés réellement enregistrés.",
-                "Plafond de l'historique et rétention désormais réglables à l'écran.",
-                "Entretien de la base : intégrité, purge et compactage en un geste.",
-                "Objectif du jour conservé même quand le capteur envoie de nouveaux pas.",
-                "Curseur de longueur de foulée : écritures regroupées, disque épargné.",
-                "Lecture de capteur aberrante traitée en remise à zéro, jamais additionnée.",
-                "Tests : migrations Room 1→4, kill du service, Import/Export, paysage.",
+            ChangelogEntry(
+                version = "1.10.0",
+                date = "2026-12-22",
+                items =
+                    listOf(
+                        "Marche automatique : démarrage sur cadence réelle, pause et reprise seules.",
+                        "Mode économie pendant une marche longue, avec alerte optionnelle.",
+                        "Marches : nom personnalisé, cadence moyenne et mini-carte du tracé.",
+                        "Sauvegarde chiffrée (AES-GCM + PBKDF2) exportable et réimportable.",
+                        "Étiquettes de journée : travail, vacances, maladie, repos, déplacement.",
+                        "Zoom sur la semaine et comparaison honnête de deux journées.",
+                        "Palier des 10 000 pas, réussites réparties par mois.",
+                        "Contrôle croisé compteur/détecteur et journal de capteur en debug.",
+                        "Bannière de mise à jour et escalade quand une permission est refusée.",
+                        "TalkBack : descriptions sur tous les graphiques, dont l'anneau et le calendrier.",
+                    ),
             ),
-        ),
-        ChangelogEntry(
-            version = "1.9.9",
-            date = "2026-12-22",
-            items = listOf(
-                "Mode focus plein écran, accessible depuis l'accueil.",
-                "Notification : suspendre une heure et ouvrir les statistiques.",
-                "Heure du bilan du soir réglable ; aucun rappel si l'objectif est atteint.",
-                "Widget : série de jours, thème clair ou sombre, actions directes.",
-                "Widget rafraîchi dès le changement de jour, sans attendre un pas.",
-                "Paramètres : capteur réellement utilisé, affiché sans jargon.",
-                "Profil de démarrage (baseline profile) empaqueté dans l'APK.",
-                "Release minifiée avec R8, APK et AAB signés, CI GitHub Actions.",
+            ChangelogEntry(
+                version = "1.9.10",
+                date = "2026-12-22",
+                items =
+                    listOf(
+                        "Import d'une sauvegarde CSV ou JSON, avec lignes ignorées comptées.",
+                        "Export JSON et export GPX des tracés réellement enregistrés.",
+                        "Plafond de l'historique et rétention désormais réglables à l'écran.",
+                        "Entretien de la base : intégrité, purge et compactage en un geste.",
+                        "Objectif du jour conservé même quand le capteur envoie de nouveaux pas.",
+                        "Curseur de longueur de foulée : écritures regroupées, disque épargné.",
+                        "Lecture de capteur aberrante traitée en remise à zéro, jamais additionnée.",
+                        "Tests : migrations Room 1→4, kill du service, Import/Export, paysage.",
+                    ),
             ),
-        ),
-        ChangelogEntry(
-            version = "1.9.8",
-            date = "2026-12-22",
-            items = listOf(
-                "Politique de confidentialité consultable hors ligne.",
-                "Journal des versions intégré à l'application.",
-                "Accueil : fraîcheur de la dernière mesure et durée de la pause.",
-                "Paramètres : espace utilisé, empreinte de l'APK installé.",
-                "Avertissement lorsque Android bloque les notifications.",
-                "Historique paginé et import groupé en une seule transaction.",
-                "Moyenne mobile et annotation du record sur les graphiques.",
+            ChangelogEntry(
+                version = "1.9.9",
+                date = "2026-12-22",
+                items =
+                    listOf(
+                        "Mode focus plein écran, accessible depuis l'accueil.",
+                        "Notification : suspendre une heure et ouvrir les statistiques.",
+                        "Heure du bilan du soir réglable ; aucun rappel si l'objectif est atteint.",
+                        "Widget : série de jours, thème clair ou sombre, actions directes.",
+                        "Widget rafraîchi dès le changement de jour, sans attendre un pas.",
+                        "Paramètres : capteur réellement utilisé, affiché sans jargon.",
+                        "Profil de démarrage (baseline profile) empaqueté dans l'APK.",
+                        "Release minifiée avec R8, APK et AAB signés, CI GitHub Actions.",
+                    ),
             ),
-        ),
-        ChangelogEntry(
-            version = "1.9.7",
-            date = "2026-12-22",
-            items = listOf(
-                "Rattrapage inter-journées volumineux désormais signalé comme estimé.",
-                "Totaux d'historique calculés en O(log n) sur les longues périodes.",
-                "Carte « Licences et sources » avec attribution OpenStreetMap.",
-                "Réinitialisation des préférences sans effacer les pas.",
-                "Mode strict activé en debug pour détecter les accès disque du fil principal.",
+            ChangelogEntry(
+                version = "1.9.8",
+                date = "2026-12-22",
+                items =
+                    listOf(
+                        "Politique de confidentialité consultable hors ligne.",
+                        "Journal des versions intégré à l'application.",
+                        "Accueil : fraîcheur de la dernière mesure et durée de la pause.",
+                        "Paramètres : espace utilisé, empreinte de l'APK installé.",
+                        "Avertissement lorsque Android bloque les notifications.",
+                        "Historique paginé et import groupé en une seule transaction.",
+                        "Moyenne mobile et annotation du record sur les graphiques.",
+                    ),
             ),
-        ),
-        ChangelogEntry(
-            version = "1.9.6",
-            date = "2026-12-21",
-            items = listOf(
-                "Écran de bienvenue au premier lancement.",
-                "Garde-fous des préférences vérifiés (bornes, thème inconnu).",
+            ChangelogEntry(
+                version = "1.9.7",
+                date = "2026-12-22",
+                items =
+                    listOf(
+                        "Rattrapage inter-journées volumineux désormais signalé comme estimé.",
+                        "Totaux d'historique calculés en O(log n) sur les longues périodes.",
+                        "Carte « Licences et sources » avec attribution OpenStreetMap.",
+                        "Réinitialisation des préférences sans effacer les pas.",
+                        "Mode strict activé en debug pour détecter les accès disque du fil principal.",
+                    ),
             ),
-        ),
-        ChangelogEntry(
-            version = "1.9.5",
-            date = "2026-12-20",
-            items = listOf(
-                "Filtre de période 7 / 30 / 90 jours sur les graphiques.",
-                "Réussites réinitialisables depuis les paramètres.",
-                "Résumé de diagnostic copiable, sans donnée personnelle.",
+            ChangelogEntry(
+                version = "1.9.6",
+                date = "2026-12-21",
+                items =
+                    listOf(
+                        "Écran de bienvenue au premier lancement.",
+                        "Garde-fous des préférences vérifiés (bornes, thème inconnu).",
+                    ),
             ),
-        ),
-        ChangelogEntry(
-            version = "1.9.0",
-            date = "2026-12-18",
-            items = listOf(
-                "Raccourcis, tuile des réglages rapides et couleurs du système.",
-                "Thème Material You optionnel sans perdre l'identité ORBIT.",
+            ChangelogEntry(
+                version = "1.9.5",
+                date = "2026-12-20",
+                items =
+                    listOf(
+                        "Filtre de période 7 / 30 / 90 jours sur les graphiques.",
+                        "Réussites réinitialisables depuis les paramètres.",
+                        "Résumé de diagnostic copiable, sans donnée personnelle.",
+                    ),
             ),
-        ),
-    )
+            ChangelogEntry(
+                version = "1.9.0",
+                date = "2026-12-18",
+                items =
+                    listOf(
+                        "Raccourcis, tuile des réglages rapides et couleurs du système.",
+                        "Thème Material You optionnel sans perdre l'identité ORBIT.",
+                    ),
+            ),
+        )
 
     fun latest(): ChangelogEntry = entries.first()
 }

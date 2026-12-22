@@ -17,8 +17,9 @@ data class StorageInfo(
 }
 
 /** Taille lisible en français : octets, Ko, Mo, avec une décimale au-delà de 1 Ko. */
-fun formatFileSize(bytes: Long): String = when {
-    bytes < 1_024L -> "$bytes o"
-    bytes < 1_048_576L -> "${Fr.decimal(bytes / 1_024.0)} Ko"
-    else -> "${Fr.decimal(bytes / 1_048_576.0)} Mo"
-}
+fun formatFileSize(bytes: Long): String =
+    when {
+        bytes < 1_024L -> "$bytes o"
+        bytes < 1_048_576L -> "${Fr.decimal(bytes / 1_024.0)} Ko"
+        else -> "${Fr.decimal(bytes / 1_048_576.0)} Mo"
+    }

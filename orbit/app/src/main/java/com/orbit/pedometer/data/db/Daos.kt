@@ -22,7 +22,10 @@ interface DayRecordDao {
 
     /** Page d'historique, du plus récent au plus ancien (affichage paginé). */
     @Query("SELECT * FROM day_records ORDER BY date DESC LIMIT :limit OFFSET :offset")
-    suspend fun page(limit: Int, offset: Int): List<DayRecordEntity>
+    suspend fun page(
+        limit: Int,
+        offset: Int,
+    ): List<DayRecordEntity>
 
     @Query("SELECT COUNT(*) FROM day_records")
     suspend fun count(): Int
@@ -74,7 +77,10 @@ interface WalkSessionDao {
     suspend fun deleteByStartedAt(startedAt: Long)
 
     @Query("UPDATE walk_sessions SET title = :title WHERE id = :id")
-    suspend fun rename(id: Long, title: String?)
+    suspend fun rename(
+        id: Long,
+        title: String?,
+    )
 
     @Query("DELETE FROM walk_sessions WHERE id = :id")
     suspend fun deleteById(id: Long)

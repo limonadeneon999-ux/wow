@@ -6,17 +6,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticsTest {
-
     @Test
     fun `le resume decrit la version et l etat du suivi`() {
-        val text = Diagnostics.summary(
-            versionName = "1.9.4",
-            versionCode = 15,
-            sdkInt = 35,
-            device = "Google Pixel 8",
-            status = TrackingStatus.ACTIVE,
-            daysTracked = 12,
-        )
+        val text =
+            Diagnostics.summary(
+                versionName = "1.9.4",
+                versionCode = 15,
+                sdkInt = 35,
+                device = "Google Pixel 8",
+                status = TrackingStatus.ACTIVE,
+                daysTracked = 12,
+            )
 
         assertTrue(text.contains("1.9.4 (15)"))
         assertTrue(text.contains("API 35"))

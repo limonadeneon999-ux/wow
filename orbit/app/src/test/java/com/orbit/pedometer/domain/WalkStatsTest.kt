@@ -9,7 +9,6 @@ import org.junit.Test
 import java.time.LocalDate
 
 class WalkStatsTest {
-
     private fun walk(
         id: Long,
         meters: Double,
@@ -55,23 +54,25 @@ class WalkStatsTest {
 
     @Test
     fun `une marche trop courte ne sert pas de reference de vitesse`() {
-        val stats = WalkStats(
-            listOf(
-                walk(1, 900.0, 2),
-                walk(2, 900.0, 20),
-            ),
-        )
+        val stats =
+            WalkStats(
+                listOf(
+                    walk(1, 900.0, 2),
+                    walk(2, 900.0, 20),
+                ),
+            )
         assertEquals(2L, stats.bestSpeedWalk?.id)
     }
 
     @Test
     fun `une marche trop courte en distance ne sert pas de reference`() {
-        val stats = WalkStats(
-            listOf(
-                walk(1, 40.0, 12),
-                walk(2, 600.0, 12),
-            ),
-        )
+        val stats =
+            WalkStats(
+                listOf(
+                    walk(1, 40.0, 12),
+                    walk(2, 600.0, 12),
+                ),
+            )
         assertEquals(2L, stats.bestSpeedWalk?.id)
     }
 
@@ -83,8 +84,11 @@ class WalkStatsTest {
 }
 
 class WeeklyComparisonTest {
-
-    private fun day(offsetFromToday: Long, steps: Long, today: LocalDate) = DaySteps(
+    private fun day(
+        offsetFromToday: Long,
+        steps: Long,
+        today: LocalDate,
+    ) = DaySteps(
         date = today.minusDays(offsetFromToday),
         steps = steps,
         goal = 10_000,
@@ -103,12 +107,13 @@ class WeeklyComparisonTest {
 
     @Test
     fun `la progression compare les sept derniers jours aux sept precedents`() {
-        val days = listOf(
-            day(0, 10_000, today),
-            day(1, 10_000, today),
-            day(8, 5_000, today),
-            day(9, 5_000, today),
-        )
+        val days =
+            listOf(
+                day(0, 10_000, today),
+                day(1, 10_000, today),
+                day(8, 5_000, today),
+                day(9, 5_000, today),
+            )
         val stats = HistoryStats(days, today)
         assertEquals(20_000L, stats.weekTotal)
         assertEquals(10_000L, stats.previousWeekTotal)
@@ -118,20 +123,22 @@ class WeeklyComparisonTest {
 
     @Test
     fun `une baisse est exprimee en negatif`() {
-        val days = listOf(
-            day(0, 2_500, today),
-            day(7, 5_000, today),
-        )
+        val days =
+            listOf(
+                day(0, 2_500, today),
+                day(7, 5_000, today),
+            )
         val stats = HistoryStats(days, today)
         assertEquals(-50, stats.weekDeltaPercent)
     }
 
     @Test
     fun `les journees hors fenetre ne comptent pas`() {
-        val days = listOf(
-            day(0, 1_000, today),
-            day(14, 99_000, today),
-        )
+        val days =
+            listOf(
+                day(0, 1_000, today),
+                day(14, 99_000, today),
+            )
         val stats = HistoryStats(days, today)
         assertEquals(1_000L, stats.weekTotal)
         assertEquals(0L, stats.previousWeekTotal)

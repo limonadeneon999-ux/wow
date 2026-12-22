@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class StorageInfoTest {
-
     @Test
     fun `la taille totale additionne base et brouillons`() {
         val info = StorageInfo(days = 42, databaseBytes = 12_000L, draftBytes = 3_000L)

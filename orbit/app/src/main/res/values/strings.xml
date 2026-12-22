@@ -445,8 +445,8 @@
     <string name="day_summary_copied">Résumé copié</string>
     <string name="achievements_sort_near">Proches d\'abord</string>
     <string name="achievements_near_count">%1$d presque débloquées</string>
-    <string name="history_quick_week">Cette semaine</string>
-    <string name="history_quick_month">Ce mois</string>
+    <string name="history_quick_week">Semaine</string>
+    <string name="history_quick_month">Mois</string>
     <string name="history_today_shortcut">Aujourd\'hui</string>
     <string name="markers_records_month">Records battus ce mois</string>
     <string name="markers_total">Depuis le début</string>
@@ -461,7 +461,7 @@
     <string name="faq_a4">Non. Tout reste dans la mémoire locale de l\'application. Aucun compte, aucune publicité, aucun envoi automatique.</string>
     <string name="faq_q5">Comment sauvegarder mes données ?</string>
     <string name="faq_a5">Paramètres → Exporter en CSV enregistre un fichier lisible dans vos documents, avec une ligne par journée.</string>
-    <string name="history_quick_year">Cette année</string>
+    <string name="history_quick_year">Année</string>
     <string name="record_badge">Record personnel</string>
     <string name="achievement_near">Presque</string>
     <string name="stride_reset">Rétablir %1$s m</string>

@@ -5,21 +5,27 @@ Cocher uniquement avec la sortie de commande correspondante.
 ## Compilation
 
 - [x] `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL
+- [x] `./gradlew :app:assembleRelease` → BUILD SUCCESSFUL (R8, clé locale)
+- [x] `./gradlew :app:bundleRelease` → AAB produit
 - [x] `zipalign -c 4 app-debug.apk` → OK
 - [x] `apksigner verify app-debug.apk` → schéma v2 valide
 - [x] `sha256sum -c dist/SHA256SUMS` → OK
 
 ## Tests
 
-- [x] `./gradlew :app:testDebugUnitTest --rerun` → 0 échec, 0 ignoré
+- [x] `./gradlew :app:testDebugUnitTest` → 590 tests, 85 classes, 0 échec, 0 ignoré
 - [x] Audits statiques (`StaticAuditTest`) : aucune alarme, aucun verrou, journal muet
 - [x] Audit d'interface 411 × 914 dp, polices 1,3× et 2,0×, deux thèmes
 
 ## Qualité
 
-- [x] `./gradlew :app:lintDebug` → 0 erreur
+- [x] `./gradlew :app:ktlintCheck` → 0 violation
+- [x] `./gradlew :app:jacocoDebugCoverage` → 75,6 % lignes, 70,1 % instructions (seuils 65 % / 62 %)
+- [x] `python3 tools/check-licenses.py` → 127 modules, 0 licence inconnue
+- [x] `python3 tools/osv-scan.py` → 127 modules, 0 vulnérabilité connue
+- [x] `./gradlew :app:lintDebug` → 0 erreur (144 avertissements non bloquants)
 - [x] Aucune permission inutilisée (voir `TECHNIQUE.md`)
-- [x] Aucune donnée fictive en production (aucun jeu de démonstration compilé)
+- [x] Aucune donnée fictive en production (`StaticAuditTest`, `DemoMode` supprimé)
 
 ## Documentation
 
@@ -37,3 +43,23 @@ Cocher uniquement avec la sortie de commande correspondante.
 - [ ] Fluidité mesurée (`gfxinfo`)
 
 Ces trois points restent ouverts et sont déclarés comme tels.
+
+## Revue 1.11.0 — 22 décembre 2026
+
+Commandes exécutées et sorties citées dans `docs/RAPPORT-1.11.0.md` :
+
+- `testDebugUnitTest` : 590 tests / 85 classes / 0 échec.
+- `ktlintCheck` : 0 violation. `lintDebug` : 0 erreur, 144 avertissements.
+- `jacocoDebugCoverage` : 75,6 % lignes, 70,1 % instructions, 51,0 % branches.
+- `check-licenses.py` : 127 modules, 123 Apache-2.0, 4 BSD-2-Clause.
+- `osv-scan.py` : 127 modules, aucune vulnérabilité connue.
+- `build-apk.sh debug` et `release`, `bundleRelease` : BUILD SUCCESSFUL.
+- `verify-apk.sh` sur les deux APK : archive valide, signature v2.
+- `zipalign -c 4` : OK pour debug et release. `sha256sum -c dist/SHA256SUMS` : 3 OK.
+- Captures : 7 écrans régénérés (`docs/captures/`).
+
+Restent ouverts, car ils exigent un appareil : tests matériels A–F de
+`TEST-MATERIEL.md`, batterie sur 24 h, macrobenchmark de démarrage, fluidité.
+
+Signé : revue effectuée sur les artefacts de `dist/` le 22 décembre 2026
+(version 1.11.0, versionCode 23).

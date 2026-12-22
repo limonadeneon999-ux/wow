@@ -19,7 +19,6 @@ class BackupCryptoException(message: String, cause: Throwable? = null) : Excepti
  * Le mot de passe n'est jamais conservé : sans lui, le fichier est illisible.
  */
 object EncryptedBackup {
-
     const val EXTENSION = "orbitenc"
     const val DEFAULT_ITERATIONS = 150_000
 
@@ -32,8 +31,7 @@ object EncryptedBackup {
     private const val MIN_PASSWORD = 8
     private val random = SecureRandom()
 
-    fun isEncrypted(blob: ByteArray): Boolean =
-        blob.size > MAGIC.size + 8 && MAGIC.indices.all { blob[it] == MAGIC[it] }
+    fun isEncrypted(blob: ByteArray): Boolean = blob.size > MAGIC.size + 8 && MAGIC.indices.all { blob[it] == MAGIC[it] }
 
     fun encrypt(
         plain: ByteArray,
@@ -53,7 +51,10 @@ object EncryptedBackup {
         return header + encrypted
     }
 
-    fun decrypt(blob: ByteArray, password: CharArray): ByteArray {
+    fun decrypt(
+        blob: ByteArray,
+        password: CharArray,
+    ): ByteArray {
         if (!isEncrypted(blob)) {
             throw BackupCryptoException("Ce fichier n'est pas une sauvegarde ORBIT chiffrée.")
         }
@@ -86,7 +87,11 @@ object EncryptedBackup {
 
     fun fileName(date: java.time.LocalDate): String = "orbit-sauvegarde-$date.$EXTENSION"
 
-    private fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {
+    private fun deriveKey(
+        password: CharArray,
+        salt: ByteArray,
+        iterations: Int,
+    ): SecretKeySpec {
         val spec = PBEKeySpec(password, salt, iterations, KEY_BITS)
         val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
         val raw = factory.generateSecret(spec).encoded
@@ -94,14 +99,18 @@ object EncryptedBackup {
         return SecretKeySpec(raw, "AES")
     }
 
-    private fun intBytes(value: Int): ByteArray = byteArrayOf(
-        (value ushr 24).toByte(),
-        (value ushr 16).toByte(),
-        (value ushr 8).toByte(),
-        value.toByte(),
-    )
+    private fun intBytes(value: Int): ByteArray =
+        byteArrayOf(
+            (value ushr 24).toByte(),
+            (value ushr 16).toByte(),
+            (value ushr 8).toByte(),
+            value.toByte(),
+        )
 
-    private fun readInt(blob: ByteArray, offset: Int): Int =
+    private fun readInt(
+        blob: ByteArray,
+        offset: Int,
+    ): Int =
         ((blob[offset].toInt() and 0xFF) shl 24) or
             ((blob[offset + 1].toInt() and 0xFF) shl 16) or
             ((blob[offset + 2].toInt() and 0xFF) shl 8) or

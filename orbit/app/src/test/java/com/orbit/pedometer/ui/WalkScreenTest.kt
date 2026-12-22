@@ -23,13 +23,16 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h914dp-xxhdpi")
 class WalkScreenTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
-    private fun render(snapshot: WalkSnapshot, recent: List<WalkRecord> = emptyList(), locationGranted: Boolean = true) {
+    private fun render(
+        snapshot: WalkSnapshot,
+        recent: List<WalkRecord> = emptyList(),
+        locationGranted: Boolean = true,
+    ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             OrbitTheme(darkTheme = true) {
@@ -54,19 +57,20 @@ class WalkScreenTest {
 
     @Test
     fun `le resume affiche les mesures reelles de la marche`() {
-        val record = WalkRecord(
-            id = 7,
-            startedAtMillis = 1_700_000_000_000,
-            endedAtMillis = 1_700_000_600_000,
-            steps = 1_200,
-            distanceMeters = 900.0,
-            durationMillis = 600_000,
-            averageSpeedMps = 1.5,
-            route = listOf(GeoPoint(45.5, -73.6), GeoPoint(45.501, -73.6)),
-            movingMillis = 500_000,
-            maxSpeedMps = 1.9,
-            usedGps = true,
-        )
+        val record =
+            WalkRecord(
+                id = 7,
+                startedAtMillis = 1_700_000_000_000,
+                endedAtMillis = 1_700_000_600_000,
+                steps = 1_200,
+                distanceMeters = 900.0,
+                durationMillis = 600_000,
+                averageSpeedMps = 1.5,
+                route = listOf(GeoPoint(45.5, -73.6), GeoPoint(45.501, -73.6)),
+                movingMillis = 500_000,
+                maxSpeedMps = 1.9,
+                usedGps = true,
+            )
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             OrbitTheme(darkTheme = true) {
@@ -110,21 +114,23 @@ class WalkScreenTest {
 
     @Test
     fun `une marche active affiche chrono distance pas et vitesses`() {
-        val snapshot = WalkSnapshot(
-            active = true,
-            startedAtMillis = 0L,
-            elapsedMillis = 754_000L,
-            steps = 1_200L,
-            distanceMeters = 850.0,
-            currentSpeedMps = 1.3,
-            averageSpeedMps = 1.1,
-            route = listOf(
-                GeoPoint(45.5000, -73.6000),
-                GeoPoint(45.5002, -73.6000),
-                GeoPoint(45.5004, -73.6000),
-            ),
-            usingGps = true,
-        )
+        val snapshot =
+            WalkSnapshot(
+                active = true,
+                startedAtMillis = 0L,
+                elapsedMillis = 754_000L,
+                steps = 1_200L,
+                distanceMeters = 850.0,
+                currentSpeedMps = 1.3,
+                averageSpeedMps = 1.1,
+                route =
+                    listOf(
+                        GeoPoint(45.5000, -73.6000),
+                        GeoPoint(45.5002, -73.6000),
+                        GeoPoint(45.5004, -73.6000),
+                    ),
+                usingGps = true,
+            )
         render(snapshot)
 
         composeRule.onNodeWithText(WalkMath.formatDuration(754_000L)).assertIsDisplayed()
@@ -154,16 +160,17 @@ class WalkScreenTest {
 
     @Test
     fun `les marches passees sont listees`() {
-        val record = WalkRecord(
-            id = 1,
-            startedAtMillis = 1_766_400_000_000L,
-            endedAtMillis = 1_766_401_200_000L,
-            steps = 1_500,
-            distanceMeters = 1_125.0,
-            durationMillis = 1_200_000L,
-            averageSpeedMps = 0.94,
-            route = listOf(GeoPoint(45.5, -73.6), GeoPoint(45.5002, -73.6)),
-        )
+        val record =
+            WalkRecord(
+                id = 1,
+                startedAtMillis = 1_766_400_000_000L,
+                endedAtMillis = 1_766_401_200_000L,
+                steps = 1_500,
+                distanceMeters = 1_125.0,
+                durationMillis = 1_200_000L,
+                averageSpeedMps = 0.94,
+                route = listOf(GeoPoint(45.5, -73.6), GeoPoint(45.5002, -73.6)),
+            )
         render(WalkSnapshot(), recent = listOf(record))
         composeRule.onNodeWithText(
             context.getString(

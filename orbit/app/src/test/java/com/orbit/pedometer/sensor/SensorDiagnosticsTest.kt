@@ -2,14 +2,11 @@ package com.orbit.pedometer.sensor
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Arbitrage des capteurs, refus de permission répété et journal de diagnostic. */
 class SensorDiagnosticsTest {
-
     @Test
     fun `le compteur gagne quand les deux capteurs existent`() {
         val decision = SensorArbitration.decide(hasCounter = true, hasDetector = true)
@@ -34,7 +31,4 @@ class SensorDiagnosticsTest {
         assertFalse(decision.trusted)
         assertTrue(decision.note.contains("Aucun capteur"))
     }
-
-
-
 }

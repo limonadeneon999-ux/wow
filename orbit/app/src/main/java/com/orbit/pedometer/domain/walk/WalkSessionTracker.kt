@@ -14,7 +14,6 @@ package com.orbit.pedometer.domain.walk
  *   inventée.
  */
 class WalkSessionTracker(private val strideMeters: Double) {
-
     private var startedAt = 0L
     private var pausedAccumulated = 0L
     private var pauseStartedAt: Long? = null
@@ -32,13 +31,17 @@ class WalkSessionTracker(private val strideMeters: Double) {
     private var active = false
 
     private var movingMillis = 0L
+
     /** Dernier instant déjà crédité comme « en mouvement » (jamais deux fois). */
     private var lastCreditAt: Long? = null
     private var lastAccuracy = 0f
     private var resyncs = 0
     private var lastStepAt = 0L
 
-    fun start(nowMillis: Long, currentTotalSteps: Long) {
+    fun start(
+        nowMillis: Long,
+        currentTotalSteps: Long,
+    ) {
         startedAt = nowMillis
         pausedAccumulated = 0L
         pauseStartedAt = null
@@ -59,7 +62,10 @@ class WalkSessionTracker(private val strideMeters: Double) {
     }
 
     /** Le podomètre fournit un total cumulé du jour : on ne garde que le delta. */
-    fun pushSteps(totalSteps: Long, nowMillis: Long) {
+    fun pushSteps(
+        totalSteps: Long,
+        nowMillis: Long,
+    ) {
         if (!active) return
         if (pauseStartedAt != null) {
             // Les pas faits pendant la pause ne font pas partie de la marche :
@@ -148,7 +154,10 @@ class WalkSessionTracker(private val strideMeters: Double) {
      * crédit. Le GPS et les pas décrivent les mêmes secondes : sans ce garde-fou
      * le temps en mouvement pouvait dépasser la durée réelle de la marche.
      */
-    private fun creditMovement(untilMillis: Long, capMillis: Long) {
+    private fun creditMovement(
+        untilMillis: Long,
+        capMillis: Long,
+    ) {
         val from = lastCreditAt
         if (from == null) {
             lastCreditAt = untilMillis
@@ -170,12 +179,13 @@ class WalkSessionTracker(private val strideMeters: Double) {
         val distance = if (gpsDistance >= GPS_MIN_DISTANCE_METERS) gpsDistance else steps * strideMeters
         val average = if (elapsed >= 1_000L) distance / (elapsed / 1000.0) else 0.0
         val last = lastAccepted
-        val speed = when {
-            pauseStartedAt != null -> 0.0
-            last != null && nowMillis - last.timeMillis > GPS_TIMEOUT_MS -> 0.0
-            usingGps -> smoothedSpeed
-            else -> stepSpeed(nowMillis)
-        }
+        val speed =
+            when {
+                pauseStartedAt != null -> 0.0
+                last != null && nowMillis - last.timeMillis > GPS_TIMEOUT_MS -> 0.0
+                usingGps -> smoothedSpeed
+                else -> stepSpeed(nowMillis)
+            }
         return WalkSnapshot(
             active = active,
             paused = pauseStartedAt != null,

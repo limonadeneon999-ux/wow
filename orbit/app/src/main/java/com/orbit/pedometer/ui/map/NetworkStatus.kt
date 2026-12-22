@@ -30,23 +30,25 @@ fun rememberOnlineState(context: Context): State<Boolean> {
         if (manager == null) {
             onDispose { }
         } else {
-            val callback = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    state.value = true
-                }
+            val callback =
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        state.value = true
+                    }
 
-                override fun onLost(network: Network) {
-                    state.value = isOnline(context)
-                }
+                    override fun onLost(network: Network) {
+                        state.value = isOnline(context)
+                    }
 
-                override fun onCapabilitiesChanged(
-                    network: Network,
-                    capabilities: NetworkCapabilities,
-                ) {
-                    state.value = capabilities
-                        .hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    override fun onCapabilitiesChanged(
+                        network: Network,
+                        capabilities: NetworkCapabilities,
+                    ) {
+                        state.value =
+                            capabilities
+                                .hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    }
                 }
-            }
             runCatching { manager.registerDefaultNetworkCallback(callback) }
             onDispose { runCatching { manager.unregisterNetworkCallback(callback) } }
         }

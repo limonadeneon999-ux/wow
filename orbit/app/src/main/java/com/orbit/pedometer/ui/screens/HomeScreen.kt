@@ -4,19 +4,21 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -32,21 +34,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.traversalIndex
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.R
@@ -65,9 +66,9 @@ import com.orbit.pedometer.ui.components.MilestoneRow
 import com.orbit.pedometer.ui.components.OrbitButton
 import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.components.OrbitRing
-import com.orbit.pedometer.ui.components.Shockwave
 import com.orbit.pedometer.ui.components.OrbitWordmark
 import com.orbit.pedometer.ui.components.SectionHeader
+import com.orbit.pedometer.ui.components.Shockwave
 import com.orbit.pedometer.ui.components.StatTile
 import com.orbit.pedometer.ui.components.StreakPill
 import com.orbit.pedometer.ui.components.ThinProgress
@@ -107,19 +108,21 @@ fun HomeScreen(
     }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             OrbitWordmark(Modifier.weight(1f))
             IconButton(
                 onClick = onOpenFocus,
-                modifier = Modifier
-                    .size(48.dp)
-                    .semantics { contentDescription = focusLabel },
+                modifier =
+                    Modifier
+                        .size(48.dp)
+                        .semantics { contentDescription = focusLabel },
             ) {
                 Text(
                     text = "⛶",
@@ -144,17 +147,30 @@ fun HomeScreen(
         }
 
         Spacer(Modifier.height(10.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.semantics { traversalIndex = 0f },
-        ) {
-            Text(
-                text = "${Insights.greeting(state.hour)} · ${Fr.longDate(state.today)}",
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.cyan.copy(alpha = 0.9f),
-                modifier = Modifier.weight(1f),
-            )
-            StreakPill(days = state.stats.currentStreak())
+        // À 200 % de police, la pastille ne tient plus à côté de la date : on empile
+        // plutôt que de laisser le texte passer sous la pastille.
+        val stackedHeader = LocalDensity.current.fontScale >= 1.5f
+        Column(modifier = Modifier.semantics { traversalIndex = 0f }) {
+            if (stackedHeader) {
+                Text(
+                    text = "${Insights.greeting(state.hour)} · ${Fr.longDate(state.today)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.cyan.copy(alpha = 0.9f),
+                )
+                Spacer(Modifier.height(6.dp))
+                StreakPill(days = state.stats.currentStreak())
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${Insights.greeting(state.hour)} · ${Fr.longDate(state.today)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.cyan.copy(alpha = 0.9f),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    StreakPill(days = state.stats.currentStreak())
+                }
+            }
         }
         Spacer(Modifier.height(6.dp))
         Text(
@@ -197,42 +213,45 @@ fun HomeScreen(
         }
 
         when (state.trackingStatus) {
-            TrackingStatus.PERMISSION_REQUIRED -> InfoBanner(
-                title = stringResource(R.string.permission_title),
-                body = com.orbit.pedometer.domain.PermissionEscalation.message(state.permissionAction),
-                icon = Icons.Filled.Warning,
-                action = {
-                    Column {
+            TrackingStatus.PERMISSION_REQUIRED ->
+                InfoBanner(
+                    title = stringResource(R.string.permission_title),
+                    body = com.orbit.pedometer.domain.PermissionEscalation.message(state.permissionAction),
+                    icon = Icons.Filled.Warning,
+                    action = {
+                        Column {
+                            OrbitButton(
+                                text = stringResource(R.string.permission_action),
+                                onClick = onRequestPermission,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OrbitButton(
+                                text = stringResource(R.string.permission_settings),
+                                onClick = onOpenSystemSettings,
+                                filled = false,
+                            )
+                        }
+                    },
+                )
+            TrackingStatus.SENSOR_UNAVAILABLE ->
+                InfoBanner(
+                    title = stringResource(R.string.sensor_missing_title),
+                    body = stringResource(R.string.sensor_missing_body),
+                    icon = Icons.Filled.Warning,
+                )
+            TrackingStatus.PAUSED ->
+                InfoBanner(
+                    title = stringResource(R.string.paused_title),
+                    body = stringResource(R.string.paused_body),
+                    icon = Icons.Filled.Warning,
+                    accent = palette.cyan,
+                    action = {
                         OrbitButton(
-                            text = stringResource(R.string.permission_action),
-                            onClick = onRequestPermission,
+                            text = stringResource(R.string.resume_tracking),
+                            onClick = onResumeTracking,
                         )
-                        Spacer(Modifier.height(8.dp))
-                        OrbitButton(
-                            text = stringResource(R.string.permission_settings),
-                            onClick = onOpenSystemSettings,
-                            filled = false,
-                        )
-                    }
-                },
-            )
-            TrackingStatus.SENSOR_UNAVAILABLE -> InfoBanner(
-                title = stringResource(R.string.sensor_missing_title),
-                body = stringResource(R.string.sensor_missing_body),
-                icon = Icons.Filled.Warning,
-            )
-            TrackingStatus.PAUSED -> InfoBanner(
-                title = stringResource(R.string.paused_title),
-                body = stringResource(R.string.paused_body),
-                icon = Icons.Filled.Warning,
-                accent = palette.cyan,
-                action = {
-                    OrbitButton(
-                        text = stringResource(R.string.resume_tracking),
-                        onClick = onResumeTracking,
-                    )
-                },
-            )
+                    },
+                )
             TrackingStatus.ACTIVE -> Unit
         }
 
@@ -241,18 +260,20 @@ fun HomeScreen(
         }
 
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
             OrbitRing(
                 steps = state.todaySteps,
                 goal = state.goal,
                 celebrate = celebrate,
-                modifier = Modifier
-                    .fillMaxWidth(0.96f)
-                    .aspectRatio(1f),
+                modifier =
+                    Modifier
+                        .fillMaxWidth(0.96f)
+                        .aspectRatio(1f),
             )
         }
 
@@ -260,10 +281,11 @@ fun HomeScreen(
 
         if (state.milestoneReached) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp, bottom = 6.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp, bottom = 6.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -287,11 +309,12 @@ fun HomeScreen(
         ) {
             if (state.goalReached) {
                 Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(palette.turquoise.copy(alpha = 0.14f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    modifier =
+                        Modifier
+                            .clip(CircleShape)
+                            .background(palette.turquoise.copy(alpha = 0.14f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GlyphIcon(Glyph.CHECK, palette.turquoise, Modifier.size(14.dp), strokeWidth = 2.2f)
@@ -304,10 +327,11 @@ fun HomeScreen(
                 }
             } else {
                 Text(
-                    text = stringResource(
-                        R.string.goal_caption_remaining,
-                        Fr.number(Insights.remainingToGoal(state.todaySteps, state.goal)),
-                    ),
+                    text =
+                        stringResource(
+                            R.string.goal_caption_remaining,
+                            Fr.number(Insights.remainingToGoal(state.todaySteps, state.goal)),
+                        ),
                     style = MaterialTheme.typography.labelLarge,
                     color = palette.textSecondary,
                 )
@@ -326,29 +350,54 @@ fun HomeScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile(
-                value = Fr.kilometers(state.distanceKm),
-                label = stringResource(R.string.distance_label),
-                glyph = { tint -> GlyphIcon(Glyph.ROUTE, tint) },
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                value = Fr.minutes(state.activeMinutes),
-                label = stringResource(R.string.active_time_label),
-                glyph = { tint -> GlyphIcon(Glyph.CLOCK, tint) },
-                accent = palette.violet,
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                value = "${(state.progress * 100f).roundToInt()} %",
-                label = stringResource(R.string.goal_label),
-                glyph = { tint -> GlyphIcon(Glyph.TARGET, tint) },
-                accent = palette.turquoise,
-                modifier = Modifier.weight(1f),
-            )
+        // Trois tuiles côte à côte ne tiennent pas à 200 % de police : on empile.
+        if (LocalDensity.current.fontScale >= 1.5f) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile(
+                    value = Fr.kilometers(state.distanceKm),
+                    label = stringResource(R.string.distance_label),
+                    glyph = { tint -> GlyphIcon(Glyph.ROUTE, tint) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                StatTile(
+                    value = Fr.minutes(state.activeMinutes),
+                    label = stringResource(R.string.active_time_label),
+                    glyph = { tint -> GlyphIcon(Glyph.CLOCK, tint) },
+                    accent = palette.violet,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                StatTile(
+                    value = "${(state.progress * 100f).roundToInt()} %",
+                    label = stringResource(R.string.goal_label),
+                    glyph = { tint -> GlyphIcon(Glyph.TARGET, tint) },
+                    accent = palette.turquoise,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatTile(
+                    value = Fr.kilometers(state.distanceKm),
+                    label = stringResource(R.string.distance_label),
+                    glyph = { tint -> GlyphIcon(Glyph.ROUTE, tint) },
+                    modifier = Modifier.weight(1f),
+                )
+                StatTile(
+                    value = Fr.minutes(state.activeMinutes),
+                    label = stringResource(R.string.active_time_label),
+                    glyph = { tint -> GlyphIcon(Glyph.CLOCK, tint) },
+                    accent = palette.violet,
+                    modifier = Modifier.weight(1f),
+                )
+                StatTile(
+                    value = "${(state.progress * 100f).roundToInt()} %",
+                    label = stringResource(R.string.goal_label),
+                    glyph = { tint -> GlyphIcon(Glyph.TARGET, tint) },
+                    accent = palette.turquoise,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
-
 
         Spacer(Modifier.height(8.dp))
         Text(
@@ -391,23 +440,25 @@ fun HomeScreen(
                 val difference = ((state.todaySteps - average) / average * 100.0).roundToInt()
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = when {
-                        difference > 0 -> stringResource(R.string.vs_average_more, difference)
-                        difference < 0 -> stringResource(R.string.vs_average_less, -difference)
-                        else -> stringResource(R.string.vs_average_same)
-                    },
+                    text =
+                        when {
+                            difference > 0 -> stringResource(R.string.vs_average_more, difference)
+                            difference < 0 -> stringResource(R.string.vs_average_less, -difference)
+                            else -> stringResource(R.string.vs_average_same)
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted,
                 )
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = when (val delta = state.stats.weekDeltaPercent) {
-                    null -> stringResource(R.string.week_no_previous)
-                    in 1..Int.MAX_VALUE -> stringResource(R.string.week_vs_previous_more, delta)
-                    in Int.MIN_VALUE..-1 -> stringResource(R.string.week_vs_previous_less, -delta)
-                    else -> stringResource(R.string.week_vs_previous_same)
-                },
+                text =
+                    when (val delta = state.stats.weekDeltaPercent) {
+                        null -> stringResource(R.string.week_no_previous)
+                        in 1..Int.MAX_VALUE -> stringResource(R.string.week_vs_previous_more, delta)
+                        in Int.MIN_VALUE..-1 -> stringResource(R.string.week_vs_previous_less, -delta)
+                        else -> stringResource(R.string.week_vs_previous_same)
+                    },
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textMuted,
             )
@@ -426,9 +477,10 @@ fun HomeScreen(
                 color = palette.textMuted,
             )
             Spacer(Modifier.height(14.dp))
-            val grid = remember(state.stats.days, state.today) {
-                Insights.constancy(state.stats.days, state.today)
-            }
+            val grid =
+                remember(state.stats.days, state.today) {
+                    Insights.constancy(state.stats.days, state.today)
+                }
             ConstancyGrid(grid = grid)
             if (state.stats.daysTracked == 0) {
                 Spacer(Modifier.height(10.dp))
@@ -464,15 +516,16 @@ fun HomeScreen(
         Spacer(Modifier.height(14.dp))
 
         val context = LocalContext.current
-        val summaryText = remember(state.today, state.todaySteps, state.goal, state.distanceKm) {
-            Insights.dailySummaryText(
-                date = state.today,
-                steps = state.todaySteps,
-                goal = state.goal,
-                distanceKm = state.distanceKm,
-                streak = state.stats.currentStreak(),
-            )
-        }
+        val summaryText =
+            remember(state.today, state.todaySteps, state.goal, state.distanceKm) {
+                Insights.dailySummaryText(
+                    date = state.today,
+                    steps = state.todaySteps,
+                    goal = state.goal,
+                    distanceKm = state.distanceKm,
+                    streak = state.stats.currentStreak(),
+                )
+            }
         OrbitCard {
             SectionHeader(title = stringResource(R.string.day_summary_title))
             Spacer(Modifier.height(10.dp))
@@ -480,10 +533,11 @@ fun HomeScreen(
                 OrbitButton(
                     text = stringResource(R.string.day_summary_share),
                     onClick = {
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, summaryText)
-                        }
+                        val intent =
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, summaryText)
+                            }
                         context.startActivity(Intent.createChooser(intent, null))
                     },
                     modifier = Modifier.weight(1f),
@@ -514,15 +568,17 @@ fun HomeScreen(
                 val span = (next - previous).coerceAtLeast(1L)
                 Spacer(Modifier.height(14.dp))
                 ThinProgress(
-                    progress = ((state.todaySteps - previous).toFloat() / span.toFloat())
-                        .coerceIn(0f, 1f),
+                    progress =
+                        ((state.todaySteps - previous).toFloat() / span.toFloat())
+                            .coerceIn(0f, 1f),
                 )
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                text = state.nextMilestone?.let {
-                    stringResource(R.string.milestones_next, Fr.number(it))
-                } ?: stringResource(R.string.milestones_all),
+                text =
+                    state.nextMilestone?.let {
+                        stringResource(R.string.milestones_next, Fr.number(it))
+                    } ?: stringResource(R.string.milestones_all),
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textMuted,
                 textAlign = TextAlign.Start,
@@ -534,5 +590,4 @@ fun HomeScreen(
 }
 
 @Composable
-private fun streakLabel(days: Int): String =
-    if (days <= 1) stringResource(R.string.streak_day, days) else stringResource(R.string.streak_days, days)
+private fun streakLabel(days: Int): String = if (days <= 1) stringResource(R.string.streak_day, days) else stringResource(R.string.streak_days, days)

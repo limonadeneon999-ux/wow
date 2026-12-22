@@ -19,7 +19,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class OrbitShortcutsTest {
-
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     @Test
@@ -52,10 +51,11 @@ class OrbitShortcutsTest {
 
     @Test
     fun `la tuile de reglages rapides est declaree et protegee`() {
-        val resolved = context.packageManager.queryIntentServices(
-            Intent("android.service.quicksettings.action.QS_TILE"),
-            PackageManager.GET_META_DATA,
-        )
+        val resolved =
+            context.packageManager.queryIntentServices(
+                Intent("android.service.quicksettings.action.QS_TILE"),
+                PackageManager.GET_META_DATA,
+            )
         val tile = resolved.firstOrNull { it.serviceInfo.name == PauseTileService::class.java.name }
         assertTrue("tuile non déclarée", tile != null)
         assertEquals(

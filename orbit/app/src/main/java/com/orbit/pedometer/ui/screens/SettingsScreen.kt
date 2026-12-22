@@ -1,16 +1,16 @@
 package com.orbit.pedometer.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Build
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,14 +18,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -38,35 +37,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import android.content.ClipData
-import android.content.ClipboardManager
-import androidx.compose.ui.platform.LocalContext
-import com.orbit.pedometer.sensor.SensorLabel
-import com.orbit.pedometer.domain.Diagnostics
-import com.orbit.pedometer.domain.formatFileSize
-import com.orbit.pedometer.domain.Licence
-import com.orbit.pedometer.domain.Licences
 import com.orbit.pedometer.BuildConfig
 import com.orbit.pedometer.R
 import com.orbit.pedometer.data.prefs.MapMode
 import com.orbit.pedometer.data.prefs.ThemeMode
 import com.orbit.pedometer.data.prefs.UserSettings
+import com.orbit.pedometer.domain.Diagnostics
 import com.orbit.pedometer.domain.Distance
 import com.orbit.pedometer.domain.Fr
+import com.orbit.pedometer.domain.Licence
+import com.orbit.pedometer.domain.Licences
 import com.orbit.pedometer.domain.formatFileSize
+import com.orbit.pedometer.sensor.SensorLabel
 import com.orbit.pedometer.sensor.TrackingStatus
 import com.orbit.pedometer.ui.OrbitUiState
 import com.orbit.pedometer.ui.components.Divider
@@ -76,7 +71,6 @@ import com.orbit.pedometer.ui.components.OrbitButton
 import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.components.OrbitIconButton
 import com.orbit.pedometer.ui.components.SectionHeader
-import com.orbit.pedometer.ui.components.OrbitSegmented
 import com.orbit.pedometer.ui.components.SegmentedControl
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import kotlin.math.roundToInt
@@ -124,10 +118,11 @@ fun SettingsScreen(
     val settings = state.settings
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -186,11 +181,12 @@ fun SettingsScreen(
                     onSetGoal(rounded)
                 },
                 valueRange = 500f..30_000f,
-                colors = SliderDefaults.colors(
-                    thumbColor = palette.cyan,
-                    activeTrackColor = palette.cyan,
-                    inactiveTrackColor = palette.ringTrack,
-                ),
+                colors =
+                    SliderDefaults.colors(
+                        thumbColor = palette.cyan,
+                        activeTrackColor = palette.cyan,
+                        inactiveTrackColor = palette.ringTrack,
+                    ),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(5_000, 8_000, 10_000, 12_500).forEach { preset ->
@@ -257,11 +253,12 @@ fun SettingsScreen(
             SectionHeader(title = stringResource(R.string.settings_theme_section))
             Spacer(Modifier.height(12.dp))
             SegmentedControl(
-                options = listOf(
-                    ThemeMode.DARK to stringResource(R.string.theme_dark),
-                    ThemeMode.LIGHT to stringResource(R.string.theme_light),
-                    ThemeMode.SYSTEM to stringResource(R.string.theme_system),
-                ),
+                options =
+                    listOf(
+                        ThemeMode.DARK to stringResource(R.string.theme_dark),
+                        ThemeMode.LIGHT to stringResource(R.string.theme_light),
+                        ThemeMode.SYSTEM to stringResource(R.string.theme_system),
+                    ),
                 selected = settings.theme,
                 onSelect = onSetTheme,
             )
@@ -279,10 +276,11 @@ fun SettingsScreen(
             SectionHeader(title = stringResource(R.string.settings_map_mode))
             Spacer(Modifier.height(12.dp))
             SegmentedControl(
-                options = listOf(
-                    MapMode.MAP to stringResource(R.string.map_mode_map),
-                    MapMode.RADAR to stringResource(R.string.map_mode_radar),
-                ),
+                options =
+                    listOf(
+                        MapMode.MAP to stringResource(R.string.map_mode_map),
+                        MapMode.RADAR to stringResource(R.string.map_mode_radar),
+                    ),
                 selected = settings.mapMode,
                 onSelect = onSetMapMode,
             )
@@ -314,10 +312,11 @@ fun SettingsScreen(
             )
             Divider()
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 10.dp)
-                    .semantics(mergeDescendants = true) {},
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp)
+                        .semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -421,10 +420,11 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = stringResource(
-                        R.string.stride_goal_preview,
-                        Fr.kilometers(Distance.kilometers(settings.dailyGoal.toLong(), settings.strideMeters)),
-                    ),
+                    text =
+                        stringResource(
+                            R.string.stride_goal_preview,
+                            Fr.kilometers(Distance.kilometers(settings.dailyGoal.toLong(), settings.strideMeters)),
+                        ),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted,
                 )
@@ -433,11 +433,12 @@ fun SettingsScreen(
                 value = settings.strideMeters.toFloat(),
                 onValueChange = { onSetStride((it * 100f).roundToInt() / 100.0) },
                 valueRange = Distance.MIN_STRIDE_METERS.toFloat()..Distance.MAX_STRIDE_METERS.toFloat(),
-                colors = SliderDefaults.colors(
-                    thumbColor = palette.violet,
-                    activeTrackColor = palette.violet,
-                    inactiveTrackColor = palette.ringTrack,
-                ),
+                colors =
+                    SliderDefaults.colors(
+                        thumbColor = palette.violet,
+                        activeTrackColor = palette.violet,
+                        inactiveTrackColor = palette.ringTrack,
+                    ),
             )
             Text(
                 text = stringResource(R.string.settings_stride_hint),
@@ -447,10 +448,11 @@ fun SettingsScreen(
             if (settings.strideMeters != Distance.DEFAULT_STRIDE_METERS) {
                 Spacer(Modifier.height(10.dp))
                 OrbitButton(
-                    text = stringResource(
-                        R.string.stride_reset,
-                        Fr.decimal(Distance.DEFAULT_STRIDE_METERS, 2),
-                    ),
+                    text =
+                        stringResource(
+                            R.string.stride_reset,
+                            Fr.decimal(Distance.DEFAULT_STRIDE_METERS, 2),
+                        ),
                     onClick = { onSetStride(Distance.DEFAULT_STRIDE_METERS) },
                     filled = false,
                 )
@@ -539,11 +541,12 @@ fun SettingsScreen(
             ActionRow(
                 glyph = Glyph.CALENDAR,
                 title = stringResource(R.string.settings_retention_label),
-                subtitle = if (settings.retentionYears == 0) {
-                    stringResource(R.string.settings_retention_unlimited)
-                } else {
-                    stringResource(R.string.settings_retention_years, settings.retentionYears)
-                },
+                subtitle =
+                    if (settings.retentionYears == 0) {
+                        stringResource(R.string.settings_retention_unlimited)
+                    } else {
+                        stringResource(R.string.settings_retention_years, settings.retentionYears)
+                    },
                 tint = palette.cyan,
                 onClick = {
                     val options = UserSettings.RETENTION_OPTIONS
@@ -555,11 +558,12 @@ fun SettingsScreen(
             ActionRow(
                 glyph = Glyph.CALENDAR,
                 title = stringResource(R.string.settings_storage_label),
-                subtitle = if (settings.maxStoredDays == 0) {
-                    stringResource(R.string.settings_storage_unlimited)
-                } else {
-                    stringResource(R.string.settings_storage_cap_days, settings.maxStoredDays)
-                },
+                subtitle =
+                    if (settings.maxStoredDays == 0) {
+                        stringResource(R.string.settings_storage_unlimited)
+                    } else {
+                        stringResource(R.string.settings_storage_cap_days, settings.maxStoredDays)
+                    },
                 tint = palette.cyan,
                 onClick = {
                     val options = UserSettings.STORAGE_OPTIONS
@@ -607,20 +611,22 @@ fun SettingsScreen(
             val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
             var diagnosticCopied by remember { mutableStateOf(false) }
             OrbitButton(
-                text = if (diagnosticCopied) {
-                    stringResource(R.string.diagnostics_copied)
-                } else {
-                    stringResource(R.string.diagnostics_copy)
-                },
+                text =
+                    if (diagnosticCopied) {
+                        stringResource(R.string.diagnostics_copied)
+                    } else {
+                        stringResource(R.string.diagnostics_copy)
+                    },
                 onClick = {
-                    val text = Diagnostics.summary(
-                        versionName = BuildConfig.VERSION_NAME,
-                        versionCode = BuildConfig.VERSION_CODE,
-                        sdkInt = Build.VERSION.SDK_INT,
-                        device = "${Build.MANUFACTURER} ${Build.MODEL}",
-                        status = state.trackingStatus,
-                        daysTracked = state.stats.daysTracked,
-                    )
+                    val text =
+                        Diagnostics.summary(
+                            versionName = BuildConfig.VERSION_NAME,
+                            versionCode = BuildConfig.VERSION_CODE,
+                            sdkInt = Build.VERSION.SDK_INT,
+                            device = "${Build.MANUFACTURER} ${Build.MODEL}",
+                            status = state.trackingStatus,
+                            daysTracked = state.stats.daysTracked,
+                        )
                     clipboard?.setPrimaryClip(ClipData.newPlainText("ORBIT", text))
                     diagnosticCopied = true
                 },
@@ -628,11 +634,12 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = stringResource(
-                    R.string.storage_summary,
-                    state.storage.days,
-                    formatFileSize(state.storage.totalBytes),
-                ),
+                text =
+                    stringResource(
+                        R.string.storage_summary,
+                        state.storage.days,
+                        formatFileSize(state.storage.totalBytes),
+                    ),
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textSecondary,
             )
@@ -776,12 +783,13 @@ private fun StepButton(
 ) {
     val palette = LocalOrbitPalette.current
     Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(palette.surfaceHigh)
-            .clickable(role = Role.Button, enabled = enabled, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
+        modifier =
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(palette.surfaceHigh)
+                .clickable(role = Role.Button, enabled = enabled, onClick = onClick)
+                .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -794,15 +802,20 @@ private fun StepButton(
 }
 
 @Composable
-private fun PresetChip(value: Int, selected: Boolean, onClick: () -> Unit) {
+private fun PresetChip(
+    value: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     val palette = LocalOrbitPalette.current
     Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) palette.cyan.copy(alpha = 0.16f) else Color.Transparent)
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 7.dp),
+        modifier =
+            Modifier
+                .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (selected) palette.cyan.copy(alpha = 0.16f) else Color.Transparent)
+                .clickable(role = Role.RadioButton, onClick = onClick)
+                .padding(horizontal = 11.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -823,9 +836,10 @@ private fun HourRow(
 ) {
     val palette = LocalOrbitPalette.current
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -843,9 +857,10 @@ private fun HourRow(
             text = "%02d h".format(hour),
             style = MaterialTheme.typography.titleMedium,
             color = palette.cyan,
-            modifier = Modifier
-                .padding(horizontal = 10.dp)
-                .semantics { stateDescription = "%02d h".format(hour) },
+            modifier =
+                Modifier
+                    .padding(horizontal = 10.dp)
+                    .semantics { stateDescription = "%02d h".format(hour) },
         )
         StepButton(
             symbol = "+",
@@ -867,11 +882,12 @@ private fun ToggleRow(
     // Toute la ligne bascule l'interrupteur : TalkBack annonce alors le libellé
     // avec l'état, au lieu d'un « interrupteur » muet.
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+                .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -883,12 +899,13 @@ private fun ToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = palette.onAccent,
-                checkedTrackColor = palette.cyan,
-                uncheckedThumbColor = palette.textMuted,
-                uncheckedTrackColor = palette.surfaceHigh,
-            ),
+            colors =
+                SwitchDefaults.colors(
+                    checkedThumbColor = palette.onAccent,
+                    checkedTrackColor = palette.cyan,
+                    uncheckedThumbColor = palette.textMuted,
+                    uncheckedTrackColor = palette.surfaceHigh,
+                ),
         )
     }
 }
@@ -927,18 +944,20 @@ private fun ActionRow(
 ) {
     val palette = LocalOrbitPalette.current
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(tint.copy(alpha = 0.14f)),
+            modifier =
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(tint.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
             GlyphIcon(glyph, tint, Modifier.size(17.dp))
@@ -953,7 +972,11 @@ private fun ActionRow(
 }
 
 @Composable
-private fun AboutBlock(glyph: Glyph, title: String, body: String) {
+private fun AboutBlock(
+    glyph: Glyph,
+    title: String,
+    body: String,
+) {
     val palette = LocalOrbitPalette.current
     Row(verticalAlignment = Alignment.Top) {
         GlyphIcon(glyph, palette.cyan, Modifier.padding(top = 2.dp).size(16.dp))
@@ -967,23 +990,28 @@ private fun AboutBlock(glyph: Glyph, title: String, body: String) {
 }
 
 @Composable
-private fun sensorStatusLabel(status: TrackingStatus): String = when (status) {
-    TrackingStatus.ACTIVE -> stringResource(R.string.sensor_status_active)
-    TrackingStatus.PAUSED -> stringResource(R.string.sensor_status_paused)
-    TrackingStatus.PERMISSION_REQUIRED -> stringResource(R.string.sensor_status_permission)
-    TrackingStatus.SENSOR_UNAVAILABLE -> stringResource(R.string.sensor_status_missing)
-}
+private fun sensorStatusLabel(status: TrackingStatus): String =
+    when (status) {
+        TrackingStatus.ACTIVE -> stringResource(R.string.sensor_status_active)
+        TrackingStatus.PAUSED -> stringResource(R.string.sensor_status_paused)
+        TrackingStatus.PERMISSION_REQUIRED -> stringResource(R.string.sensor_status_permission)
+        TrackingStatus.SENSOR_UNAVAILABLE -> stringResource(R.string.sensor_status_missing)
+    }
 
 /** Question dépliable : la réponse n'est affichée qu'après un appui explicite. */
 @Composable
-private fun FaqRow(question: String, answer: String) {
+private fun FaqRow(
+    question: String,
+    answer: String,
+) {
     val palette = LocalOrbitPalette.current
     var expanded by remember { mutableStateOf(false) }
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { expanded = !expanded }
-            .padding(vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

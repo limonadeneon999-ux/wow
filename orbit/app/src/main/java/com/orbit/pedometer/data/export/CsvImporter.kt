@@ -9,7 +9,6 @@ import java.time.LocalDate
  * jamais remplacée par une valeur inventée.
  */
 object CsvImporter {
-
     data class Result(val days: List<DaySteps>, val rejected: List<String>)
 
     fun parse(content: String): Result {

@@ -9,7 +9,6 @@ import java.time.LocalDate
  * neutre — jamais une valeur inventée qui ressemblerait à une mesure.
  */
 object JsonCodec {
-
     const val FORMAT = "orbit.pas"
     const val VERSION = 1
 
@@ -42,30 +41,34 @@ object JsonCodec {
      * Tout ce qui ne correspond pas est compté comme rejeté, jamais deviné.
      */
     fun decode(content: String): Result {
-        val format = Regex("\"format\"\\s*:\\s*\"([^\"]+)\"").find(content)
-            ?.groupValues?.get(1)
+        val format =
+            Regex("\"format\"\\s*:\\s*\"([^\"]+)\"").find(content)
+                ?.groupValues?.get(1)
         if (format != FORMAT) return Result(emptyList(), 1)
-        val arrayText = Regex("\"journees\"\\s*:\\s*\\[(.*)]", RegexOption.DOT_MATCHES_ALL)
-            .find(content)?.groupValues?.get(1) ?: return Result(emptyList(), 1)
+        val arrayText =
+            Regex("\"journees\"\\s*:\\s*\\[(.*)]", RegexOption.DOT_MATCHES_ALL)
+                .find(content)?.groupValues?.get(1) ?: return Result(emptyList(), 1)
 
         val days = ArrayList<DaySteps>()
         var rejected = 0
         OBJECT.findAll(arrayText).forEach { match ->
             val item = match.value
-            val date = stringField(item, "date")
-                ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val date =
+                stringField(item, "date")
+                    ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             val steps = numberField(item, "pas")?.takeIf { it >= 0L }
             if (date == null || steps == null) {
                 rejected++
                 return@forEach
             }
-            days += DaySteps(
-                date = date,
-                steps = steps,
-                goal = numberField(item, "objectif")?.toInt()?.coerceAtLeast(0) ?: 0,
-                activeMillis = (numberField(item, "minutesActives") ?: 0L).coerceAtLeast(0L) * 60_000L,
-                approximate = boolField(item, "estimation"),
-            )
+            days +=
+                DaySteps(
+                    date = date,
+                    steps = steps,
+                    goal = numberField(item, "objectif")?.toInt()?.coerceAtLeast(0) ?: 0,
+                    activeMillis = (numberField(item, "minutesActives") ?: 0L).coerceAtLeast(0L) * 60_000L,
+                    approximate = boolField(item, "estimation"),
+                )
         }
         return Result(days, rejected)
     }
@@ -73,14 +76,20 @@ object JsonCodec {
     private val OBJECT = Regex("\\{[^{}]*}")
     private val FLAG = Regex("\"(\\w+)\"\\s*:\\s*true")
 
-    private fun stringField(item: String, key: String): String? =
-        Regex("\"$key\"\\s*:\\s*\"([^\"]*)\"").find(item)?.groupValues?.get(1)
+    private fun stringField(
+        item: String,
+        key: String,
+    ): String? = Regex("\"$key\"\\s*:\\s*\"([^\"]*)\"").find(item)?.groupValues?.get(1)
 
-    private fun numberField(item: String, key: String): Long? =
-        Regex("\"$key\"\\s*:\\s*(-?\\d+)").find(item)?.groupValues?.get(1)?.toLongOrNull()
+    private fun numberField(
+        item: String,
+        key: String,
+    ): Long? = Regex("\"$key\"\\s*:\\s*(-?\\d+)").find(item)?.groupValues?.get(1)?.toLongOrNull()
 
-    private fun boolField(item: String, key: String): Boolean =
-        FLAG.findAll(item).any { it.groupValues[1] == key }
+    private fun boolField(
+        item: String,
+        key: String,
+    ): Boolean = FLAG.findAll(item).any { it.groupValues[1] == key }
 
     fun suggestedName(date: LocalDate): String = "orbit-pas-$date.json"
 }

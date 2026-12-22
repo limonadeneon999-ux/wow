@@ -24,7 +24,6 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class WalkDraftStoreTest {
-
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private lateinit var store: WalkDraftStore
 

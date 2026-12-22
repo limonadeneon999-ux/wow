@@ -12,7 +12,6 @@ import java.io.OutputStream
  * donnée n'est écrite en production, aucune position n'y figure.
  */
 object SensorJournal {
-
     const val FILE_NAME = "sensor-journal.log"
     private const val MAX_BYTES = 256 * 1024
 
@@ -20,7 +19,10 @@ object SensorJournal {
 
     fun file(context: Context): File = File(context.filesDir, FILE_NAME)
 
-    fun record(context: Context, line: String) {
+    fun record(
+        context: Context,
+        line: String,
+    ) {
         if (!isAvailable()) return
         runCatching {
             val target = file(context)
@@ -30,7 +32,10 @@ object SensorJournal {
     }
 
     /** Copie le journal vers un flux choisi par l'utilisateur ; renvoie le nombre de lignes. */
-    fun export(context: Context, out: OutputStream): Int {
+    fun export(
+        context: Context,
+        out: OutputStream,
+    ): Int {
         if (!isAvailable()) return 0
         val target = file(context)
         if (!target.exists()) return 0

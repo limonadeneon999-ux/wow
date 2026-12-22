@@ -20,8 +20,24 @@ import kotlin.math.sin
 
 /** Jeu de pictogrammes dessinés à la main, cohérent avec l'identité ORBIT. */
 enum class Glyph {
-    HOME, STATS, HISTORY, ACHIEVEMENTS,
-    ROUTE, CLOCK, TARGET, STAR, CALENDAR, EXPORT, IMPORT, TRASH, INFO, CHECK, PAUSE, PLAY, FLAME, RESET,
+    HOME,
+    STATS,
+    HISTORY,
+    ACHIEVEMENTS,
+    ROUTE,
+    CLOCK,
+    TARGET,
+    STAR,
+    CALENDAR,
+    EXPORT,
+    IMPORT,
+    TRASH,
+    INFO,
+    CHECK,
+    PAUSE,
+    PLAY,
+    FLAME,
+    RESET,
 }
 
 @Composable
@@ -46,24 +62,26 @@ fun GlyphIcon(
                     size = Size(15.2f * unit, 15.2f * unit),
                     style = stroke,
                 )
-                val head = Path().apply {
-                    moveTo(19.6f * unit, 3.2f * unit)
-                    lineTo(19.6f * unit, 8.4f * unit)
-                    lineTo(14.4f * unit, 8.4f * unit)
-                }
+                val head =
+                    Path().apply {
+                        moveTo(19.6f * unit, 3.2f * unit)
+                        lineTo(19.6f * unit, 8.4f * unit)
+                        lineTo(14.4f * unit, 8.4f * unit)
+                    }
                 drawPath(head, tint, style = stroke)
             }
             Glyph.FLAME -> {
-                val flame = Path().apply {
-                    moveTo(12f * unit, 3.2f * unit)
-                    cubicTo(15.2f * unit, 7.6f * unit, 17.6f * unit, 10.6f * unit, 17.6f * unit, 14f * unit)
-                    cubicTo(17.6f * unit, 18.2f * unit, 15f * unit, 20.6f * unit, 12f * unit, 20.6f * unit)
-                    cubicTo(9f * unit, 20.6f * unit, 6.4f * unit, 18.2f * unit, 6.4f * unit, 14f * unit)
-                    cubicTo(6.4f * unit, 11.4f * unit, 7.9f * unit, 9.4f * unit, 9.4f * unit, 7.9f * unit)
-                    cubicTo(9.7f * unit, 10.1f * unit, 10.7f * unit, 11.2f * unit, 11.9f * unit, 11.6f * unit)
-                    cubicTo(11.5f * unit, 8.9f * unit, 11.5f * unit, 5.8f * unit, 12f * unit, 3.2f * unit)
-                    close()
-                }
+                val flame =
+                    Path().apply {
+                        moveTo(12f * unit, 3.2f * unit)
+                        cubicTo(15.2f * unit, 7.6f * unit, 17.6f * unit, 10.6f * unit, 17.6f * unit, 14f * unit)
+                        cubicTo(17.6f * unit, 18.2f * unit, 15f * unit, 20.6f * unit, 12f * unit, 20.6f * unit)
+                        cubicTo(9f * unit, 20.6f * unit, 6.4f * unit, 18.2f * unit, 6.4f * unit, 14f * unit)
+                        cubicTo(6.4f * unit, 11.4f * unit, 7.9f * unit, 9.4f * unit, 9.4f * unit, 7.9f * unit)
+                        cubicTo(9.7f * unit, 10.1f * unit, 10.7f * unit, 11.2f * unit, 11.9f * unit, 11.6f * unit)
+                        cubicTo(11.5f * unit, 8.9f * unit, 11.5f * unit, 5.8f * unit, 12f * unit, 3.2f * unit)
+                        close()
+                    }
                 drawPath(flame, tint)
             }
             Glyph.HOME -> {
@@ -104,27 +122,35 @@ fun GlyphIcon(
             }
             Glyph.ACHIEVEMENTS -> drawStar(tint, filled = strokeWidth > 2f, stroke = stroke, unit = unit)
             Glyph.ROUTE -> {
-                val path = Path().apply {
-                    moveTo(4f * unit, 18f * unit)
-                    cubicTo(
-                        9f * unit, 18f * unit,
-                        9f * unit, 7f * unit,
-                        14f * unit, 7f * unit,
-                    )
-                    cubicTo(
-                        18f * unit, 7f * unit,
-                        18f * unit, 14f * unit,
-                        20f * unit, 14f * unit,
-                    )
-                }
+                val path =
+                    Path().apply {
+                        moveTo(4f * unit, 18f * unit)
+                        cubicTo(
+                            9f * unit,
+                            18f * unit,
+                            9f * unit,
+                            7f * unit,
+                            14f * unit,
+                            7f * unit,
+                        )
+                        cubicTo(
+                            18f * unit,
+                            7f * unit,
+                            18f * unit,
+                            14f * unit,
+                            20f * unit,
+                            14f * unit,
+                        )
+                    }
                 drawPath(
                     path = path,
                     color = tint,
-                    style = Stroke(
-                        width = strokeWidth * unit,
-                        cap = StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.4f * unit, 2.6f * unit)),
-                    ),
+                    style =
+                        Stroke(
+                            width = strokeWidth * unit,
+                            cap = StrokeCap.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.4f * unit, 2.6f * unit)),
+                        ),
                 )
                 drawCircle(tint, radius = 2f * unit, center = Offset(4f * unit, 18f * unit))
                 drawCircle(tint, radius = 1.6f * unit, center = Offset(20f * unit, 14f * unit))
@@ -235,12 +261,13 @@ fun GlyphIcon(
                     cap = StrokeCap.Round,
                 )
                 drawPath(
-                    path = Path().apply {
-                        moveTo(5f * unit, 13f * unit)
-                        lineTo(5f * unit, 19f * unit)
-                        lineTo(19f * unit, 19f * unit)
-                        lineTo(19f * unit, 13f * unit)
-                    },
+                    path =
+                        Path().apply {
+                            moveTo(5f * unit, 13f * unit)
+                            lineTo(5f * unit, 19f * unit)
+                            lineTo(19f * unit, 19f * unit)
+                            lineTo(19f * unit, 13f * unit)
+                        },
                     color = tint,
                     style = Stroke(width = strokeWidth * unit, cap = StrokeCap.Round),
                 )
@@ -295,11 +322,12 @@ fun GlyphIcon(
             }
             Glyph.CHECK -> {
                 drawPath(
-                    path = Path().apply {
-                        moveTo(5f * unit, 12.5f * unit)
-                        lineTo(10f * unit, 17.5f * unit)
-                        lineTo(19f * unit, 6.5f * unit)
-                    },
+                    path =
+                        Path().apply {
+                            moveTo(5f * unit, 12.5f * unit)
+                            lineTo(10f * unit, 17.5f * unit)
+                            lineTo(19f * unit, 6.5f * unit)
+                        },
                     color = tint,
                     style = Stroke(width = strokeWidth * 1.25f * unit, cap = StrokeCap.Round),
                 )
@@ -320,12 +348,13 @@ fun GlyphIcon(
             }
             Glyph.PLAY -> {
                 drawPath(
-                    path = Path().apply {
-                        moveTo(8f * unit, 5.5f * unit)
-                        lineTo(18.5f * unit, 12f * unit)
-                        lineTo(8f * unit, 18.5f * unit)
-                        close()
-                    },
+                    path =
+                        Path().apply {
+                            moveTo(8f * unit, 5.5f * unit)
+                            lineTo(18.5f * unit, 12f * unit)
+                            lineTo(8f * unit, 18.5f * unit)
+                            close()
+                        },
                     color = tint,
                 )
             }
@@ -333,17 +362,23 @@ fun GlyphIcon(
     }
 }
 
-private fun DrawScope.drawStar(tint: Color, filled: Boolean, stroke: Stroke, unit: Float) {
+private fun DrawScope.drawStar(
+    tint: Color,
+    filled: Boolean,
+    stroke: Stroke,
+    unit: Float,
+) {
     val path = Path()
     val outer = 9.2f * unit
     val inner = 4.1f * unit
     for (index in 0 until 10) {
         val radius = if (index % 2 == 0) outer else inner
         val angle = -PI / 2 + index * PI / 5
-        val point = Offset(
-            center.x + (cos(angle) * radius).toFloat(),
-            center.y + (sin(angle) * radius).toFloat(),
-        )
+        val point =
+            Offset(
+                center.x + (cos(angle) * radius).toFloat(),
+                center.y + (sin(angle) * radius).toFloat(),
+            )
         if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
     }
     path.close()

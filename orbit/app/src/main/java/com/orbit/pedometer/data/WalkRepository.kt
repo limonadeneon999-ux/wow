@@ -1,22 +1,23 @@
 package com.orbit.pedometer.data
 
+import androidx.room.withTransaction
 import com.orbit.pedometer.data.db.OrbitDatabase
 import com.orbit.pedometer.data.db.WalkSessionEntity
 import com.orbit.pedometer.domain.walk.WalkMath
 import com.orbit.pedometer.domain.walk.WalkRecord
 import com.orbit.pedometer.domain.walk.WalkSnapshot
-import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** Historique local des marches. Aucun envoi réseau, aucun compte. */
 class WalkRepository(private val database: OrbitDatabase) {
+    fun observeRecent(limit: Int = 8): Flow<List<WalkRecord>> = database.walkSessionDao().observeRecent(limit).map { rows -> rows.map { it.toDomain() } }
 
-    fun observeRecent(limit: Int = 8): Flow<List<WalkRecord>> =
-        database.walkSessionDao().observeRecent(limit).map { rows -> rows.map { it.toDomain() } }
-
-    suspend fun save(snapshot: WalkSnapshot, endedAtMillis: Long): Long =
+    suspend fun save(
+        snapshot: WalkSnapshot,
+        endedAtMillis: Long,
+    ): Long =
         database.walkSessionDao().insert(
             WalkSessionEntity(
                 startedAt = snapshot.startedAtMillis,
@@ -38,7 +39,10 @@ class WalkRepository(private val database: OrbitDatabase) {
      * même marche récupérée au démarrage suivant remplace l'ancienne au lieu
      * de créer un doublon.
      */
-    suspend fun saveRecovered(snapshot: WalkSnapshot, endedAtMillis: Long): Long =
+    suspend fun saveRecovered(
+        snapshot: WalkSnapshot,
+        endedAtMillis: Long,
+    ): Long =
         database.withTransaction {
             database.walkSessionDao().deleteByStartedAt(snapshot.startedAtMillis)
             save(snapshot, endedAtMillis)
@@ -47,11 +51,13 @@ class WalkRepository(private val database: OrbitDatabase) {
     /** Toutes les marches enregistrées, pour l'export CSV. */
     suspend fun snapshot(): List<WalkRecord> = observeRecent(Int.MAX_VALUE).first()
 
-    suspend fun find(id: Long): WalkRecord? =
-        database.walkSessionDao().getById(id)?.toDomain()
+    suspend fun find(id: Long): WalkRecord? = database.walkSessionDao().getById(id)?.toDomain()
 
     /** Renomme une marche. Un titre vide revient au nom déduit de la date. */
-    suspend fun rename(id: Long, title: String?) {
+    suspend fun rename(
+        id: Long,
+        title: String?,
+    ) {
         val clean = title?.trim()?.take(60)?.takeIf { it.isNotEmpty() }
         database.walkSessionDao().rename(id, clean)
     }
@@ -62,17 +68,18 @@ class WalkRepository(private val database: OrbitDatabase) {
     suspend fun clearAll() = database.walkSessionDao().deleteAll()
 }
 
-private fun WalkSessionEntity.toDomain(): WalkRecord = WalkRecord(
-    id = id,
-    startedAtMillis = startedAt,
-    endedAtMillis = endedAt,
-    steps = steps,
-    distanceMeters = distanceMeters,
-    durationMillis = durationMillis,
-    averageSpeedMps = averageSpeedMps,
-    route = WalkMath.decodeRoute(route),
-    movingMillis = movingMillis,
-    maxSpeedMps = maxSpeedMps,
-    usedGps = usedGps,
-    title = title,
-)
+private fun WalkSessionEntity.toDomain(): WalkRecord =
+    WalkRecord(
+        id = id,
+        startedAtMillis = startedAt,
+        endedAtMillis = endedAt,
+        steps = steps,
+        distanceMeters = distanceMeters,
+        durationMillis = durationMillis,
+        averageSpeedMps = averageSpeedMps,
+        route = WalkMath.decodeRoute(route),
+        movingMillis = movingMillis,
+        maxSpeedMps = maxSpeedMps,
+        usedGps = usedGps,
+        title = title,
+    )

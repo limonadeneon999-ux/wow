@@ -11,13 +11,15 @@ import java.time.ZoneId
  */
 interface Clock {
     fun nowMillis(): Long
+
     fun zone(): ZoneId
-    fun today(): LocalDate =
-        LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMillis()), zone()).toLocalDate()
+
+    fun today(): LocalDate = LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMillis()), zone()).toLocalDate()
 }
 
 class SystemClock(private val zoneId: ZoneId = ZoneId.systemDefault()) : Clock {
     override fun nowMillis(): Long = System.currentTimeMillis()
+
     override fun zone(): ZoneId = zoneId
 }
 
@@ -27,7 +29,14 @@ class FixedClock(
     private val zoneId: ZoneId = ZoneId.of("America/Toronto"),
 ) : Clock {
     override fun nowMillis(): Long = millis
+
     override fun zone(): ZoneId = zoneId
-    fun advanceBy(millisDelta: Long) { millis += millisDelta }
-    fun setNow(newMillis: Long) { millis = newMillis }
+
+    fun advanceBy(millisDelta: Long) {
+        millis += millisDelta
+    }
+
+    fun setNow(newMillis: Long) {
+        millis = newMillis
+    }
 }

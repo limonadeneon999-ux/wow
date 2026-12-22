@@ -6,8 +6,8 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 
 ## Progression
 
-- Livrées et vérifiées : **269 / 300**
-- Planifiées et détaillées : **28**
+- Livrées et vérifiées : **295 / 300**
+- Planifiées, impossibles sans appareil : **2** (205, 207)
 - Écartées avec justification : **3** (169, 170, 181)
 - Aucune ligne n'est cochée sans preuve.
 
@@ -274,37 +274,46 @@ Constats de la vérification : `testDebugUnitTest` → **580 tests, 82 classes, 
   un réglage sans effet visible (`AppLanguage` supprimé, `localeConfig` retiré).
 - **181 — Sélecteur de langue (Android 13).** Même raison : aucune traduction livrée.
 
-## Planifiées
+## Planifiées — dépendantes d'un appareil physique
 
-179. Captures de vérification à 200 % de police
-197. Contrôle d'intégrité de la base au démarrage
-198. Nettoyage des brouillons orphelins
-200. Politique de rétention (purge > 5 ans) optionnelle
-205. Macrobenchmark de démarrage (appareil)
-207. Mesure Batterystats documentée (appareil)
-236. Mode démonstration explicite et isolé (jamais en production)
-242. Publication d'artefacts versionnés
-243. Notes de version générées depuis git
-244. Vérification des licences en CI
-245. Scan OSV en CI
-246. Lint Android bloquant en CI
-247. ktlint
-248. Rapport de couverture
-249. Badges README (tests, version)
-250. Captures d'écran automatiques des écrans
-251. Guide d'installation Pixel 8 (ADB)
-252. Guide de contribution
-253. Conventions de code documentées
-269. Procédure de test matériel documentée
-270. Procédure de test sur Pixel 8 réel
-271. Protocole de mesure du pas à pas
-272. Test des appareils sans capteur
-277. Protection contre les valeurs de capteur absurdes (> 200 000 pas/jour)
-281. Checklist finale de livraison
-292. Docs : schéma d'architecture (mermaid) à jour
-293. Docs : guide de dépannage (capteur, permission, batterie)
-296. Revue finale : checklist de livraison signée
+205. Macrobenchmark de démarrage (appareil) — nécessite un Pixel 8 réel ou un
+     émulateur instrumenté avec `androidTest` et Macrobenchmark 1.3 ; aucun
+     appareil n'est disponible dans cet environnement. Procédure prête dans
+     `docs/TEST-MATERIEL.md` §C.
+207. Mesure Batterystats documentée (appareil) — `dumpsys batterystats` doit être
+     lu après 24 h d'usage réel ; impossible à simuler honnêtement. Procédure
+     prête dans `docs/TEST-MATERIEL.md` §D.
 
+## Livrées — lot 1.11.0 (outillage, captures, mise en page)
+
+| # | Amélioration | Où | Preuve |
+|---|---|---|---|
+| 179 | Captures de vérification à 200 % de police | `ScreenshotTest` + `docs/captures/03-accueil-police-200.webp` | image générée, `HomeResponsiveTest` vert |
+| 197 | Contrôle d'intégrité de la base au démarrage | `DatabaseHealth.check` appelé dans `OrbitViewModel` | `DatabaseHealthTest` (2 tests) |
+| 198 | Nettoyage des brouillons orphelins (> 7 jours) | `OrphanDrafts.purge` au démarrage | `OrphanDraftsTest` |
+| 200 | Politique de rétention optionnelle | `Retention.cutoff`, `MaintenancePolicy`, ligne Paramètres | `CampaignDomainTest`, `SettingsWiringTest` |
+| 236 | Aucun mode démonstration dans le code livré | `DemoMode` supprimé (code mort) | `StaticAuditTest.aucune donnee de demonstration…` |
+| 242 | Publication d'artefacts versionnés | `dist/` + `MANIFESTE-VERSION.json` + `SHA256SUMS` | `tools/verify-apk.sh` |
+| 243 | Notes de version générées depuis Git | `tools/release-notes.sh` → `docs/HISTORIQUE-VERSIONS.md` | 20 versions générées depuis l'historique réel |
+| 244 | Vérification des licences en CI | `tools/check-licenses.py` + `docs/licenses/tiers.json` + job `securite` | 127 modules, 0 inconnu |
+| 245 | Scan OSV en CI | `tools/osv-scan.py` + job `securite` | 127 modules, 0 vulnérabilité connue |
+| 246 | Lint Android bloquant | `lint { abortOnError = true }` + étape CI | `lintDebug` : 0 erreur |
+| 247 | ktlint | `ktlintCheck` + `.editorconfig` + étape CI | 0 violation sur `main` et `test` |
+| 248 | Rapport de couverture | `jacocoDebugReport` + `jacocoDebugCoverage` | mesuré : 75,6 % lignes, 70,1 % instructions ; seuils bloquants 65 % / 62 % |
+| 249 | Badges README | `README.md` (CI, version, tests, Android, licence) | badges affichés |
+| 250 | Captures d'écran automatiques | `ScreenshotTest` (7 écrans) + `tools/screenshots.py` | `docs/captures/*.webp` |
+| 251 | Guide d'installation Pixel 8 | `docs/INSTALLATION-PIXEL8.md` | document versionné |
+| 252 | Guide de contribution | `CONTRIBUTING.md` | document versionné |
+| 253 | Conventions de code documentées | `CONTRIBUTING.md` §Conventions + `.editorconfig` | ktlint applique les mêmes règles |
+| 269 | Procédure de test matériel | `docs/TEST-MATERIEL.md` | document versionné |
+| 270 | Procédure de test sur Pixel 8 réel | `docs/TEST-MATERIEL.md` §A–D | protocole détaillé, non exécuté ici (aucun appareil) |
+| 271 | Protocole de mesure de la foulée | `docs/TEST-MATERIEL.md` §E, `docs/COMPTEUR-PAS.md` §7 | protocole rédigé |
+| 272 | Test des appareils sans capteur | `TrackingStatusResolverTest`, `UiScreensTest` | état `SENSOR_UNAVAILABLE` affiché, aucune valeur inventée |
+| 277 | Valeurs de capteur absurdes rejetées (> 200 000 pas) | `StepCounterEngine` (`ClockCoherence`) | `StepCounterEngineTest` |
+| 281 | Checklist finale de livraison | `docs/CHECKLIST-LIVRAISON.md` | document versionné |
+| 292 | Schéma d'architecture (mermaid) à jour | `docs/ARCHITECTURE.md` | diagramme mis à jour (persistance, marche, sauvegarde) |
+| 293 | Guide de dépannage | `docs/DEPANNAGE.md` | document versionné |
+| 296 | Revue finale signée | `docs/CHECKLIST-LIVRAISON.md` §Revue 1.11.0 | section signée avec commandes exécutées |
 
 ## Livrées — lot 1.9.10 (vérifiées)
 

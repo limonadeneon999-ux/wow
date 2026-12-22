@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PauseWindowTest {
-
     private val now = 1_800_000_000_000L
 
     @Test

@@ -5,10 +5,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,7 +60,6 @@ import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.components.PrimaryActionButton
 import com.orbit.pedometer.ui.components.RouteMap
 import com.orbit.pedometer.ui.components.SectionHeader
-import com.orbit.pedometer.ui.components.pressScale
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import java.time.Instant
 import java.time.ZoneId
@@ -122,10 +121,11 @@ fun WalkScreen(
         )
     } else {
         Column(
-            modifier = modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
         ) {
             Spacer(Modifier.height(6.dp))
             WalkHeader(onBack = onBack, snapshot = snapshot)
@@ -144,15 +144,19 @@ fun WalkScreen(
 }
 
 @Composable
-private fun WalkHeader(onBack: () -> Unit, snapshot: WalkSnapshot) {
+private fun WalkHeader(
+    onBack: () -> Unit,
+    snapshot: WalkSnapshot,
+) {
     val palette = LocalOrbitPalette.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(palette.surfaceHigh.copy(alpha = 0.9f))
-                .clickable(role = Role.Button, onClick = onBack),
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(palette.surfaceHigh.copy(alpha = 0.9f))
+                    .clickable(role = Role.Button, onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -169,11 +173,12 @@ private fun WalkHeader(onBack: () -> Unit, snapshot: WalkSnapshot) {
                 color = palette.textPrimary,
             )
             Text(
-                text = if (snapshot.active) {
-                    stringResource(R.string.walk_in_progress)
-                } else {
-                    stringResource(R.string.walk_idle_subtitle)
-                },
+                text =
+                    if (snapshot.active) {
+                        stringResource(R.string.walk_in_progress)
+                    } else {
+                        stringResource(R.string.walk_idle_subtitle)
+                    },
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textMuted,
             )
@@ -186,10 +191,11 @@ private fun StatusPill(paused: Boolean) {
     val palette = LocalOrbitPalette.current
     val tint = if (paused) palette.warning else palette.turquoise
     Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(tint.copy(alpha = 0.16f))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(tint.copy(alpha = 0.16f))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlowDot(color = tint, size = 7.dp)
@@ -217,10 +223,11 @@ private fun IdleWalkContent(
     HeroPanel(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = Modifier
-                    .size(50.dp)
-                    .clip(CircleShape)
-                    .background(palette.cyan.copy(alpha = 0.14f)),
+                modifier =
+                    Modifier
+                        .size(50.dp)
+                        .clip(CircleShape)
+                        .background(palette.cyan.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
                 GlyphIcon(Glyph.ROUTE, palette.cyan, Modifier.size(24.dp))
@@ -339,11 +346,12 @@ private fun ActiveWalkContent(
     var follow by remember { mutableStateOf(true) }
     var confirmStop by remember { mutableStateOf(false) }
     val useMap = mapMode == MapMode.MAP && mapContent != null && online
-    val timerStyle = MaterialTheme.typography.displaySmall.copy(
-        fontFeatureSettings = "tnum",
-        fontWeight = FontWeight.Light,
-        letterSpacing = (-1).sp,
-    )
+    val timerStyle =
+        MaterialTheme.typography.displaySmall.copy(
+            fontFeatureSettings = "tnum",
+            fontWeight = FontWeight.Light,
+            letterSpacing = (-1).sp,
+        )
 
     Box(modifier = modifier.fillMaxSize()) {
         if (useMap) {
@@ -358,32 +366,35 @@ private fun ActiveWalkContent(
         }
 
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(170.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(palette.background.copy(alpha = 0.94f), Color.Transparent),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(170.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(palette.background.copy(alpha = 0.94f), Color.Transparent),
+                        ),
                     ),
-                ),
         )
         Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(300.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, palette.background.copy(alpha = 0.96f)),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(300.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, palette.background.copy(alpha = 0.96f)),
+                        ),
                     ),
-                ),
         )
 
         Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
         ) {
             Spacer(Modifier.height(6.dp))
             WalkHeader(onBack = onBack, snapshot = snapshot)
@@ -415,10 +426,11 @@ private fun ActiveWalkContent(
         }
 
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             HeroPanel(
                 modifier = Modifier.fillMaxWidth(),
@@ -439,10 +451,11 @@ private fun ActiveWalkContent(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = stringResource(
-                                R.string.walk_pace_line,
-                                WalkMath.formatPace(snapshot.averageSpeedMps).removeSuffix(" /km"),
-                            ),
+                            text =
+                                stringResource(
+                                    R.string.walk_pace_line,
+                                    WalkMath.formatPace(snapshot.averageSpeedMps).removeSuffix(" /km"),
+                                ),
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary,
                         )
@@ -497,9 +510,10 @@ private fun ActiveWalkContent(
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OrbitButton(
-                        text = stringResource(
-                            if (snapshot.paused) R.string.walk_resume else R.string.walk_pause,
-                        ),
+                        text =
+                            stringResource(
+                                if (snapshot.paused) R.string.walk_resume else R.string.walk_pause,
+                            ),
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             if (snapshot.paused) onResume() else onPause()
@@ -518,11 +532,12 @@ private fun ActiveWalkContent(
             if (!locationGranted) {
                 Spacer(Modifier.height(8.dp))
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(palette.surface.copy(alpha = 0.92f))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.surface.copy(alpha = 0.92f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GlyphIcon(Glyph.TARGET, palette.warning, Modifier.size(16.dp))
@@ -537,10 +552,11 @@ private fun ActiveWalkContent(
                         text = stringResource(R.string.walk_gps_enable),
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.cyan,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(role = Role.Button, onClick = onRequestLocation)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button, onClick = onRequestLocation)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                 }
             }
@@ -569,22 +585,28 @@ private fun ActiveWalkContent(
 }
 
 @Composable
-private fun GpsPill(snapshot: WalkSnapshot, locationGranted: Boolean) {
+private fun GpsPill(
+    snapshot: WalkSnapshot,
+    locationGranted: Boolean,
+) {
     val palette = LocalOrbitPalette.current
-    val (text, tint) = when {
-        !locationGranted -> stringResource(R.string.walk_gps_title) to palette.warning
-        !snapshot.usingGps -> stringResource(R.string.walk_gps_waiting) to palette.textMuted
-        snapshot.gpsAccuracyMeters > 0f -> stringResource(
-            R.string.walk_gps_accuracy,
-            snapshot.gpsAccuracyMeters.roundToInt().toString(),
-        ) to palette.cyan
-        else -> stringResource(R.string.walk_gps_waiting) to palette.textMuted
-    }
+    val (text, tint) =
+        when {
+            !locationGranted -> stringResource(R.string.walk_gps_title) to palette.warning
+            !snapshot.usingGps -> stringResource(R.string.walk_gps_waiting) to palette.textMuted
+            snapshot.gpsAccuracyMeters > 0f ->
+                stringResource(
+                    R.string.walk_gps_accuracy,
+                    snapshot.gpsAccuracyMeters.roundToInt().toString(),
+                ) to palette.cyan
+            else -> stringResource(R.string.walk_gps_waiting) to palette.textMuted
+        }
     Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(palette.surface.copy(alpha = 0.85f))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(palette.surface.copy(alpha = 0.85f))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlowDot(color = tint, size = 6.dp)
@@ -601,10 +623,11 @@ private fun MapModeSwitch(
 ) {
     val palette = LocalOrbitPalette.current
     Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(palette.surface.copy(alpha = 0.9f))
-            .padding(3.dp),
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(palette.surface.copy(alpha = 0.9f))
+                .padding(3.dp),
     ) {
         listOf(
             MapMode.MAP to stringResource(R.string.map_mode_map),
@@ -612,27 +635,29 @@ private fun MapModeSwitch(
         ).forEach { (target, label) ->
             val selected = mode == target
             Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (selected) palette.cyan.copy(alpha = 0.22f) else Color.Transparent)
-                    .selectable(
-                        selected = selected,
-                        enabled = target != MapMode.MAP || enabled,
-                        role = Role.Tab,
-                        onClick = { onChange(target) },
-                    )
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                modifier =
+                    Modifier
+                        .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) palette.cyan.copy(alpha = 0.22f) else Color.Transparent)
+                        .selectable(
+                            selected = selected,
+                            enabled = target != MapMode.MAP || enabled,
+                            role = Role.Tab,
+                            onClick = { onChange(target) },
+                        )
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = when {
-                        selected -> palette.cyan
-                        target == MapMode.MAP && !enabled -> palette.textMuted.copy(alpha = 0.5f)
-                        else -> palette.textSecondary
-                    },
+                    color =
+                        when {
+                            selected -> palette.cyan
+                            target == MapMode.MAP && !enabled -> palette.textMuted.copy(alpha = 0.5f)
+                            else -> palette.textSecondary
+                        },
                 )
             }
         }
@@ -640,14 +665,19 @@ private fun MapModeSwitch(
 }
 
 @Composable
-private fun RoundChip(glyph: Glyph, text: String, onClick: () -> Unit) {
+private fun RoundChip(
+    glyph: Glyph,
+    text: String,
+    onClick: () -> Unit,
+) {
     val palette = LocalOrbitPalette.current
     Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(palette.surface.copy(alpha = 0.92f))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(palette.surface.copy(alpha = 0.92f))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlyphIcon(glyph, palette.cyan, Modifier.size(16.dp))
@@ -661,17 +691,21 @@ private fun RoundChip(glyph: Glyph, text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ConfirmStopDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun ConfirmStopDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val palette = LocalOrbitPalette.current
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f))
-            .clickable(
-                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.55f))
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
         contentAlignment = Alignment.Center,
     ) {
         OrbitCard(modifier = Modifier.padding(horizontal = 26.dp)) {
@@ -733,14 +767,18 @@ private fun DashMetric(
 private fun DashDivider() {
     val palette = LocalOrbitPalette.current
     Box(
-        modifier = Modifier
-            .size(width = 1.dp, height = 26.dp)
-            .background(palette.outline),
+        modifier =
+            Modifier
+                .size(width = 1.dp, height = 26.dp)
+                .background(palette.outline),
     )
 }
 
 @Composable
-private fun WalkHistoryCard(record: WalkRecord, onClick: () -> Unit) {
+private fun WalkHistoryCard(
+    record: WalkRecord,
+    onClick: () -> Unit,
+) {
     val palette = LocalOrbitPalette.current
     OrbitCard(
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
@@ -749,9 +787,10 @@ private fun WalkHistoryCard(record: WalkRecord, onClick: () -> Unit) {
             if (record.route.size >= 2) {
                 RouteMap(
                     route = record.route,
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                    modifier =
+                        Modifier
+                            .size(56.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
                     live = false,
                     showScale = false,
                     showGrid = false,
@@ -766,12 +805,13 @@ private fun WalkHistoryCard(record: WalkRecord, onClick: () -> Unit) {
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = stringResource(
-                        R.string.walk_history_line,
-                        Fr.kilometers(record.distanceKm),
-                        WalkMath.formatDuration(record.durationMillis),
-                        Fr.number(record.steps),
-                    ),
+                    text =
+                        stringResource(
+                            R.string.walk_history_line,
+                            Fr.kilometers(record.distanceKm),
+                            WalkMath.formatDuration(record.durationMillis),
+                            Fr.number(record.steps),
+                        ),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted,
                 )
@@ -803,10 +843,11 @@ private fun WalkSummary(
 ) {
     val palette = LocalOrbitPalette.current
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(24.dp))
         Text(
@@ -823,9 +864,10 @@ private fun WalkSummary(
 
         OrbitCard(contentPadding = PaddingValues(0.dp)) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(240.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(240.dp),
             ) {
                 if (record.route.size >= 2 && online && mapContent != null) {
                     mapContent(Modifier.fillMaxSize(), false) {}
@@ -891,7 +933,11 @@ private fun WalkSummary(
 }
 
 @Composable
-private fun SummaryMetric(value: String, label: String, modifier: Modifier = Modifier) {
+private fun SummaryMetric(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
     val palette = LocalOrbitPalette.current
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(

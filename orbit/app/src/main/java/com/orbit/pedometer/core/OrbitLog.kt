@@ -10,15 +10,26 @@ import com.orbit.pedometer.BuildConfig
 object OrbitLog {
     val enabled: Boolean = BuildConfig.DEBUG
 
-    fun d(tag: String, message: String) {
+    fun d(
+        tag: String,
+        message: String,
+    ) {
         if (enabled) Log.d(tag, message)
     }
 
-    fun w(tag: String, message: String, error: Throwable? = null) {
+    fun w(
+        tag: String,
+        message: String,
+        error: Throwable? = null,
+    ) {
         if (enabled) Log.w(tag, message, error)
     }
 
-    fun e(tag: String, message: String, error: Throwable? = null) {
+    fun e(
+        tag: String,
+        message: String,
+        error: Throwable? = null,
+    ) {
         if (enabled) Log.e(tag, message, error)
     }
 }

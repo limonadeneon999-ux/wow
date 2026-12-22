@@ -4,7 +4,6 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import com.orbit.pedometer.data.prefs.SettingsRepository
 import com.orbit.pedometer.data.prefs.ThemeMode
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,9 +18,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class SettingsRepositoryTest {
-
     @get:Rule
     val tempFolder = TemporaryFolder()
 
@@ -34,10 +33,11 @@ class SettingsRepositoryTest {
     fun setUp() {
         scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         storeFile = File(tempFolder.newFolder(), "orbit.preferences_pb")
-        store = PreferenceDataStoreFactory.create(
-            scope = scope,
-            produceFile = { storeFile },
-        )
+        store =
+            PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { storeFile },
+            )
         repository = SettingsRepository(store)
     }
 
@@ -45,109 +45,120 @@ class SettingsRepositoryTest {
     fun tearDown() = scope.cancel()
 
     @Test
-    fun `la bienvenue est consideree non vue par defaut`() = runBlocking {
-        assertFalse(repository.current().onboardingSeen)
-    }
+    fun `la bienvenue est consideree non vue par defaut`() =
+        runBlocking {
+            assertFalse(repository.current().onboardingSeen)
+        }
 
     @Test
-    fun `la bienvenue vue est conservee`() = runBlocking {
-        repository.setOnboardingSeen(true)
-        assertTrue(repository.current().onboardingSeen)
-    }
+    fun `la bienvenue vue est conservee`() =
+        runBlocking {
+            repository.setOnboardingSeen(true)
+            assertTrue(repository.current().onboardingSeen)
+        }
 
     @Test
-    fun `les preferences restent dans les bornes annoncees`() = runBlocking {
-        repository.setDailyGoal(10)
-        assertEquals(500, repository.current().dailyGoal)
+    fun `les preferences restent dans les bornes annoncees`() =
+        runBlocking {
+            repository.setDailyGoal(10)
+            assertEquals(500, repository.current().dailyGoal)
 
-        repository.setDailyGoal(999_999)
-        assertEquals(60_000, repository.current().dailyGoal)
+            repository.setDailyGoal(999_999)
+            assertEquals(60_000, repository.current().dailyGoal)
 
-        repository.setStrideMeters(0.1)
-        assertEquals(0.4, repository.current().strideMeters, 0.001)
+            repository.setStrideMeters(0.1)
+            assertEquals(0.4, repository.current().strideMeters, 0.001)
 
-        repository.setStrideMeters(2.5)
-        assertEquals(1.2, repository.current().strideMeters, 0.001)
+            repository.setStrideMeters(2.5)
+            assertEquals(1.2, repository.current().strideMeters, 0.001)
 
-        repository.setRetentionYears(7)
-        assertEquals(0, repository.current().retentionYears)
-    }
-
-    @Test
-    fun `le theme choisi est relu tel quel`() = runBlocking {
-        repository.setTheme(ThemeMode.SYSTEM)
-        assertEquals(ThemeMode.SYSTEM, repository.current().theme)
-        repository.setTheme(ThemeMode.LIGHT)
-        assertEquals(ThemeMode.LIGHT, repository.current().theme)
-    }
+            repository.setRetentionYears(7)
+            assertEquals(0, repository.current().retentionYears)
+        }
 
     @Test
-    fun `une valeur de stockage illisible retombe sur les valeurs sures`() = runBlocking {
-        val store = PreferenceDataStoreFactory.create(
-            scope = scope,
-            produceFile = { File(tempFolder.newFolder(), "corrupt.preferences_pb") },
-        )
-        store.edit { it[androidx.datastore.preferences.core.stringPreferencesKey("theme_mode")] = "NEON" }
-        val fresh = SettingsRepository(store)
-
-        assertEquals(ThemeMode.DARK, fresh.settings.first().theme)
-    }
+    fun `le theme choisi est relu tel quel`() =
+        runBlocking {
+            repository.setTheme(ThemeMode.SYSTEM)
+            assertEquals(ThemeMode.SYSTEM, repository.current().theme)
+            repository.setTheme(ThemeMode.LIGHT)
+            assertEquals(ThemeMode.LIGHT, repository.current().theme)
+        }
 
     @Test
-    fun `la reinitialisation ramene les valeurs par defaut`() = runBlocking {
-        repository.setDailyGoal(15_000)
-        repository.setStrideMeters(1.05)
-        repository.setTheme(ThemeMode.LIGHT)
-        repository.setNotificationsEnabled(false)
-        repository.setOnboardingSeen(true)
+    fun `une valeur de stockage illisible retombe sur les valeurs sures`() =
+        runBlocking {
+            val store =
+                PreferenceDataStoreFactory.create(
+                    scope = scope,
+                    produceFile = { File(tempFolder.newFolder(), "corrupt.preferences_pb") },
+                )
+            store.edit { it[androidx.datastore.preferences.core.stringPreferencesKey("theme_mode")] = "NEON" }
+            val fresh = SettingsRepository(store)
 
-        repository.resetToDefaults()
-
-        val settings = repository.current()
-        assertEquals(com.orbit.pedometer.data.prefs.UserSettings.DEFAULT_DAILY_GOAL, settings.dailyGoal)
-        assertEquals(com.orbit.pedometer.domain.Distance.DEFAULT_STRIDE_METERS, settings.strideMeters, 0.001)
-        assertEquals(ThemeMode.DARK, settings.theme)
-        assertTrue(settings.notificationsEnabled)
-        assertFalse(settings.onboardingSeen)
-    }
+            assertEquals(ThemeMode.DARK, fresh.settings.first().theme)
+        }
 
     @Test
-    fun `l objectif saisi est relu par une nouvelle instance du depot`() = runBlocking {
-        repository.setDailyGoal(11_250)
+    fun `la reinitialisation ramene les valeurs par defaut`() =
+        runBlocking {
+            repository.setDailyGoal(15_000)
+            repository.setStrideMeters(1.05)
+            repository.setTheme(ThemeMode.LIGHT)
+            repository.setNotificationsEnabled(false)
+            repository.setOnboardingSeen(true)
 
-        val reopened = SettingsRepository(store)
-        assertEquals(11_250, reopened.current().dailyGoal)
-        assertTrue("les préférences doivent être écrites sur disque", storeFile.length() > 0L)
-    }
+            repository.resetToDefaults()
 
-    @Test
-    fun `la pause memorise son instant et l efface a la reprise`() = runBlocking {
-        repository.setTrackingPaused(true, atMillis = 1_700_000_000_000L)
-        assertTrue(repository.current().trackingPaused)
-        assertEquals(1_700_000_000_000L, repository.current().pausedAtMillis)
-
-        repository.setTrackingPaused(false, atMillis = 1_700_000_100_000L)
-        assertFalse(repository.current().trackingPaused)
-        assertEquals(0L, repository.current().pausedAtMillis)
-    }
-
-    @Test
-    fun `l heure du bilan est bornee entre 0 et 23`() = runBlocking {
-        repository.setSummaryHour(18)
-        assertEquals(18, repository.current().summaryHour)
-        repository.setSummaryHour(-3)
-        assertEquals(0, repository.current().summaryHour)
-        repository.setSummaryHour(42)
-        assertEquals(23, repository.current().summaryHour)
-    }
+            val settings = repository.current()
+            assertEquals(com.orbit.pedometer.data.prefs.UserSettings.DEFAULT_DAILY_GOAL, settings.dailyGoal)
+            assertEquals(com.orbit.pedometer.domain.Distance.DEFAULT_STRIDE_METERS, settings.strideMeters, 0.001)
+            assertEquals(ThemeMode.DARK, settings.theme)
+            assertTrue(settings.notificationsEnabled)
+            assertFalse(settings.onboardingSeen)
+        }
 
     @Test
-    fun `la fin de pause est effacee a la reprise`() = runBlocking {
-        repository.setTrackingPaused(true, atMillis = 1L)
-        repository.setPausedUntil(1_700_000_000_000L)
-        assertEquals(1_700_000_000_000L, repository.current().pausedUntilMillis)
+    fun `l objectif saisi est relu par une nouvelle instance du depot`() =
+        runBlocking {
+            repository.setDailyGoal(11_250)
 
-        repository.setTrackingPaused(false, atMillis = 2L)
-        assertEquals(0L, repository.current().pausedUntilMillis)
-    }
+            val reopened = SettingsRepository(store)
+            assertEquals(11_250, reopened.current().dailyGoal)
+            assertTrue("les préférences doivent être écrites sur disque", storeFile.length() > 0L)
+        }
+
+    @Test
+    fun `la pause memorise son instant et l efface a la reprise`() =
+        runBlocking {
+            repository.setTrackingPaused(true, atMillis = 1_700_000_000_000L)
+            assertTrue(repository.current().trackingPaused)
+            assertEquals(1_700_000_000_000L, repository.current().pausedAtMillis)
+
+            repository.setTrackingPaused(false, atMillis = 1_700_000_100_000L)
+            assertFalse(repository.current().trackingPaused)
+            assertEquals(0L, repository.current().pausedAtMillis)
+        }
+
+    @Test
+    fun `l heure du bilan est bornee entre 0 et 23`() =
+        runBlocking {
+            repository.setSummaryHour(18)
+            assertEquals(18, repository.current().summaryHour)
+            repository.setSummaryHour(-3)
+            assertEquals(0, repository.current().summaryHour)
+            repository.setSummaryHour(42)
+            assertEquals(23, repository.current().summaryHour)
+        }
+
+    @Test
+    fun `la fin de pause est effacee a la reprise`() =
+        runBlocking {
+            repository.setTrackingPaused(true, atMillis = 1L)
+            repository.setPausedUntil(1_700_000_000_000L)
+            assertEquals(1_700_000_000_000L, repository.current().pausedUntilMillis)
+
+            repository.setTrackingPaused(false, atMillis = 2L)
+            assertEquals(0L, repository.current().pausedUntilMillis)
+        }
 }

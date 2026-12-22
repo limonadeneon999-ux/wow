@@ -3,8 +3,8 @@ package com.orbit.pedometer.ui
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -12,7 +12,6 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.orbit.pedometer.R
 import com.orbit.pedometer.data.prefs.UserSettings
@@ -23,7 +22,6 @@ import com.orbit.pedometer.sensor.SensorLabel
 import com.orbit.pedometer.sensor.TrackingStatus
 import com.orbit.pedometer.ui.screens.HomeScreen
 import com.orbit.pedometer.ui.theme.OrbitTheme
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -31,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 
 /**
  * Cas limites de l'accueil : aucune donnée, permission refusée, ordre de
@@ -39,7 +38,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
 class HomeEdgeCaseUiTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -52,11 +50,12 @@ class HomeEdgeCaseUiTest {
         sensor: SensorLabel = SensorLabel.COUNTER,
         withHistory: Boolean = false,
     ): OrbitUiState {
-        val days = if (withHistory) {
-            (0L..3L).map { DaySteps(today.minusDays(it), steps, 10_000, 600_000L) }
-        } else {
-            emptyList()
-        }
+        val days =
+            if (withHistory) {
+                (0L..3L).map { DaySteps(today.minusDays(it), steps, 10_000, 600_000L) }
+            } else {
+                emptyList()
+            }
         return OrbitUiState(
             loading = false,
             today = today,
@@ -157,17 +156,19 @@ class HomeEdgeCaseUiTest {
         }
         composeRule.mainClock.advanceTimeBy(2_000)
 
-        val clickable = composeRule.onRoot().fetchSemanticsNode()
-            .let { countClickable(it) }
+        val clickable =
+            composeRule.onRoot().fetchSemanticsNode()
+                .let { countClickable(it) }
         assertTrue("aucune action cliquable en paysage", clickable >= 1)
         val texts = composeRule.onAllNodesText()
         assertTrue("l'accueil doit rester rempli : $texts", texts.size >= 4)
     }
 
     /** Un nœud cliquable doit aussi pouvoir recevoir le focus clavier / commutateur. */
-    private fun hasRequestFocus() = SemanticsMatcher("expose RequestFocus") { node ->
-        node.config.contains(SemanticsActions.RequestFocus)
-    }
+    private fun hasRequestFocus() =
+        SemanticsMatcher("expose RequestFocus") { node ->
+            node.config.contains(SemanticsActions.RequestFocus)
+        }
 
     private fun countClickable(node: SemanticsNode): Int {
         val self = if (node.config.getOrNull(SemanticsActions.OnClick) != null) 1 else 0
@@ -175,14 +176,16 @@ class HomeEdgeCaseUiTest {
     }
 
     private fun traversalIndices(node: SemanticsNode): List<Float> {
-        val self = node.config.getOrNull(SemanticsProperties.TraversalIndex)?.let { listOf(it) }
-            ?: emptyList()
+        val self =
+            node.config.getOrNull(SemanticsProperties.TraversalIndex)?.let { listOf(it) }
+                ?: emptyList()
         return self + node.children.flatMap { traversalIndices(it) }
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesText(): List<String> {
         val root = onRoot().fetchSemanticsNode()
         val out = mutableListOf<String>()
+
         fun walk(node: SemanticsNode) {
             node.config.getOrNull(SemanticsProperties.Text)?.forEach { out += it.text }
             node.children.forEach(::walk)

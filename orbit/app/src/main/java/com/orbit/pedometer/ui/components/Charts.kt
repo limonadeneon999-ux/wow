@@ -35,11 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import com.orbit.pedometer.R
-import com.orbit.pedometer.domain.Fr
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -49,10 +44,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orbit.pedometer.domain.DayPoint
+import com.orbit.pedometer.domain.Fr
 import com.orbit.pedometer.domain.model.DaySteps
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import java.time.LocalDate
@@ -75,18 +73,20 @@ fun WeekBarChart(
         animationSpec = tween(900, easing = FastOutSlowInEasing),
         label = "barres",
     )
-    val maxValue = max(
-        points.maxOfOrNull { it.steps } ?: 0L,
-        goal.toLong(),
-    ).coerceAtLeast(1L)
+    val maxValue =
+        max(
+            points.maxOfOrNull { it.steps } ?: 0L,
+            goal.toLong(),
+        ).coerceAtLeast(1L)
 
     val description = com.orbit.pedometer.domain.ChartA11y.week(points, goal)
     Column(modifier = modifier) {
         Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(132.dp)
-                .semantics { contentDescription = description },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(132.dp)
+                    .semantics { contentDescription = description },
         ) {
             val slot = size.width / points.size.coerceAtLeast(1)
             val barWidth = slot * 0.44f
@@ -104,22 +104,24 @@ fun WeekBarChart(
             }
 
             points.forEachIndexed { index, point ->
-                val fraction = if (point.hasData) {
-                    (point.steps.toFloat() / maxValue).coerceIn(0f, 1f) * growth
-                } else {
-                    0f
-                }
+                val fraction =
+                    if (point.hasData) {
+                        (point.steps.toFloat() / maxValue).coerceIn(0f, 1f) * growth
+                    } else {
+                        0f
+                    }
                 val left = slot * index + (slot - barWidth) / 2f
                 val height = baseline * fraction
                 if (point.hasData && height > 1f) {
                     val isToday = index == points.lastIndex
-                    val brush = if (isToday) {
-                        Brush.verticalGradient(listOf(palette.cyan, palette.violet))
-                    } else {
-                        Brush.verticalGradient(
-                            listOf(palette.cyan.copy(alpha = 0.75f), palette.violet.copy(alpha = 0.45f)),
-                        )
-                    }
+                    val brush =
+                        if (isToday) {
+                            Brush.verticalGradient(listOf(palette.cyan, palette.violet))
+                        } else {
+                            Brush.verticalGradient(
+                                listOf(palette.cyan.copy(alpha = 0.75f), palette.violet.copy(alpha = 0.45f)),
+                            )
+                        }
                     drawRoundRect(
                         brush = brush,
                         topLeft = Offset(left, baseline - height),
@@ -179,9 +181,10 @@ fun MonthBarChart(
     val maxValue = max(points.maxOfOrNull { it.steps } ?: 0L, goal.toLong()).coerceAtLeast(1L)
 
     Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(108.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(108.dp),
     ) {
         val slot = size.width / points.size.coerceAtLeast(1)
         val barWidth = slot * 0.62f
@@ -203,12 +206,13 @@ fun MonthBarChart(
             if (point.hasData) {
                 val height = (baseline * (point.steps.toFloat() / maxValue).coerceIn(0f, 1f)) * growth
                 drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            palette.turquoise.copy(alpha = 0.9f),
-                            palette.cyan.copy(alpha = 0.55f),
+                    brush =
+                        Brush.verticalGradient(
+                            listOf(
+                                palette.turquoise.copy(alpha = 0.9f),
+                                palette.cyan.copy(alpha = 0.55f),
+                            ),
                         ),
-                    ),
                     topLeft = Offset(left, baseline - height.coerceAtLeast(1.5f)),
                     size = Size(barWidth, height.coerceAtLeast(1.5f)),
                     cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
@@ -257,12 +261,13 @@ fun MiniRing(
             )
             if (animated > 0.004f) {
                 drawArc(
-                    brush = Brush.sweepGradient(
-                        0f to palette.cyan,
-                        0.5f to palette.violet,
-                        1f to if (unlocked) palette.turquoise else palette.cyan,
-                        center = center,
-                    ),
+                    brush =
+                        Brush.sweepGradient(
+                            0f to palette.cyan,
+                            0.5f to palette.violet,
+                            1f to if (unlocked) palette.turquoise else palette.cyan,
+                            center = center,
+                        ),
                     startAngle = -90f,
                     sweepAngle = 360f * animated,
                     useCenter = false,
@@ -285,18 +290,20 @@ fun MilestoneRow(
 ) {
     val palette = LocalOrbitPalette.current
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         reached.forEach { milestone ->
             Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(palette.turquoise.copy(alpha = 0.14f))
-                    .border(1.dp, palette.turquoise.copy(alpha = 0.35f), RoundedCornerShape(50))
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(palette.turquoise.copy(alpha = 0.14f))
+                        .border(1.dp, palette.turquoise.copy(alpha = 0.35f), RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -314,10 +321,11 @@ fun MilestoneRow(
         }
         if (next != null) {
             Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .border(1.dp, palette.outline, RoundedCornerShape(50))
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, palette.outline, RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -355,9 +363,10 @@ fun MonthCalendar(
     val description = com.orbit.pedometer.domain.ChartA11y.calendar(month, measured, reached)
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = description },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = description },
     ) {
         Row(Modifier.fillMaxWidth()) {
             listOf("L", "M", "M", "J", "V", "S", "D").forEach { label ->
@@ -409,44 +418,49 @@ private fun DayCell(
 ) {
     val palette = LocalOrbitPalette.current
     val fillAlpha = if (record == null) 0f else (0.08f + 0.42f * intensity)
-    val background = when {
-        record == null -> Color.Transparent
-        else -> palette.cyan.copy(alpha = fillAlpha)
-    }
-    val borderColor = when {
-        isSelected -> palette.cyan
-        isToday -> palette.violet.copy(alpha = 0.7f)
-        else -> Color.Transparent
-    }
+    val background =
+        when {
+            record == null -> Color.Transparent
+            else -> palette.cyan.copy(alpha = fillAlpha)
+        }
+    val borderColor =
+        when {
+            isSelected -> palette.cyan
+            isToday -> palette.violet.copy(alpha = 0.7f)
+            else -> Color.Transparent
+        }
     // La zone tactile couvre toute la cellule ; le retrait de 3 dp ne concerne
     // que le dessin, pour garder un espace visuel entre les cases.
     Box(
-        modifier = modifier
-            .aspectRatio(1f)
-            .clickable(role = Role.Button, enabled = !isFuture, onClick = onClick)
-            .padding(3.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(background)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp)),
+        modifier =
+            modifier
+                .aspectRatio(1f)
+                .clickable(role = Role.Button, enabled = !isFuture, onClick = onClick)
+                .padding(3.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(background)
+                .border(1.dp, borderColor, RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = date.dayOfMonth.toString(),
                 style = MaterialTheme.typography.bodySmall,
-                color = when {
-                    isFuture -> palette.textMuted.copy(alpha = 0.45f)
-                    record != null -> palette.textPrimary
-                    else -> palette.textMuted
-                },
+                color =
+                    when {
+                        isFuture -> palette.textMuted.copy(alpha = 0.45f)
+                        record != null -> palette.textPrimary
+                        else -> palette.textMuted
+                    },
             )
             if (record != null && record.goalReached) {
                 Box(
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(palette.turquoise),
+                    modifier =
+                        Modifier
+                            .padding(top = 2.dp)
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(palette.turquoise),
                 )
             }
         }
@@ -454,9 +468,10 @@ private fun DayCell(
 }
 
 /** Représentation compacte : 8 400 → « 8,4 k ». */
-fun compactSteps(steps: Long): String = when {
-    steps < 1_000L -> steps.toString()
-    steps < 10_000L -> "${(steps / 100.0).roundToInt() / 10.0}".replace('.', ',') + " k"
-    steps < 1_000_000L -> "${(steps / 1_000.0).roundToInt()} k"
-    else -> "${(steps / 1_000_000.0).roundToInt()} M"
-}
+fun compactSteps(steps: Long): String =
+    when {
+        steps < 1_000L -> steps.toString()
+        steps < 10_000L -> "${(steps / 100.0).roundToInt() / 10.0}".replace('.', ',') + " k"
+        steps < 1_000_000L -> "${(steps / 1_000.0).roundToInt()} k"
+        else -> "${(steps / 1_000_000.0).roundToInt()} M"
+    }

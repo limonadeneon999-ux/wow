@@ -15,7 +15,6 @@ import org.junit.Test
  * d'interface. Les seuils sont vérifiés sur les trois fonds réellement utilisés.
  */
 class PaletteContrastTest {
-
     private fun luminance(color: Color): Double {
         fun channel(value: Float): Double {
             val c = value.toDouble()
@@ -26,19 +25,28 @@ class PaletteContrastTest {
             0.0722 * channel(color.blue)
     }
 
-    private fun ratio(a: Color, b: Color): Double {
+    private fun ratio(
+        a: Color,
+        b: Color,
+    ): Double {
         val la = luminance(a)
         val lb = luminance(b)
         return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
     }
 
-    private fun backgrounds(p: OrbitPalette) = listOf(
-        "fond" to p.background,
-        "surface" to p.surface,
-        "surfaceHigh" to p.surfaceHigh,
-    )
+    private fun backgrounds(p: OrbitPalette) =
+        listOf(
+            "fond" to p.background,
+            "surface" to p.surface,
+            "surfaceHigh" to p.surfaceHigh,
+        )
 
-    private fun assertMinimum(palette: OrbitPalette, name: String, color: Color, minimum: Double) {
+    private fun assertMinimum(
+        palette: OrbitPalette,
+        name: String,
+        color: Color,
+        minimum: Double,
+    ) {
         backgrounds(palette).forEach { (label, background) ->
             val value = ratio(color, background)
             assertTrue(

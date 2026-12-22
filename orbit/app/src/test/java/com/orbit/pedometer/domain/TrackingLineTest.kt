@@ -10,7 +10,6 @@ import org.junit.Test
  * jamais inventer de pas ni culpabiliser.
  */
 class TrackingLineTest {
-
     private val now = 1_800_000_000_000L
     private val minute = 60_000L
     private val hour = 3_600_000L

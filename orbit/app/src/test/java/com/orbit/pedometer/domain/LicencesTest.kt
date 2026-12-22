@@ -10,7 +10,6 @@ import org.junit.Test
  * empêchent sa suppression accidentelle.
  */
 class LicencesTest {
-
     @Test
     fun `chaque composant declare ses termes`() {
         assertTrue(Licences.all.size >= 4)

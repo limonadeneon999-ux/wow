@@ -18,10 +18,10 @@ import kotlinx.coroutines.flow.map
 import java.io.IOException
 
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
-
-    val settings: Flow<UserSettings> = dataStore.data
-        .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-        .map { it.toSettings() }
+    val settings: Flow<UserSettings> =
+        dataStore.data
+            .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
+            .map { it.toSettings() }
 
     suspend fun current(): UserSettings = settings.first()
 
@@ -45,11 +45,15 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     /** Programme la reprise automatique à la fin de la pause temporaire. */
     suspend fun setPausedUntil(untilMillis: Long) = dataStore.edit { it[Keys.PAUSED_UNTIL] = untilMillis }
 
-    suspend fun setSummaryHour(hour: Int) = dataStore.edit {
-        it[Keys.SUMMARY_HOUR] = hour.coerceIn(0, 23)
-    }
+    suspend fun setSummaryHour(hour: Int) =
+        dataStore.edit {
+            it[Keys.SUMMARY_HOUR] = hour.coerceIn(0, 23)
+        }
 
-    suspend fun setTrackingPaused(paused: Boolean, atMillis: Long = System.currentTimeMillis()) {
+    suspend fun setTrackingPaused(
+        paused: Boolean,
+        atMillis: Long = System.currentTimeMillis(),
+    ) {
         dataStore.edit {
             it[Keys.PAUSED] = paused
             if (paused) it[Keys.PAUSED_AT] = atMillis else it.remove(Keys.PAUSED_AT)
@@ -63,7 +67,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
             .map { com.orbit.pedometer.domain.DayLabelCodec.decode(it[Keys.DAY_LABELS]) }
 
-    suspend fun setDayLabel(date: java.time.LocalDate, label: com.orbit.pedometer.domain.DayLabel?) {
+    suspend fun setDayLabel(
+        date: java.time.LocalDate,
+        label: com.orbit.pedometer.domain.DayLabel?,
+    ) {
         val current = dayLabels.first().toMutableMap()
         if (label == null) current.remove(date) else current[date] = label
         val encoded = com.orbit.pedometer.domain.DayLabelCodec.encode(current)
@@ -71,11 +78,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     /** Limite de taille de l'historique, en journées (0 = illimité). */
-    suspend fun setMaxStoredDays(days: Int) =
-        dataStore.edit { it[Keys.MAX_STORED_DAYS] = UserSettings.sanitizeMaxDays(days) }
+    suspend fun setMaxStoredDays(days: Int) = dataStore.edit { it[Keys.MAX_STORED_DAYS] = UserSettings.sanitizeMaxDays(days) }
 
-    suspend fun lastSummaryNotifiedDay(): String? =
-        dataStore.data.first()[Keys.LAST_SUMMARY]
+    suspend fun lastSummaryNotifiedDay(): String? = dataStore.data.first()[Keys.LAST_SUMMARY]
 
     suspend fun setLastSummaryNotifiedDay(day: String) {
         dataStore.edit { it[Keys.LAST_SUMMARY] = day }
@@ -141,37 +146,41 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.LANGUAGE_TAG] = tag }
     }
 
-    private fun Preferences.toSettings(): UserSettings = UserSettings(
-        dailyGoal = UserSettings.sanitizeGoal(this[Keys.DAILY_GOAL] ?: UserSettings.DEFAULT_DAILY_GOAL),
-        theme = this[Keys.THEME]?.let { stored ->
-            ThemeMode.entries.firstOrNull { it.name == stored }
-        } ?: ThemeMode.DARK,
-        notificationsEnabled = this[Keys.NOTIFICATIONS] ?: true,
-        strideMeters = Distance.sanitizeStride(this[Keys.STRIDE] ?: Distance.DEFAULT_STRIDE_METERS),
-        trackingPaused = this[Keys.PAUSED] ?: false,
-        pausedAtMillis = this[Keys.PAUSED_AT] ?: 0L,
-        pausedUntilMillis = this[Keys.PAUSED_UNTIL] ?: 0L,
-        summaryHour = (this[Keys.SUMMARY_HOUR] ?: SummaryPolicy.SUMMARY_HOUR).coerceIn(0, 23),
-        lastGoalNotifiedDay = this[Keys.LAST_GOAL_NOTIFIED],
-        mapMode = this[Keys.MAP_MODE]?.let { stored ->
-            MapMode.entries.firstOrNull { it.name == stored }
-        } ?: MapMode.MAP,
-        lastSummaryNotifiedDay = this[Keys.LAST_SUMMARY],
-        weeklyGoal = UserSettings.sanitizeWeeklyGoal(
-            this[Keys.WEEKLY_GOAL] ?: UserSettings.DEFAULT_WEEKLY_GOAL,
-        ),
-        highContrast = this[Keys.HIGH_CONTRAST] ?: false,
-        dynamicColor = this[Keys.DYNAMIC_COLOR] ?: false,
-        reduceMotion = this[Keys.REDUCE_MOTION] ?: false,
-        retentionYears = UserSettings.sanitizeRetention(this[Keys.RETENTION_YEARS] ?: 0),
-        maxStoredDays = UserSettings.sanitizeMaxDays(this[Keys.MAX_STORED_DAYS] ?: 0),
-        onboardingSeen = this[Keys.ONBOARDING_SEEN] ?: false,
-        lastSeenVersion = this[Keys.LAST_SEEN_VERSION],
-        permissionDenials = this[Keys.PERMISSION_DENIALS] ?: 0,
-        autoWalkEnabled = this[Keys.AUTO_WALK] ?: false,
-        longWalkAlertEnabled = this[Keys.LONG_WALK_ALERT] ?: true,
-        languageTag = this[Keys.LANGUAGE_TAG] ?: "",
-    )
+    private fun Preferences.toSettings(): UserSettings =
+        UserSettings(
+            dailyGoal = UserSettings.sanitizeGoal(this[Keys.DAILY_GOAL] ?: UserSettings.DEFAULT_DAILY_GOAL),
+            theme =
+                this[Keys.THEME]?.let { stored ->
+                    ThemeMode.entries.firstOrNull { it.name == stored }
+                } ?: ThemeMode.DARK,
+            notificationsEnabled = this[Keys.NOTIFICATIONS] ?: true,
+            strideMeters = Distance.sanitizeStride(this[Keys.STRIDE] ?: Distance.DEFAULT_STRIDE_METERS),
+            trackingPaused = this[Keys.PAUSED] ?: false,
+            pausedAtMillis = this[Keys.PAUSED_AT] ?: 0L,
+            pausedUntilMillis = this[Keys.PAUSED_UNTIL] ?: 0L,
+            summaryHour = (this[Keys.SUMMARY_HOUR] ?: SummaryPolicy.SUMMARY_HOUR).coerceIn(0, 23),
+            lastGoalNotifiedDay = this[Keys.LAST_GOAL_NOTIFIED],
+            mapMode =
+                this[Keys.MAP_MODE]?.let { stored ->
+                    MapMode.entries.firstOrNull { it.name == stored }
+                } ?: MapMode.MAP,
+            lastSummaryNotifiedDay = this[Keys.LAST_SUMMARY],
+            weeklyGoal =
+                UserSettings.sanitizeWeeklyGoal(
+                    this[Keys.WEEKLY_GOAL] ?: UserSettings.DEFAULT_WEEKLY_GOAL,
+                ),
+            highContrast = this[Keys.HIGH_CONTRAST] ?: false,
+            dynamicColor = this[Keys.DYNAMIC_COLOR] ?: false,
+            reduceMotion = this[Keys.REDUCE_MOTION] ?: false,
+            retentionYears = UserSettings.sanitizeRetention(this[Keys.RETENTION_YEARS] ?: 0),
+            maxStoredDays = UserSettings.sanitizeMaxDays(this[Keys.MAX_STORED_DAYS] ?: 0),
+            onboardingSeen = this[Keys.ONBOARDING_SEEN] ?: false,
+            lastSeenVersion = this[Keys.LAST_SEEN_VERSION],
+            permissionDenials = this[Keys.PERMISSION_DENIALS] ?: 0,
+            autoWalkEnabled = this[Keys.AUTO_WALK] ?: false,
+            longWalkAlertEnabled = this[Keys.LONG_WALK_ALERT] ?: true,
+            languageTag = this[Keys.LANGUAGE_TAG] ?: "",
+        )
 
     private object Keys {
         val DAILY_GOAL = intPreferencesKey("daily_goal")

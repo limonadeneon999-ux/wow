@@ -4,26 +4,30 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,14 +43,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 
 /** Carte « verre » : dégradé sombre, liseré lumineux, coins généreux. */
@@ -62,32 +62,38 @@ fun OrbitCard(
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(26.dp)
     val topColor = if (highlighted) palette.surfaceHigh else palette.surface
-    val borderBrush = if (highlighted) {
-        Brush.linearGradient(listOf(palette.cyan.copy(alpha = 0.55f), palette.violet.copy(alpha = 0.45f)))
-    } else {
-        Brush.linearGradient(
-            listOf(palette.outline.copy(alpha = 0.9f), palette.outline.copy(alpha = 0.25f)),
-        )
-    }
-    val base = modifier
-        .pressScale(interaction)
-        .clip(shape)
-        .background(
-            Brush.verticalGradient(
-                listOf(topColor.copy(alpha = if (palette.isDark) 0.94f else 1f), palette.surface.copy(alpha = if (palette.isDark) 0.86f else 1f)),
-            ),
-        )
-        .border(1.dp, borderBrush, shape)
-    val interactive = if (onClick != null) {
-        base.clickable(
-            interactionSource = interaction,
-            indication = LocalIndication.current,
-            role = Role.Button,
-            onClick = onClick,
-        )
-    } else {
-        base
-    }
+    val borderBrush =
+        if (highlighted) {
+            Brush.linearGradient(listOf(palette.cyan.copy(alpha = 0.55f), palette.violet.copy(alpha = 0.45f)))
+        } else {
+            Brush.linearGradient(
+                listOf(palette.outline.copy(alpha = 0.9f), palette.outline.copy(alpha = 0.25f)),
+            )
+        }
+    val base =
+        modifier
+            .pressScale(interaction)
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        topColor.copy(alpha = if (palette.isDark) 0.94f else 1f),
+                        palette.surface.copy(alpha = if (palette.isDark) 0.86f else 1f),
+                    ),
+                ),
+            )
+            .border(1.dp, borderBrush, shape)
+    val interactive =
+        if (onClick != null) {
+            base.clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+        } else {
+            base
+        }
     Column(modifier = interactive.padding(contentPadding), content = content)
 }
 
@@ -107,9 +113,10 @@ fun SectionHeader(
             text = title.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             color = palette.textMuted,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { contentDescription = title },
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = title },
         )
         trailing?.invoke()
     }
@@ -129,10 +136,11 @@ fun StatTile(
     val tint = accent ?: palette.cyan
     OrbitCard(modifier = modifier, contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
         Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(tint.copy(alpha = 0.14f)),
+            modifier =
+                Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(tint.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
             glyph(tint)
@@ -171,30 +179,32 @@ fun OrbitButton(
     val palette = LocalOrbitPalette.current
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(18.dp)
-    val background = if (filled) {
-        Brush.horizontalGradient(listOf(palette.cyan, palette.violet))
-    } else {
-        Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
-    }
+    val background =
+        if (filled) {
+            Brush.horizontalGradient(listOf(palette.cyan, palette.violet))
+        } else {
+            Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+        }
     val textColor = if (filled) palette.onAccent else palette.cyan
     Row(
-        modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .pressScale(interaction)
-            .clip(shape)
-            .background(background)
-            .border(
-                1.dp,
-                if (filled) Color.Transparent else palette.cyan.copy(alpha = 0.45f),
-                shape,
-            )
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+        modifier =
+            modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .pressScale(interaction)
+                .clip(shape)
+                .background(background)
+                .border(
+                    1.dp,
+                    if (filled) Color.Transparent else palette.cyan.copy(alpha = 0.45f),
+                    shape,
+                )
+                .clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -226,10 +236,11 @@ fun InfoBanner(
         Row(verticalAlignment = Alignment.Top) {
             if (icon != null) {
                 Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(tint.copy(alpha = 0.16f)),
+                    modifier =
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(tint.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
@@ -258,9 +269,10 @@ fun EmptyState(
 ) {
     val palette = LocalOrbitPalette.current
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 28.dp, horizontal = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 28.dp, horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Illustration purement décorative : le titre et le corps portent le sens.
@@ -268,11 +280,12 @@ fun EmptyState(
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = size.minDimension * 0.36f
             drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(palette.cyan.copy(alpha = 0.16f), Color.Transparent),
-                    center = center,
-                    radius = radius * 1.9f,
-                ),
+                brush =
+                    Brush.radialGradient(
+                        listOf(palette.cyan.copy(alpha = 0.16f), Color.Transparent),
+                        center = center,
+                        radius = radius * 1.9f,
+                    ),
                 radius = radius * 1.9f,
                 center = center,
             )
@@ -283,21 +296,23 @@ fun EmptyState(
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * 0.035f),
             )
             drawArc(
-                brush = Brush.sweepGradient(
-                    0f to palette.cyan.copy(alpha = 0.8f),
-                    0.5f to palette.violet.copy(alpha = 0.5f),
-                    1f to Color.Transparent,
-                    center = center,
-                ),
+                brush =
+                    Brush.sweepGradient(
+                        0f to palette.cyan.copy(alpha = 0.8f),
+                        0.5f to palette.violet.copy(alpha = 0.5f),
+                        1f to Color.Transparent,
+                        center = center,
+                    ),
                 startAngle = 135f,
                 sweepAngle = 120f,
                 useCenter = false,
                 topLeft = Offset(center.x - radius, center.y - radius),
                 size = androidx.compose.ui.geometry.Size(radius * 2, radius * 2),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                    width = size.minDimension * 0.035f,
-                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                ),
+                style =
+                    androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = size.minDimension * 0.035f,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    ),
             )
             drawCircle(color = palette.cyan, radius = size.minDimension * 0.045f, center = center)
         }
@@ -328,10 +343,11 @@ fun <T> SegmentedControl(
 ) {
     val palette = LocalOrbitPalette.current
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(palette.surfaceHigh.copy(alpha = if (palette.isDark) 0.6f else 1f))
-            .padding(4.dp),
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.surfaceHigh.copy(alpha = if (palette.isDark) 0.6f else 1f))
+                .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEach { (value, label) ->
@@ -347,12 +363,13 @@ fun <T> SegmentedControl(
                 label = "segmentText",
             )
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(background)
-                    .clickable(role = Role.RadioButton) { onSelect(value) }
-                    .padding(vertical = 10.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(background)
+                        .clickable(role = Role.RadioButton) { onSelect(value) }
+                        .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, style = MaterialTheme.typography.labelLarge, color = textColor)
@@ -370,9 +387,10 @@ fun KeyValueRow(
 ) {
     val palette = LocalOrbitPalette.current
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 9.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -393,10 +411,11 @@ fun KeyValueRow(
 fun Divider(modifier: Modifier = Modifier) {
     val palette = LocalOrbitPalette.current
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(palette.outline.copy(alpha = 0.5f)),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(palette.outline.copy(alpha = 0.5f)),
     )
 }
 
@@ -416,19 +435,21 @@ fun OrbitIconButton(
 ) {
     val palette = LocalOrbitPalette.current
     Box(
-        modifier = modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .then(if (background != null) Modifier.background(background) else Modifier)
-            .clickable(role = Role.Button, enabled = enabled, onClick = onClick),
+        modifier =
+            modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .then(if (background != null) Modifier.background(background) else Modifier)
+                .clickable(role = Role.Button, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = (tint ?: palette.textPrimary).let {
-                if (enabled) it else it.copy(alpha = 0.35f)
-            },
+            tint =
+                (tint ?: palette.textPrimary).let {
+                    if (enabled) it else it.copy(alpha = 0.35f)
+                },
         )
     }
 }
@@ -453,17 +474,18 @@ fun OrbitTextField(
         shape = RoundedCornerShape(18.dp),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Search),
         textStyle = MaterialTheme.typography.bodyLarge,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = palette.cyan,
-            unfocusedBorderColor = palette.outline,
-            focusedLabelColor = palette.cyan,
-            unfocusedLabelColor = palette.textMuted,
-            cursorColor = palette.cyan,
-            focusedTextColor = palette.textPrimary,
-            unfocusedTextColor = palette.textPrimary,
-            errorBorderColor = palette.warning,
-            errorLabelColor = palette.warning,
-        ),
+        colors =
+            OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = palette.cyan,
+                unfocusedBorderColor = palette.outline,
+                focusedLabelColor = palette.cyan,
+                unfocusedLabelColor = palette.textMuted,
+                cursorColor = palette.cyan,
+                focusedTextColor = palette.textPrimary,
+                unfocusedTextColor = palette.textPrimary,
+                errorBorderColor = palette.warning,
+                errorLabelColor = palette.warning,
+            ),
         modifier = modifier.semantics { contentDescription = label },
     )
 }
@@ -481,22 +503,23 @@ fun OrbitSegmented(
         options.forEachIndexed { index, label ->
             val active = index == selectedIndex
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (active) palette.cyan.copy(alpha = 0.16f) else palette.surfaceHigh)
-                    .border(
-                        width = 1.dp,
-                        color = if (active) palette.cyan else palette.outline,
-                        shape = RoundedCornerShape(14.dp),
-                    )
-                    .selectable(
-                        selected = active,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(index) },
-                    )
-                    .padding(vertical = 10.dp)
-                    .semantics { contentDescription = label },
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (active) palette.cyan.copy(alpha = 0.16f) else palette.surfaceHigh)
+                        .border(
+                            width = 1.dp,
+                            color = if (active) palette.cyan else palette.outline,
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                        .selectable(
+                            selected = active,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(index) },
+                        )
+                        .padding(vertical = 10.dp)
+                        .semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

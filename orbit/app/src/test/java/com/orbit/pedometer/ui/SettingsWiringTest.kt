@@ -14,19 +14,18 @@ import com.orbit.pedometer.sensor.SensorLabel
 import com.orbit.pedometer.sensor.TrackingStatus
 import com.orbit.pedometer.ui.screens.SettingsScreen
 import com.orbit.pedometer.ui.theme.OrbitTheme
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 
 /** Chaque ligne des paramètres doit agir : aucune décoration sans action. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h914dp-420dpi")
 class SettingsWiringTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 

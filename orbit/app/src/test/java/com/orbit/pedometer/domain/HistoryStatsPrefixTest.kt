@@ -1,11 +1,11 @@
 package com.orbit.pedometer.domain
 
 import com.orbit.pedometer.domain.model.DaySteps
-import java.time.LocalDate
-import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
+import kotlin.random.Random
 
 /**
  * Les totaux de plage reposent sur des sommes cumulées : ces tests comparent
@@ -13,13 +13,18 @@ import org.junit.Test
  * sur un historique de plusieurs années.
  */
 class HistoryStatsPrefixTest {
-
     private val today = LocalDate.of(2026, 3, 15)
 
-    private fun naive(days: List<DaySteps>, from: LocalDate, to: LocalDate): Long =
-        days.filter { !it.date.isBefore(from) && !it.date.isAfter(to) }.sumOf { it.steps }
+    private fun naive(
+        days: List<DaySteps>,
+        from: LocalDate,
+        to: LocalDate,
+    ): Long = days.filter { !it.date.isBefore(from) && !it.date.isAfter(to) }.sumOf { it.steps }
 
-    private fun randomHistory(size: Int, seed: Int): List<DaySteps> {
+    private fun randomHistory(
+        size: Int,
+        seed: Int,
+    ): List<DaySteps> {
         val random = Random(seed)
         return (0 until size).map { offset ->
             val date = today.minusDays(offset.toLong())
@@ -37,15 +42,16 @@ class HistoryStatsPrefixTest {
         val days = randomHistory(400, seed = 7)
         val stats = HistoryStats(days, today)
 
-        val windows = listOf(
-            today.minusDays(6) to today,
-            today.minusDays(13) to today.minusDays(7),
-            today.minusDays(399) to today,
-            today to today,
-            today.minusDays(100) to today.minusDays(100),
-            today.minusDays(5) to today.minusDays(9),
-            today.minusDays(400) to today.minusDays(401),
-        )
+        val windows =
+            listOf(
+                today.minusDays(6) to today,
+                today.minusDays(13) to today.minusDays(7),
+                today.minusDays(399) to today,
+                today to today,
+                today.minusDays(100) to today.minusDays(100),
+                today.minusDays(5) to today.minusDays(9),
+                today.minusDays(400) to today.minusDays(401),
+            )
         for ((from, to) in windows) {
             assertEquals("$from → $to", naive(days, from, to), stats.totalBetween(from, to))
         }

@@ -4,38 +4,46 @@ import android.content.ContentResolver
 import android.net.Uri
 import com.orbit.pedometer.data.StepsRepository
 import com.orbit.pedometer.data.prefs.UserSettings
-import com.orbit.pedometer.domain.model.DaySteps
-import com.orbit.pedometer.domain.walk.WalkRecord
 import com.orbit.pedometer.domain.Distance
 import com.orbit.pedometer.domain.Fr
-import java.time.LocalDateTime
+import com.orbit.pedometer.domain.model.DaySteps
+import com.orbit.pedometer.domain.walk.WalkRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
 
 /** Export CSV réel des journées enregistrées (séparateur « ; », UTF-8 avec BOM). */
 class CsvExporter(
     private val repository: StepsRepository,
     private val walks: suspend () -> List<WalkRecord> = { emptyList() },
 ) {
-
-    suspend fun export(resolver: ContentResolver, uri: Uri, settings: UserSettings): Result<Int> =
+    suspend fun export(
+        resolver: ContentResolver,
+        uri: Uri,
+        settings: UserSettings,
+    ): Result<Int> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val days = repository.snapshot()
-                val stream = resolver.openOutputStream(uri)
-                    ?: error("Impossible d'ouvrir le fichier de destination")
+                val stream =
+                    resolver.openOutputStream(uri)
+                        ?: error("Impossible d'ouvrir le fichier de destination")
                 stream.use { it.write(build(days, settings).toByteArray(Charsets.UTF_8)) }
                 days.size
             }
         }
 
     /** Second fichier : les marches réellement enregistrées, tracés exclus. */
-    suspend fun exportWalks(resolver: ContentResolver, uri: Uri): Result<Int> =
+    suspend fun exportWalks(
+        resolver: ContentResolver,
+        uri: Uri,
+    ): Result<Int> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val records = walks()
-                val stream = resolver.openOutputStream(uri)
-                    ?: error("Impossible d'ouvrir le fichier de destination")
+                val stream =
+                    resolver.openOutputStream(uri)
+                        ?: error("Impossible d'ouvrir le fichier de destination")
                 stream.use { it.write(buildWalks(records).toByteArray(Charsets.UTF_8)) }
                 records.size
             }
@@ -53,7 +61,10 @@ class CsvExporter(
             "debut;fin;pas;distance_km;duree_min;vitesse_moyenne_kmh;vitesse_max_kmh;gps\n"
 
         /** Contenu CSV pur : testable sans ContentResolver, identique à l'export réel. */
-        fun build(days: List<DaySteps>, settings: UserSettings): String {
+        fun build(
+            days: List<DaySteps>,
+            settings: UserSettings,
+        ): String {
             val builder = StringBuilder()
             builder.append('\uFEFF')
             builder.append(HEADER)
@@ -77,10 +88,12 @@ class CsvExporter(
             builder.append('\uFEFF')
             builder.append(WALKS_HEADER)
             for (record in records) {
-                val start = java.time.Instant.ofEpochMilli(record.startedAtMillis)
-                    .atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
-                val end = java.time.Instant.ofEpochMilli(record.endedAtMillis)
-                    .atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+                val start =
+                    java.time.Instant.ofEpochMilli(record.startedAtMillis)
+                        .atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+                val end =
+                    java.time.Instant.ofEpochMilli(record.endedAtMillis)
+                        .atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
                 builder.append(start.toString()).append(';')
                     .append(end.toString()).append(';')
                     .append(record.steps).append(';')
@@ -97,7 +110,6 @@ class CsvExporter(
         /** Nom horodaté, sans caractère réservé sur aucun système de fichiers. */
         fun suggestedName(today: String): String = "orbit-pas-$today.csv"
 
-        fun suggestedName(stamp: LocalDateTime): String =
-            "orbit-pas-${stamp.toLocalDate()}_%02d-%02d.csv".format(stamp.hour, stamp.minute)
+        fun suggestedName(stamp: LocalDateTime): String = "orbit-pas-${stamp.toLocalDate()}_%02d-%02d.csv".format(stamp.hour, stamp.minute)
     }
 }

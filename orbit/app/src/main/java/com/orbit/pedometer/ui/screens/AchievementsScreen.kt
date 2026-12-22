@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,41 +24,45 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.R
 import com.orbit.pedometer.domain.Achievement
 import com.orbit.pedometer.domain.Fr
-import com.orbit.pedometer.ui.components.KeyValueRow
-import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.OrbitUiState
 import com.orbit.pedometer.ui.components.EmptyState
 import com.orbit.pedometer.ui.components.Glyph
 import com.orbit.pedometer.ui.components.GlyphIcon
+import com.orbit.pedometer.ui.components.KeyValueRow
 import com.orbit.pedometer.ui.components.MiniRing
 import com.orbit.pedometer.ui.components.OrbitButton
 import com.orbit.pedometer.ui.components.OrbitCard
+import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import java.time.LocalDate
 
 @Composable
-fun AchievementsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
+fun AchievementsScreen(
+    state: OrbitUiState,
+    modifier: Modifier = Modifier,
+) {
     val palette = LocalOrbitPalette.current
     val total = state.achievements.size
     val unlocked = state.achievements.count { it.unlocked }
     val ratio = if (total == 0) 0f else unlocked.toFloat() / total
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(18.dp))
         Text(
@@ -144,27 +148,30 @@ fun AchievementsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                 )
             }
         } else {
-            val ordered = if (nearFirst) {
-                state.achievements.sortedWith(
-                    compareByDescending<Achievement> { it.unlocked }.thenByDescending { it.progress },
-                )
-            } else {
-                state.achievements
-            }
+            val ordered =
+                if (nearFirst) {
+                    state.achievements.sortedWith(
+                        compareByDescending<Achievement> { it.unlocked }.thenByDescending { it.progress },
+                    )
+                } else {
+                    state.achievements
+                }
             ordered.chunked(2).forEach { row ->
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Max),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     row.forEach { achievement ->
                         AchievementCard(
                             achievement = achievement,
                             unlockedAt = state.unlockDates[achievement.id]?.let { LocalDate.ofEpochDay(it) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                         )
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -184,22 +191,23 @@ private fun AchievementCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalOrbitPalette.current
-    val description = buildString {
-        append(achievement.title).append(". ").append(achievement.description)
-        if (achievement.unlocked) {
-            append(". ").append(stringResource(R.string.goal_reached))
-        } else {
-            append(". ")
-            append(
-                stringResource(
-                    R.string.achievement_progress,
-                    Fr.number(achievement.current),
-                    Fr.number(achievement.target),
-                    achievement.unit,
-                ),
-            )
+    val description =
+        buildString {
+            append(achievement.title).append(". ").append(achievement.description)
+            if (achievement.unlocked) {
+                append(". ").append(stringResource(R.string.goal_reached))
+            } else {
+                append(". ")
+                append(
+                    stringResource(
+                        R.string.achievement_progress,
+                        Fr.number(achievement.current),
+                        Fr.number(achievement.target),
+                        achievement.unit,
+                    ),
+                )
+            }
         }
-    }
     OrbitCard(
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = description },
         highlighted = achievement.unlocked,
@@ -232,15 +240,17 @@ private fun AchievementCard(
         Spacer(Modifier.height(10.dp))
         if (achievement.unlocked) {
             Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(palette.turquoise.copy(alpha = 0.14f))
-                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(palette.turquoise.copy(alpha = 0.14f))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
             ) {
                 Text(
-                    text = unlockedAt?.let {
-                        stringResource(R.string.achievement_unlocked_on, Fr.shortDate(it))
-                    } ?: stringResource(R.string.goal_reached),
+                    text =
+                        unlockedAt?.let {
+                            stringResource(R.string.achievement_unlocked_on, Fr.shortDate(it))
+                        } ?: stringResource(R.string.goal_reached),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.turquoise,
                 )
@@ -248,12 +258,13 @@ private fun AchievementCard(
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = stringResource(
-                        R.string.achievement_progress,
-                        Fr.number(achievement.current),
-                        Fr.number(achievement.target),
-                        achievement.unit,
-                    ),
+                    text =
+                        stringResource(
+                            R.string.achievement_progress,
+                            Fr.number(achievement.current),
+                            Fr.number(achievement.target),
+                            achievement.unit,
+                        ),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted,
                     modifier = Modifier.weight(1f, fill = false),
@@ -261,10 +272,11 @@ private fun AchievementCard(
                 if (achievement.progress >= 0.8f) {
                     Spacer(Modifier.width(6.dp))
                     Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(palette.cyan.copy(alpha = 0.16f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(palette.cyan.copy(alpha = 0.16f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.achievement_near),

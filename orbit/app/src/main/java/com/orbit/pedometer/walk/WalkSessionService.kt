@@ -13,10 +13,11 @@ import android.os.Looper
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.orbit.pedometer.OrbitApplication
+import com.orbit.pedometer.core.AppContainer
+import com.orbit.pedometer.core.OrbitLog
 import com.orbit.pedometer.domain.AutoWalk
 import com.orbit.pedometer.domain.GpsSampling
 import com.orbit.pedometer.domain.LongWalkAlert
-import com.orbit.pedometer.core.AppContainer
 import com.orbit.pedometer.domain.walk.GeoPoint
 import com.orbit.pedometer.domain.walk.WalkSnapshot
 import com.orbit.pedometer.location.LocationPermission
@@ -30,14 +31,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import com.orbit.pedometer.core.OrbitLog
 
 /**
  * Service de premier plan d'une marche : GPS (si autorisé) + pas réels.
  * Le service s'arrête de lui-même dès que la marche est terminée.
  */
 class WalkSessionService : Service() {
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var container: AppContainer
     private var ticker: Job? = null
@@ -57,7 +56,11 @@ class WalkSessionService : Service() {
         scope.launch { beginSession() }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
         when (intent?.action) {
             ACTION_PAUSE -> {
                 WalkSessionManager.pause(System.currentTimeMillis())
@@ -121,24 +124,31 @@ class WalkSessionService : Service() {
         if (locationListener != null) return
         val manager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
         locationManager = manager
-        val listener = object : LocationListener {
-            override fun onLocationChanged(location: Location) {
-                val point = GeoPoint(
-                    latitude = location.latitude,
-                    longitude = location.longitude,
-                    accuracyMeters = if (location.hasAccuracy()) location.accuracy else 99f,
-                    timeMillis = location.time.takeIf { it > 0L } ?: System.currentTimeMillis(),
-                )
-                WalkSessionManager.pushLocation(point)
-                container.walkDraftStore.append(point)
+        val listener =
+            object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    val point =
+                        GeoPoint(
+                            latitude = location.latitude,
+                            longitude = location.longitude,
+                            accuracyMeters = if (location.hasAccuracy()) location.accuracy else 99f,
+                            timeMillis = location.time.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                        )
+                    WalkSessionManager.pushLocation(point)
+                    container.walkDraftStore.append(point)
+                }
+
+                override fun onProviderEnabled(provider: String) = Unit
+
+                override fun onProviderDisabled(provider: String) = Unit
+
+                @Deprecated("Obsolète depuis API 29")
+                override fun onStatusChanged(
+                    provider: String?,
+                    status: Int,
+                    extras: Bundle?,
+                ) = Unit
             }
-
-            override fun onProviderEnabled(provider: String) = Unit
-            override fun onProviderDisabled(provider: String) = Unit
-
-            @Deprecated("Obsolète depuis API 29")
-            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
-        }
         try {
             val interval = GpsSampling.intervalMillis(economyMode)
             val minDistance = GpsSampling.minDistanceMeters(economyMode)
@@ -180,49 +190,50 @@ class WalkSessionService : Service() {
 
     private fun startTicker() {
         if (ticker?.isActive == true) return
-        ticker = scope.launch {
-            while (isActive) {
-                delay(1_000L)
-                val now = System.currentTimeMillis()
-                WalkSessionManager.refresh(now)
-                var snapshot = WalkSessionManager.state.value
-                val settings = runCatching { container.settingsRepository.current() }.getOrNull()
+        ticker =
+            scope.launch {
+                while (isActive) {
+                    delay(1_000L)
+                    val now = System.currentTimeMillis()
+                    WalkSessionManager.refresh(now)
+                    var snapshot = WalkSessionManager.state.value
+                    val settings = runCatching { container.settingsRepository.current() }.getOrNull()
 
-                if (snapshot.active && settings != null && settings.autoWalkEnabled) {
-                    val silence = if (snapshot.lastStepAtMillis > 0L) now - snapshot.lastStepAtMillis else 0L
-                    if (!snapshot.paused && AutoWalk.shouldPause(silence) && snapshot.lastStepAtMillis > 0L) {
-                        WalkSessionManager.pause(now)
-                        snapshot = WalkSessionManager.state.value
+                    if (snapshot.active && settings != null && settings.autoWalkEnabled) {
+                        val silence = if (snapshot.lastStepAtMillis > 0L) now - snapshot.lastStepAtMillis else 0L
+                        if (!snapshot.paused && AutoWalk.shouldPause(silence) && snapshot.lastStepAtMillis > 0L) {
+                            WalkSessionManager.pause(now)
+                            snapshot = WalkSessionManager.state.value
+                        }
+                        if (snapshot.paused && snapshot.steps > lastSteps) {
+                            WalkSessionManager.resume(now)
+                            snapshot = WalkSessionManager.state.value
+                        }
+                        if (LongWalkAlert.shouldAlert(
+                                durationMillis = snapshot.elapsedMillis,
+                                alreadyAlerted = longAlertSent,
+                                enabled = settings.longWalkAlertEnabled,
+                            )
+                        ) {
+                            longAlertSent = true
+                            WalkNotifications.longWalk(this@WalkSessionService, snapshot.elapsedMillis / 60_000L)
+                        }
+                        val economy = GpsSampling.useEconomyMode(snapshot.elapsedMillis, batteryPercent())
+                        if (economy != economyMode) {
+                            economyMode = economy
+                            stopLocationUpdates()
+                            startLocationUpdates()
+                        }
                     }
-                    if (snapshot.paused && snapshot.steps > lastSteps) {
-                        WalkSessionManager.resume(now)
-                        snapshot = WalkSessionManager.state.value
+                    lastSteps = snapshot.steps
+                    container.walkDraftStore.updateStats(snapshot, now)
+                    // Une notification par seconde serait inutilement bavarde.
+                    if (now - lastNotificationAt >= NOTIFICATION_INTERVAL_MS) {
+                        lastNotificationAt = now
+                        WalkNotifications.update(this@WalkSessionService, snapshot)
                     }
-                    if (LongWalkAlert.shouldAlert(
-                            durationMillis = snapshot.elapsedMillis,
-                            alreadyAlerted = longAlertSent,
-                            enabled = settings.longWalkAlertEnabled,
-                        )
-                    ) {
-                        longAlertSent = true
-                        WalkNotifications.longWalk(this@WalkSessionService, snapshot.elapsedMillis / 60_000L)
-                    }
-                    val economy = GpsSampling.useEconomyMode(snapshot.elapsedMillis, batteryPercent())
-                    if (economy != economyMode) {
-                        economyMode = economy
-                        stopLocationUpdates()
-                        startLocationUpdates()
-                    }
-                }
-                lastSteps = snapshot.steps
-                container.walkDraftStore.updateStats(snapshot, now)
-                // Une notification par seconde serait inutilement bavarde.
-                if (now - lastNotificationAt >= NOTIFICATION_INTERVAL_MS) {
-                    lastNotificationAt = now
-                    WalkNotifications.update(this@WalkSessionService, snapshot)
                 }
             }
-        }
     }
 
     private fun batteryPercent(): Int? {
@@ -255,11 +266,12 @@ class WalkSessionService : Service() {
     }
 
     private fun startInForeground(snapshot: WalkSnapshot) {
-        val type = if (LocationPermission.isGranted(this)) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-        } else {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
-        }
+        val type =
+            if (LocationPermission.isGranted(this)) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+            }
         try {
             ServiceCompat.startForeground(
                 this,
@@ -293,10 +305,15 @@ class WalkSessionService : Service() {
         }
 
         fun pause(context: Context) = send(context, ACTION_PAUSE)
+
         fun resume(context: Context) = send(context, ACTION_RESUME)
+
         fun stop(context: Context) = send(context, ACTION_STOP)
 
-        private fun send(context: Context, action: String) {
+        private fun send(
+            context: Context,
+            action: String,
+        ) {
             if (!WalkSessionManager.isRunning) return
             try {
                 context.startService(Intent(context, WalkSessionService::class.java).setAction(action))

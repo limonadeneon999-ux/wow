@@ -2,20 +2,23 @@ package com.orbit.pedometer.domain
 
 import com.orbit.pedometer.domain.model.DaySteps
 import com.orbit.pedometer.domain.walk.GeoPoint
-import java.time.LocalDate
-import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
 
 class ExtrasTest {
-
     private val day = LocalDate.of(2026, 12, 22)
-    private fun steps(date: LocalDate, value: Long, goal: Int = 8_000) =
-        DaySteps(date = date, steps = value, goal = goal, activeMillis = 0L)
+
+    private fun steps(
+        date: LocalDate,
+        value: Long,
+        goal: Int = 8_000,
+    ) = DaySteps(date = date, steps = value, goal = goal, activeMillis = 0L)
 
     // 165 — zoom semaine
     @Test
@@ -69,11 +72,12 @@ class ExtrasTest {
     // 168 — réussites par mois
     @Test
     fun `les reussites se repartissent par mois reel`() {
-        val unlocks = mapOf(
-            "first_day" to LocalDate.of(2026, 11, 3).toEpochDay(),
-            "streak_7" to LocalDate.of(2026, 11, 20).toEpochDay(),
-            "goal_hit" to LocalDate.of(2026, 12, 1).toEpochDay(),
-        )
+        val unlocks =
+            mapOf(
+                "first_day" to LocalDate.of(2026, 11, 3).toEpochDay(),
+                "streak_7" to LocalDate.of(2026, 11, 20).toEpochDay(),
+                "goal_hit" to LocalDate.of(2026, 12, 1).toEpochDay(),
+            )
         val distribution = AchievementsByMonth.distribution(unlocks)
         assertEquals(2, distribution.size)
         val november = distribution.first { it.month == YearMonth.of(2026, 11) }
@@ -84,10 +88,11 @@ class ExtrasTest {
     // 172 — TalkBack sur les graphiques
     @Test
     fun `les graphiques ont une description parle`() {
-        val points = listOf(
-            com.orbit.pedometer.domain.DayPoint(day.minusDays(1), 4_000, 8_000, true),
-            com.orbit.pedometer.domain.DayPoint(day, 9_000, 8_000, true),
-        )
+        val points =
+            listOf(
+                com.orbit.pedometer.domain.DayPoint(day.minusDays(1), 4_000, 8_000, true),
+                com.orbit.pedometer.domain.DayPoint(day, 9_000, 8_000, true),
+            )
         val week = ChartA11y.week(points, goal = 8_000)
         assertTrue(week.contains(Fr.number(9_000L)))
         assertTrue(week.contains("objectif"))
@@ -170,13 +175,6 @@ class ExtrasTest {
     }
 
     // 236 — mode démonstration
-    @Test
-    fun `le mode demonstration est interdit en production`() {
-        assertFalse(DemoMode.allowed(debugBuild = false))
-        assertTrue(DemoMode.allowed(debugBuild = true))
-        assertTrue(DemoMode.label().contains("fictives"))
-        assertTrue(DemoMode.isFictional())
-    }
 
     // 259 — mini-carte
     @Test

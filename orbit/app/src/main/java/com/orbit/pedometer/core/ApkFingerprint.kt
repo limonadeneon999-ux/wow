@@ -5,7 +5,6 @@ import java.security.MessageDigest
 
 /** Empreinte SHA-256 d'un fichier, calculée par blocs (APK de plusieurs Mo). */
 object ApkFingerprint {
-
     fun sha256(file: File): String? {
         if (!file.isFile || file.length() == 0L) return null
         return runCatching {
@@ -22,7 +21,10 @@ object ApkFingerprint {
         }.getOrNull()
     }
 
-    fun short(fingerprint: String?, groups: Int = 4): String? {
+    fun short(
+        fingerprint: String?,
+        groups: Int = 4,
+    ): String? {
         if (fingerprint == null || fingerprint.length < groups * 4) return null
         return (0 until groups).joinToString(" ") { index ->
             fingerprint.substring(index * 4, index * 4 + 4)

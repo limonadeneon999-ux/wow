@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.StateFlow
  * Aucune donnée ne quitte l'appareil.
  */
 object WalkSessionManager {
-
     private val _state = MutableStateFlow(WalkSnapshot())
     val state: StateFlow<WalkSnapshot> = _state
 
@@ -19,14 +18,21 @@ object WalkSessionManager {
 
     val isRunning: Boolean get() = tracker?.isActive() == true
 
-    fun begin(strideMeters: Double, currentTotalSteps: Long, nowMillis: Long) {
+    fun begin(
+        strideMeters: Double,
+        currentTotalSteps: Long,
+        nowMillis: Long,
+    ) {
         val fresh = WalkSessionTracker(strideMeters)
         fresh.start(nowMillis, currentTotalSteps)
         tracker = fresh
         _state.value = fresh.snapshot(nowMillis)
     }
 
-    fun pushSteps(totalSteps: Long, nowMillis: Long) {
+    fun pushSteps(
+        totalSteps: Long,
+        nowMillis: Long,
+    ) {
         tracker?.pushSteps(totalSteps, nowMillis)
         refresh(nowMillis)
     }

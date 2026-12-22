@@ -1,11 +1,5 @@
 package com.orbit.pedometer.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -35,25 +29,28 @@ fun OrbitBackground(
     val drift = rememberDecorativeMotion("derive", periodMillis = 22_000, reverse = true)
 
     Box(
-        modifier = modifier.background(
-            Brush.verticalGradient(
-                listOf(palette.backgroundTop, palette.background, palette.backgroundBottom),
+        modifier =
+            modifier.background(
+                Brush.verticalGradient(
+                    listOf(palette.backgroundTop, palette.background, palette.backgroundBottom),
+                ),
             ),
-        ),
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val driftValue = drift.value
             val topCenter = Offset(size.width * (0.16f + 0.04f * driftValue), size.height * 0.06f)
             val topRadius = size.maxDimension * 0.72f
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        palette.cyan.copy(alpha = if (palette.isDark) 0.14f else 0.10f),
-                        Color.Transparent,
+                brush =
+                    Brush.radialGradient(
+                        colors =
+                            listOf(
+                                palette.cyan.copy(alpha = if (palette.isDark) 0.14f else 0.10f),
+                                Color.Transparent,
+                            ),
+                        center = topCenter,
+                        radius = topRadius,
                     ),
-                    center = topCenter,
-                    radius = topRadius,
-                ),
                 radius = topRadius,
                 center = topCenter,
             )
@@ -61,14 +58,16 @@ fun OrbitBackground(
             val bottomCenter = Offset(size.width * (0.94f - 0.05f * driftValue), size.height * 0.78f)
             val bottomRadius = size.maxDimension * 0.62f
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        palette.violet.copy(alpha = if (palette.isDark) 0.13f else 0.09f),
-                        Color.Transparent,
+                brush =
+                    Brush.radialGradient(
+                        colors =
+                            listOf(
+                                palette.violet.copy(alpha = if (palette.isDark) 0.13f else 0.09f),
+                                Color.Transparent,
+                            ),
+                        center = bottomCenter,
+                        radius = bottomRadius,
                     ),
-                    center = bottomCenter,
-                    radius = bottomRadius,
-                ),
                 radius = bottomRadius,
                 center = bottomCenter,
             )
@@ -76,14 +75,16 @@ fun OrbitBackground(
             val accentCenter = Offset(size.width * 0.05f, size.height * 0.42f)
             val accentRadius = size.maxDimension * 0.34f
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        palette.turquoise.copy(alpha = if (palette.isDark) 0.06f else 0.05f),
-                        Color.Transparent,
+                brush =
+                    Brush.radialGradient(
+                        colors =
+                            listOf(
+                                palette.turquoise.copy(alpha = if (palette.isDark) 0.06f else 0.05f),
+                                Color.Transparent,
+                            ),
+                        center = accentCenter,
+                        radius = accentRadius,
                     ),
-                    center = accentCenter,
-                    radius = accentRadius,
-                ),
                 radius = accentRadius,
                 center = accentCenter,
             )
@@ -103,10 +104,11 @@ fun OrbitBackground(
                 drawLine(
                     color = palette.violet.copy(alpha = 0.035f),
                     start = orbitCenter,
-                    end = Offset(
-                        orbitCenter.x + (cos(angle) * radius).toFloat(),
-                        orbitCenter.y + (sin(angle) * radius).toFloat(),
-                    ),
+                    end =
+                        Offset(
+                            orbitCenter.x + (cos(angle) * radius).toFloat(),
+                            orbitCenter.y + (sin(angle) * radius).toFloat(),
+                        ),
                     strokeWidth = 1f,
                 )
             }

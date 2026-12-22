@@ -1,9 +1,9 @@
 package com.orbit.pedometer.core
 
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Contrôles statiques sur le démarrage : StrictMode doit rester en debug et ne
@@ -11,7 +11,6 @@ import org.junit.Test
  * sur le fil principal.
  */
 class StartupAuditTest {
-
     private val application = File("src/main/java/com/orbit/pedometer/OrbitApplication.kt")
 
     @Test

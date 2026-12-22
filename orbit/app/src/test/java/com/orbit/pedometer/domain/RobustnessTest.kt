@@ -3,18 +3,20 @@ package com.orbit.pedometer.domain
 import com.orbit.pedometer.data.prefs.ThemeMode
 import com.orbit.pedometer.data.prefs.UserSettings
 import com.orbit.pedometer.domain.model.DaySteps
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
 
 /** Cas limites réels : dates, fuseau, foulée, préférences et volumétrie. */
 class RobustnessTest {
-
-    private fun day(date: String, steps: Long) = DaySteps(LocalDate.parse(date), steps, 10_000, 0L)
+    private fun day(
+        date: String,
+        steps: Long,
+    ) = DaySteps(LocalDate.parse(date), steps, 10_000, 0L)
 
     @Test
     fun `le 29 fevrier est traite selon l annee`() {
@@ -31,10 +33,16 @@ class RobustnessTest {
         val zone = ZoneId.of("America/Toronto")
         val springForward = LocalDate.parse("2026-03-08")
         val fallBack = LocalDate.parse("2026-11-01")
-        val springHours = (springForward.plusDays(1).atStartOfDay(zone).toInstant().epochSecond -
-            springForward.atStartOfDay(zone).toInstant().epochSecond) / 3600
-        val fallHours = (fallBack.plusDays(1).atStartOfDay(zone).toInstant().epochSecond -
-            fallBack.atStartOfDay(zone).toInstant().epochSecond) / 3600
+        val springHours =
+            (
+                springForward.plusDays(1).atStartOfDay(zone).toInstant().epochSecond -
+                    springForward.atStartOfDay(zone).toInstant().epochSecond
+            ) / 3600
+        val fallHours =
+            (
+                fallBack.plusDays(1).atStartOfDay(zone).toInstant().epochSecond -
+                    fallBack.atStartOfDay(zone).toInstant().epochSecond
+            ) / 3600
         assertEquals(23L, springHours)
         assertEquals(25L, fallHours)
         assertEquals(LocalDate.parse("2026-03-09"), springForward.plusDays(1))
@@ -44,11 +52,12 @@ class RobustnessTest {
     @Test
     fun `une semaine a cheval sur deux mois additionne les deux mois`() {
         val today = LocalDate.parse("2026-03-02") // lundi
-        val days = listOf(
-            day("2026-02-26", 4_000),
-            day("2026-02-27", 6_000),
-            day("2026-03-02", 5_000),
-        )
+        val days =
+            listOf(
+                day("2026-02-26", 4_000),
+                day("2026-02-27", 6_000),
+                day("2026-03-02", 5_000),
+            )
         assertEquals(5_000L, Insights.weeklyProgress(days, today))
         assertEquals(10_000L, Insights.weeklyProgress(days, LocalDate.parse("2026-02-27")))
     }
@@ -90,9 +99,10 @@ class RobustnessTest {
     @Test
     fun `dix mille journees restent rapides`() {
         val start = LocalDate.parse("1997-01-01")
-        val days = (0 until 10_000).map { offset ->
-            DaySteps(start.plusDays(offset.toLong()), (offset * 37 % 20_000).toLong(), 10_000, 0L)
-        }
+        val days =
+            (0 until 10_000).map { offset ->
+                DaySteps(start.plusDays(offset.toLong()), (offset * 37 % 20_000).toLong(), 10_000, 0L)
+            }
         val today = start.plusDays(9_999)
         val started = System.nanoTime()
         val stats = HistoryStats(days, today)

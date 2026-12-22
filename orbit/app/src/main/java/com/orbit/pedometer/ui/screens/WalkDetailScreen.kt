@@ -2,7 +2,6 @@ package com.orbit.pedometer.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,8 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,15 +39,14 @@ import com.orbit.pedometer.domain.walk.WalkMath
 import com.orbit.pedometer.domain.walk.WalkRecord
 import com.orbit.pedometer.domain.walk.WalkSplit
 import com.orbit.pedometer.ui.components.EmptyState
-import com.orbit.pedometer.ui.components.OrbitIconButton
 import com.orbit.pedometer.ui.components.Glyph
 import com.orbit.pedometer.ui.components.GlyphIcon
 import com.orbit.pedometer.ui.components.HeroPanel
 import com.orbit.pedometer.ui.components.OrbitCard
+import com.orbit.pedometer.ui.components.OrbitIconButton
 import com.orbit.pedometer.ui.components.RouteMap
 import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
-import kotlin.math.roundToInt
 
 @Composable
 fun WalkDetailScreen(
@@ -62,19 +60,21 @@ fun WalkDetailScreen(
     var renaming by remember { mutableStateOf(false) }
     val palette = LocalOrbitPalette.current
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(palette.surfaceHigh.copy(alpha = 0.9f))
-                    .clickable(role = Role.Button, onClick = onBack),
+                modifier =
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(palette.surfaceHigh.copy(alpha = 0.9f))
+                        .clickable(role = Role.Button, onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -86,8 +86,9 @@ fun WalkDetailScreen(
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = record?.title?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.walk_detail_title),
+                    text =
+                        record?.title?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.walk_detail_title),
                     style = MaterialTheme.typography.headlineSmall,
                     color = palette.textPrimary,
                 )
@@ -123,9 +124,10 @@ fun WalkDetailScreen(
 
         OrbitCard(contentPadding = PaddingValues(0.dp)) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(280.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(280.dp),
             ) {
                 if (record.route.size >= 2 && online && mapContent != null) {
                     mapContent(Modifier.fillMaxSize(), false) {}
@@ -271,7 +273,11 @@ fun WalkDetailScreen(
 }
 
 @Composable
-private fun DetailMetric(value: String, label: String, modifier: Modifier = Modifier) {
+private fun DetailMetric(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
     val palette = LocalOrbitPalette.current
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
@@ -291,7 +297,11 @@ private fun DetailMetric(value: String, label: String, modifier: Modifier = Modi
 }
 
 @Composable
-private fun SplitRow(split: WalkSplit, fastest: Boolean, maxDuration: Long) {
+private fun SplitRow(
+    split: WalkSplit,
+    fastest: Boolean,
+    maxDuration: Long,
+) {
     val palette = LocalOrbitPalette.current
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
         Row(
@@ -299,12 +309,13 @@ private fun SplitRow(split: WalkSplit, fastest: Boolean, maxDuration: Long) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (fastest) palette.turquoise.copy(alpha = 0.18f) else palette.surfaceHigh,
-                    ),
+                modifier =
+                    Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (fastest) palette.turquoise.copy(alpha = 0.18f) else palette.surfaceHigh,
+                        ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -332,23 +343,28 @@ private fun SplitRow(split: WalkSplit, fastest: Boolean, maxDuration: Long) {
 }
 
 @Composable
-private fun SplitBar(split: WalkSplit, maxDuration: Long) {
+private fun SplitBar(
+    split: WalkSplit,
+    maxDuration: Long,
+) {
     val palette = LocalOrbitPalette.current
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(4.dp)
-            .clip(CircleShape)
-            .background(palette.outline.copy(alpha = 0.5f)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(palette.outline.copy(alpha = 0.5f)),
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth(
-                    (split.durationMillis.toFloat() / maxDuration.toFloat().coerceAtLeast(1f))
-                        .coerceIn(0.05f, 1f),
-                )
-                .height(4.dp)
-                .background(palette.cyan),
+            modifier =
+                Modifier
+                    .fillMaxWidth(
+                        (split.durationMillis.toFloat() / maxDuration.toFloat().coerceAtLeast(1f))
+                            .coerceIn(0.05f, 1f),
+                    )
+                    .height(4.dp)
+                    .background(palette.cyan),
         )
     }
 }

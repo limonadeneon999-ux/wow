@@ -8,7 +8,6 @@ import com.orbit.pedometer.domain.walk.WalkRecord
  * longtemps pour que la moyenne ait un sens.
  */
 class WalkStats(val walks: List<WalkRecord>) {
-
     val totalWalks: Int get() = walks.size
 
     val totalMeters: Double get() = walks.sumOf { it.distanceMeters }
@@ -23,9 +22,10 @@ class WalkStats(val walks: List<WalkRecord>) {
 
     /** Meilleure vitesse moyenne sur une marche d'au moins [MIN_REFERENCE_MILLIS]. */
     val bestSpeedWalk: WalkRecord?
-        get() = walks
-            .filter { it.durationMillis >= MIN_REFERENCE_MILLIS && it.distanceMeters >= MIN_REFERENCE_METERS }
-            .maxByOrNull { it.averageSpeedMps }
+        get() =
+            walks
+                .filter { it.durationMillis >= MIN_REFERENCE_MILLIS && it.distanceMeters >= MIN_REFERENCE_METERS }
+                .maxByOrNull { it.averageSpeedMps }
 
     val fastestKilometersPerHour: Double get() = bestSpeedWalk?.averageSpeedKmh ?: 0.0
 

@@ -24,33 +24,36 @@ object TrackingNotifications {
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
 
-        val tracking = NotificationChannel(
-            CHANNEL_TRACKING,
-            "Suivi des pas",
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            description = "Notification discrète du suivi en arrière-plan."
-            setShowBadge(false)
-            enableVibration(false)
-            setSound(null, null)
-        }
+        val tracking =
+            NotificationChannel(
+                CHANNEL_TRACKING,
+                "Suivi des pas",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Notification discrète du suivi en arrière-plan."
+                setShowBadge(false)
+                enableVibration(false)
+                setSound(null, null)
+            }
 
-        val achievements = NotificationChannel(
-            CHANNEL_ACHIEVEMENTS,
-            "Objectifs et réussites",
-            NotificationManager.IMPORTANCE_DEFAULT,
-        ).apply {
-            description = "Messages lorsque vous atteignez votre objectif quotidien."
-        }
+        val achievements =
+            NotificationChannel(
+                CHANNEL_ACHIEVEMENTS,
+                "Objectifs et réussites",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "Messages lorsque vous atteignez votre objectif quotidien."
+            }
 
-        val summary = NotificationChannel(
-            CHANNEL_SUMMARY,
-            context.getString(R.string.summary_channel),
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            description = context.getString(R.string.summary_channel_desc)
-            setShowBadge(false)
-        }
+        val summary =
+            NotificationChannel(
+                CHANNEL_SUMMARY,
+                context.getString(R.string.summary_channel),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = context.getString(R.string.summary_channel_desc)
+                setShowBadge(false)
+            }
 
         manager.createNotificationChannel(tracking)
         manager.createNotificationChannel(achievements)
@@ -58,49 +61,60 @@ object TrackingNotifications {
     }
 
     /** Bilan du soir : un seul message par jour, jamais culpabilisant. */
-    fun dailySummary(context: Context, steps: Long, goal: Int) {
+    fun dailySummary(
+        context: Context,
+        steps: Long,
+        goal: Int,
+    ) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val progress = if (goal > 0) (steps * 100 / goal).coerceIn(0L, 999L).toInt() else 0
-        val openIntent = PendingIntent.getActivity(
-            context,
-            3,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = NotificationCompat.Builder(context, CHANNEL_SUMMARY)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.getString(R.string.summary_title))
-            .setContentText(
-                context.getString(R.string.summary_text, Fr.number(steps), progress),
+        val openIntent =
+            PendingIntent.getActivity(
+                context,
+                3,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            .setContentIntent(openIntent)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .build()
+        val notification =
+            NotificationCompat.Builder(context, CHANNEL_SUMMARY)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.getString(R.string.summary_title))
+                .setContentText(
+                    context.getString(R.string.summary_text, Fr.number(steps), progress),
+                )
+                .setContentIntent(openIntent)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .build()
         manager.notify(SUMMARY_ID, notification)
     }
 
     /** Rappel unique après plusieurs jours sans données, à la place du bilan. */
-    fun dataGap(context: Context, message: String) {
+    fun dataGap(
+        context: Context,
+        message: String,
+    ) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val openIntent = PendingIntent.getActivity(
-            context,
-            4,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = NotificationCompat.Builder(context, CHANNEL_SUMMARY)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.getString(R.string.summary_title))
-            .setContentText(message)
-            .setContentIntent(openIntent)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .build()
+        val openIntent =
+            PendingIntent.getActivity(
+                context,
+                4,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        val notification =
+            NotificationCompat.Builder(context, CHANNEL_SUMMARY)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.getString(R.string.summary_title))
+                .setContentText(message)
+                .setContentIntent(openIntent)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .build()
         manager.notify(SUMMARY_ID, notification)
     }
 
@@ -111,45 +125,50 @@ object TrackingNotifications {
         paused: Boolean,
         hasSensor: Boolean,
     ): Notification {
-        val openIntent = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val openIntent =
+            PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
-        val toggleIntent = PendingIntent.getService(
-            context,
-            1,
-            Intent(context, StepTrackingService::class.java).setAction(StepTrackingService.ACTION_TOGGLE_PAUSE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val toggleIntent =
+            PendingIntent.getService(
+                context,
+                1,
+                Intent(context, StepTrackingService::class.java).setAction(StepTrackingService.ACTION_TOGGLE_PAUSE),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
-        val snoozeIntent = PendingIntent.getService(
-            context,
-            4,
-            Intent(context, StepTrackingService::class.java).setAction(StepTrackingService.ACTION_SNOOZE_PAUSE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val snoozeIntent =
+            PendingIntent.getService(
+                context,
+                4,
+                Intent(context, StepTrackingService::class.java).setAction(StepTrackingService.ACTION_SNOOZE_PAUSE),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
-        val statsIntent = PendingIntent.getActivity(
-            context,
-            5,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(OrbitShortcuts.EXTRA_TAB, OrbitDestination.STATS.route)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val statsIntent =
+            PendingIntent.getActivity(
+                context,
+                5,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(OrbitShortcuts.EXTRA_TAB, OrbitDestination.STATS.route)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
-        val text = when {
-            !hasSensor -> "Aucun capteur de pas détecté sur cet appareil"
-            paused -> "Suivi suspendu — reprenez quand vous voulez"
-            goal > 0 -> "${Fr.number(steps)} pas aujourd'hui · objectif ${Fr.number(goal)}"
-            else -> "${Fr.number(steps)} pas aujourd'hui"
-        }
+        val text =
+            when {
+                !hasSensor -> "Aucun capteur de pas détecté sur cet appareil"
+                paused -> "Suivi suspendu — reprenez quand vous voulez"
+                goal > 0 -> "${Fr.number(steps)} pas aujourd'hui · objectif ${Fr.number(goal)}"
+                else -> "${Fr.number(steps)} pas aujourd'hui"
+            }
 
         return NotificationCompat.Builder(context, CHANNEL_TRACKING)
             .setSmallIcon(R.drawable.ic_notification)
@@ -173,28 +192,37 @@ object TrackingNotifications {
             .build()
     }
 
-    fun goalReached(context: Context, steps: Long, goal: Int) {
-        val openIntent = PendingIntent.getActivity(
-            context,
-            2,
-            Intent(context, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ACHIEVEMENTS)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Objectif atteint")
-            .setContentText("${Fr.number(steps)} pas sur un objectif de ${Fr.number(goal)}. Bravo !")
-            .setAutoCancel(true)
-            .setContentIntent(openIntent)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
+    fun goalReached(
+        context: Context,
+        steps: Long,
+        goal: Int,
+    ) {
+        val openIntent =
+            PendingIntent.getActivity(
+                context,
+                2,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        val notification =
+            NotificationCompat.Builder(context, CHANNEL_ACHIEVEMENTS)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Objectif atteint")
+                .setContentText("${Fr.number(steps)} pas sur un objectif de ${Fr.number(goal)}. Bravo !")
+                .setAutoCancel(true)
+                .setContentIntent(openIntent)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .build()
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (ActivityRecognitionPermission.canPostNotifications(context)) {
             manager.notify(GOAL_ID, notification)
         }
     }
 
-    fun notifyTracking(context: Context, notification: Notification) {
+    fun notifyTracking(
+        context: Context,
+        notification: Notification,
+    ) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.notify(TRACKING_ID, notification)
     }

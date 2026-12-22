@@ -1,11 +1,11 @@
 package com.orbit.pedometer.domain
 
-import java.time.LocalDate
-import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import java.time.LocalDate
+import java.util.Locale
 
 /**
  * Le formatage doit rester canadien-français même si le téléphone est réglé en
@@ -14,7 +14,6 @@ import org.junit.Test
  * l'utilisateur.
  */
 class FormattersLocaleTest {
-
     private val original: Locale = Locale.getDefault()
 
     @Before

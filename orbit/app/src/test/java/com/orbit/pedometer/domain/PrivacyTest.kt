@@ -5,7 +5,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PrivacyTest {
-
     @Test
     fun `chaque section est renseignee`() {
         assertTrue(Privacy.sections.size >= 5)

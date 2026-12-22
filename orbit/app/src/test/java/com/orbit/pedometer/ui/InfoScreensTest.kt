@@ -25,7 +25,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h914dp-xxhdpi")
 class InfoScreensTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 

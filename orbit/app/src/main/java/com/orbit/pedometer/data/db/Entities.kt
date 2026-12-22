@@ -53,11 +53,12 @@ data class AchievementUnlockEntity(
     val unlockedAtEpochDay: Long,
 )
 
-fun DayRecordEntity.toDomain(): DaySteps = DaySteps(
-    date = LocalDate.parse(date),
-    steps = steps,
-    goal = goal,
-    activeMillis = activeMillis,
-    approximate = approximate,
-    updatedAtMillis = updatedAt,
-)
+fun DayRecordEntity.toDomain(): DaySteps =
+    DaySteps(
+        date = LocalDate.parse(date),
+        steps = steps,
+        goal = goal,
+        activeMillis = activeMillis,
+        approximate = approximate,
+        updatedAtMillis = updatedAt,
+    )

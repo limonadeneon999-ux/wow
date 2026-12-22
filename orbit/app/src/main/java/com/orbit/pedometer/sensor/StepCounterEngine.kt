@@ -1,7 +1,6 @@
 package com.orbit.pedometer.sensor
 
 import com.orbit.pedometer.domain.ClockCoherence
-
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.min
@@ -96,7 +95,11 @@ class StepCounterEngine(
         const val MAX_STEPS_PER_DAY = 200_000L
     }
 
-    fun onReading(state: TrackerState, reading: SensorReading, today: LocalDate): StepUpdate {
+    fun onReading(
+        state: TrackerState,
+        reading: SensorReading,
+        today: LocalDate,
+    ): StepUpdate {
         if (!reading.value.isFinite() || reading.value < 0f) {
             return StepUpdate(state, 0L, emptyList(), false, false, IgnoreReason.INVALID_VALUE)
         }
@@ -106,8 +109,9 @@ class StepCounterEngine(
         var work = rolled
         var approximate = false
 
-        val bootChanged = work.bootMarker != null &&
-            abs(reading.bootMarker - work.bootMarker!!) > bootToleranceMs
+        val bootChanged =
+            work.bootMarker != null &&
+                abs(reading.bootMarker - work.bootMarker!!) > bootToleranceMs
 
         val previous = work.lastSensorValue
         // Une valeur cumulée au-delà du double du maximum quotidien ne peut pas
@@ -138,19 +142,24 @@ class StepCounterEngine(
             else -> rawDelta = (reading.value - previous).roundToLong()
         }
 
-        val elapsed = if (work.lastEventEpochMillis > 0L && reading.eventEpochMillis > work.lastEventEpochMillis) {
-            reading.eventEpochMillis - work.lastEventEpochMillis
-        } else {
-            0L
-        }
+        val elapsed =
+            if (work.lastEventEpochMillis > 0L && reading.eventEpochMillis > work.lastEventEpochMillis) {
+                reading.eventEpochMillis - work.lastEventEpochMillis
+            } else {
+                0L
+            }
 
         val gapDays = (elapsed / 86_400_000L).toInt() + 1
         val maxPlausible = (maxStepsPerDay * gapDays).coerceAtMost(500_000L)
-        val delta = when {
-            rawDelta <= 0L -> 0L
-            rawDelta > maxPlausible -> { approximate = true; maxPlausible }
-            else -> rawDelta
-        }
+        val delta =
+            when {
+                rawDelta <= 0L -> 0L
+                rawDelta > maxPlausible -> {
+                    approximate = true
+                    maxPlausible
+                }
+                else -> rawDelta
+            }
 
         // La journée a changé pendant l'interruption : le délai depuis la
         // dernière lecture n'est plus mesurable dans l'état remis à zéro, mais
@@ -166,24 +175,26 @@ class StepCounterEngine(
 
         var activeAdd = 0L
         if (delta >= minStepsForActive && elapsed > 0L) {
-            activeAdd = if (elapsed <= gapThresholdMs) {
-                val cadence = delta * 60_000.0 / elapsed.toDouble()
-                if (cadence >= minCadenceSpm) min(elapsed, delta * 1_500L) else 0L
-            } else {
-                min(delta * millisPerStepEstimate, elapsed)
-            }
+            activeAdd =
+                if (elapsed <= gapThresholdMs) {
+                    val cadence = delta * 60_000.0 / elapsed.toDouble()
+                    if (cadence >= minCadenceSpm) min(elapsed, delta * 1_500L) else 0L
+                } else {
+                    min(delta * millisPerStepEstimate, elapsed)
+                }
             if (elapsed > longGapMs) approximate = true
             activeAdd = activeAdd.coerceIn(0L, maxActiveMsPerReading)
         }
 
-        work = work.copy(
-            todaySteps = (work.todaySteps + delta).coerceAtLeast(0L),
-            activeMillis = work.activeMillis + activeAdd,
-            lastSensorValue = reading.value,
-            lastEventEpochMillis = reading.eventEpochMillis,
-            bootMarker = reading.bootMarker,
-            approximateToday = work.approximateToday || approximate,
-        )
+        work =
+            work.copy(
+                todaySteps = (work.todaySteps + delta).coerceAtLeast(0L),
+                activeMillis = work.activeMillis + activeAdd,
+                lastSensorValue = reading.value,
+                lastEventEpochMillis = reading.eventEpochMillis,
+                bootMarker = reading.bootMarker,
+                approximateToday = work.approximateToday || approximate,
+            )
 
         return StepUpdate(
             state = work,
@@ -199,21 +210,28 @@ class StepCounterEngine(
      * Clôture les journées dépassées sans nouvelle lecture (tâche de minuit).
      * Retourne les journées à archiver et l'état remis à zéro pour aujourd'hui.
      */
-    fun onDayChange(state: TrackerState, today: LocalDate): Pair<List<ClosedDay>, TrackerState> =
-        rollover(state, today)
+    fun onDayChange(
+        state: TrackerState,
+        today: LocalDate,
+    ): Pair<List<ClosedDay>, TrackerState> = rollover(state, today)
 
-    private fun rollover(state: TrackerState, today: LocalDate): Pair<List<ClosedDay>, TrackerState> {
+    private fun rollover(
+        state: TrackerState,
+        today: LocalDate,
+    ): Pair<List<ClosedDay>, TrackerState> {
         if (!today.isAfter(state.day)) return emptyList<ClosedDay>() to state
-        val closed = listOf(
-            ClosedDay(state.day, state.todaySteps, state.activeMillis, state.approximateToday),
-        )
-        val reset = state.copy(
-            day = today,
-            todaySteps = 0L,
-            activeMillis = 0L,
-            lastEventEpochMillis = 0L,
-            approximateToday = false,
-        )
+        val closed =
+            listOf(
+                ClosedDay(state.day, state.todaySteps, state.activeMillis, state.approximateToday),
+            )
+        val reset =
+            state.copy(
+                day = today,
+                todaySteps = 0L,
+                activeMillis = 0L,
+                lastEventEpochMillis = 0L,
+                approximateToday = false,
+            )
         return closed to reset
     }
 }

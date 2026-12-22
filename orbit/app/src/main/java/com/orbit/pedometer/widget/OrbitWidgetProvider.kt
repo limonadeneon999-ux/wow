@@ -11,11 +11,11 @@ import com.orbit.pedometer.MainActivity
 import com.orbit.pedometer.OrbitApplication
 import com.orbit.pedometer.R
 import com.orbit.pedometer.data.prefs.ThemeMode
+import com.orbit.pedometer.domain.Distance
+import com.orbit.pedometer.domain.Fr
 import com.orbit.pedometer.sensor.StepTrackingService
 import com.orbit.pedometer.ui.navigation.SETTINGS_ROUTE
 import com.orbit.pedometer.ui.shortcuts.OrbitShortcuts
-import com.orbit.pedometer.domain.Fr
-import com.orbit.pedometer.domain.Distance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,7 +26,6 @@ import kotlinx.coroutines.launch
  * Il lit la même base locale que l'application, sans réseau ni compte.
  */
 class OrbitWidgetProvider : AppWidgetProvider() {
-
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -42,19 +41,21 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             try {
                 val settings = app.container.settingsRepository.current()
                 val todaySteps = app.container.stepsRepository.todaySteps()
-                val streak = com.orbit.pedometer.domain.HistoryStats(
-                    app.container.stepsRepository.snapshot(),
-                    app.container.clock.today(),
-                ).currentStreak()
-                val views = buildViews(
-                    context = context,
-                    steps = todaySteps,
-                    goal = settings.dailyGoal,
-                    strideMeters = settings.strideMeters,
-                    streak = streak,
-                    dark = isDark(context, settings.theme),
-                    paused = settings.trackingPaused,
-                )
+                val streak =
+                    com.orbit.pedometer.domain.HistoryStats(
+                        app.container.stepsRepository.snapshot(),
+                        app.container.clock.today(),
+                    ).currentStreak()
+                val views =
+                    buildViews(
+                        context = context,
+                        steps = todaySteps,
+                        goal = settings.dailyGoal,
+                        strideMeters = settings.strideMeters,
+                        streak = streak,
+                        dark = isDark(context, settings.theme),
+                        paused = settings.trackingPaused,
+                    )
                 appWidgetManager.updateAppWidget(appWidgetIds, views)
             } catch (error: Exception) {
                 // Un widget ne doit jamais faire planter le lanceur.
@@ -73,28 +74,39 @@ class OrbitWidgetProvider : AppWidgetProvider() {
          * Limité à une fois par minute : le service de suivi met la
          * notification à jour toutes les 15 s, ce qui suffit largement.
          */
-        fun requestUpdate(context: Context, force: Boolean = false) {
+        fun requestUpdate(
+            context: Context,
+            force: Boolean = false,
+        ) {
             val now = android.os.SystemClock.elapsedRealtime()
             if (!force && now - lastUpdateAt < MIN_UPDATE_INTERVAL_MS) return
             lastUpdateAt = now
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, OrbitWidgetProvider::class.java))
             if (ids.isEmpty()) return
-            val intent = Intent(context, OrbitWidgetProvider::class.java).apply {
-                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-            }
+            val intent =
+                Intent(context, OrbitWidgetProvider::class.java).apply {
+                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                }
             context.sendBroadcast(intent)
         }
 
         /** Le thème AUTO suit le système ; les deux autres sont explicites. */
-        fun isDark(context: Context, mode: ThemeMode): Boolean = when (mode) {
-            ThemeMode.DARK -> true
-            ThemeMode.LIGHT -> false
-            ThemeMode.SYSTEM -> (context.resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
-        }
+        fun isDark(
+            context: Context,
+            mode: ThemeMode,
+        ): Boolean =
+            when (mode) {
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+                ThemeMode.SYSTEM ->
+                    (
+                        context.resources.configuration.uiMode and
+                            android.content.res.Configuration.UI_MODE_NIGHT_MASK
+                    ) ==
+                        android.content.res.Configuration.UI_MODE_NIGHT_YES
+            }
 
         fun buildViews(
             context: Context,
@@ -130,33 +142,36 @@ class OrbitWidgetProvider : AppWidgetProvider() {
                 if (paused) context.getString(R.string.widget_resume) else context.getString(R.string.widget_brand),
             )
 
-            val open = PendingIntent.getActivity(
-                context,
-                0,
-                Intent(context, MainActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            val open =
+                PendingIntent.getActivity(
+                    context,
+                    0,
+                    Intent(context, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
             views.setOnClickPendingIntent(R.id.widget_root, open)
 
             // Toucher l'objectif ouvre directement les réglages pour le changer.
-            val goalSettings = PendingIntent.getActivity(
-                context,
-                6,
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    putExtra(OrbitShortcuts.EXTRA_TAB, SETTINGS_ROUTE)
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            val goalSettings =
+                PendingIntent.getActivity(
+                    context,
+                    6,
+                    Intent(context, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        putExtra(OrbitShortcuts.EXTRA_TAB, SETTINGS_ROUTE)
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
             views.setOnClickPendingIntent(R.id.widget_goal, goalSettings)
 
-            val toggle = PendingIntent.getService(
-                context,
-                7,
-                Intent(context, StepTrackingService::class.java)
-                    .setAction(StepTrackingService.ACTION_TOGGLE_PAUSE),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            val toggle =
+                PendingIntent.getService(
+                    context,
+                    7,
+                    Intent(context, StepTrackingService::class.java)
+                        .setAction(StepTrackingService.ACTION_TOGGLE_PAUSE),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
             views.setOnClickPendingIntent(R.id.widget_streak, toggle)
 
             applyTheme(context, views, dark)
@@ -164,7 +179,11 @@ class OrbitWidgetProvider : AppWidgetProvider() {
         }
 
         /** Le widget suit le thème choisi dans l'application, pas celui du lanceur. */
-        private fun applyTheme(context: Context, views: RemoteViews, dark: Boolean) {
+        private fun applyTheme(
+            context: Context,
+            views: RemoteViews,
+            dark: Boolean,
+        ) {
             views.setInt(
                 R.id.widget_root,
                 "setBackgroundResource",
