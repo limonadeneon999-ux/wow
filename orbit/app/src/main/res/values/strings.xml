@@ -61,6 +61,13 @@
     <string name="history_search_error">Date invalide ou future : utilisez le format 2026-12-20 ou 20/12/2026.</string>
     <string name="settings_export_walks_hint">Second fichier CSV : début, fin, pas, distance, durées et vitesses des marches enregistrées.</string>
     <string name="settings_export_walks">Exporter les marches (CSV)</string>
+    <string name="range_7">7 jours</string>
+    <string name="range_30">30 jours</string>
+    <string name="range_90">90 jours</string>
+    <string name="settings_reset_achievements">Réinitialiser les réussites</string>
+    <string name="settings_reset_achievements_hint">Les journées restent intactes ; les réussites pourront être redébloquées par vos données réelles.</string>
+    <string name="diagnostics_copy">Copier un résumé de diagnostic</string>
+    <string name="diagnostics_copied">Diagnostic copié</string>
     <string name="settings_storage_title">Stockage local</string>
     <string name="settings_storage_days">Journées enregistrées</string>
     <string name="settings_storage_size">Espace utilisé (mesuré)</string>

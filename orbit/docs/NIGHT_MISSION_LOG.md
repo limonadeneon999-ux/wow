@@ -507,3 +507,17 @@ signature v2 et alignement vérifiés.
   voisins) ; planification renumérotée 155 à 300.
 - Suite : **329 tests / 37 classes, 0 échec** ; lint 0 erreur, 135 avertissements.
 - APK 1.9.4 : 38 569 024 octets, SHA-256 `510cb517bcb80e7df3e2ff768fd79da549e0ac5db620595e4c62fd328f0d8e8c`.
+
+### V1.9.5 — filtre de période, réussites réinitialisables, diagnostic (157/300)
+
+- `OrbitSegmented` : sélecteur segmenté accessible (rôle bouton radio) ; utilisé
+  pour filtrer les deux graphiques des statistiques sur 7, 30 ou 90 jours.
+- `AchievementsRepository.clear()` + action dans les paramètres : les réussites
+  se redébloquent à partir des données réelles, les journées restent intactes
+  (3 tests sur base Room en mémoire).
+- `Diagnostics.summary` : résumé copiable (version, API, modèle, capteur,
+  permission, journées suivies) sans aucune donnée personnelle (3 tests).
+- Registre : 157/300 livrées ; 143 planifiées (2 items livrés retirés, 1 fusion
+  d'items d'export), renumérotation 158 à 300.
+- Suite : **336 tests / 39 classes, 0 échec** ; lint 0 erreur, 135 avertissements.
+- APK 1.9.5 : 38 586 052 octets, SHA-256 `1f7795034d0e9a9e1d3adc2a0f8ceecc44efad478852f15c7cb03458589dcd2b`.

@@ -44,6 +44,11 @@ import com.orbit.pedometer.ui.components.HeatmapConstellation
 import com.orbit.pedometer.ui.components.HeroPanel
 import com.orbit.pedometer.ui.components.KeyValueRow
 import com.orbit.pedometer.ui.components.MedalIcon
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import com.orbit.pedometer.ui.components.OrbitSegmented
 import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.components.StatTile
@@ -54,10 +59,14 @@ import com.orbit.pedometer.ui.components.WeekdayProfileChart
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import kotlin.math.roundToInt
 
+private val WINDOW_OPTIONS = listOf(7, 30, 90)
+
 @Composable
 fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
     val palette = LocalOrbitPalette.current
     val stats = state.stats
+    var windowIndex by rememberSaveable { mutableIntStateOf(0) }
+    val windowDays = WINDOW_OPTIONS[windowIndex]
     val trend7 = remember(stats.days, state.today) { Insights.trend7(stats.days, state.today) }
     val rollingMedian = remember(stats.days, state.today) {
         Insights.rollingMedian7(stats.days, state.today)
@@ -284,7 +293,17 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                 )
             }
             Spacer(Modifier.height(16.dp))
-            AreaChart(points = stats.series(7), goal = state.goal)
+            OrbitSegmented(
+                options = listOf(
+                    stringResource(R.string.range_7),
+                    stringResource(R.string.range_30),
+                    stringResource(R.string.range_90),
+                ),
+                selectedIndex = windowIndex,
+                onSelect = { windowIndex = it },
+            )
+            Spacer(Modifier.height(16.dp))
+            AreaChart(points = stats.series(windowDays), goal = state.goal)
             Spacer(Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.goal_line_legend),
@@ -298,7 +317,7 @@ fun StatsScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
         OrbitCard {
             SectionHeader(title = stringResource(R.string.month_title))
             Spacer(Modifier.height(14.dp))
-            WeekBarChart(points = stats.series(7), goal = state.goal)
+            WeekBarChart(points = stats.series(windowDays), goal = state.goal)
         }
 
         Spacer(Modifier.height(14.dp))

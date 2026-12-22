@@ -50,6 +50,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import com.orbit.pedometer.domain.Diagnostics
 import com.orbit.pedometer.BuildConfig
 import com.orbit.pedometer.R
 import com.orbit.pedometer.data.prefs.MapMode
@@ -89,6 +93,7 @@ fun SettingsScreen(
     onDeleteAll: () -> Unit,
     onSetMapMode: (MapMode) -> Unit = {},
     onSetRetention: (Int) -> Unit = {},
+    onResetAchievements: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalOrbitPalette.current
@@ -394,6 +399,14 @@ fun SettingsScreen(
             )
             Divider()
             ActionRow(
+                glyph = Glyph.STAR,
+                title = stringResource(R.string.settings_reset_achievements),
+                subtitle = stringResource(R.string.settings_reset_achievements_hint),
+                tint = palette.cyan,
+                onClick = onResetAchievements,
+            )
+            Divider()
+            ActionRow(
                 glyph = Glyph.TRASH,
                 title = stringResource(R.string.settings_delete),
                 subtitle = stringResource(R.string.settings_delete_hint),
@@ -411,6 +424,29 @@ fun SettingsScreen(
                 text = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.titleSmall,
                 color = palette.textPrimary,
+            )
+            Spacer(Modifier.height(12.dp))
+            val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
+            var diagnosticCopied by remember { mutableStateOf(false) }
+            OrbitButton(
+                text = if (diagnosticCopied) {
+                    stringResource(R.string.diagnostics_copied)
+                } else {
+                    stringResource(R.string.diagnostics_copy)
+                },
+                onClick = {
+                    val text = Diagnostics.summary(
+                        versionName = BuildConfig.VERSION_NAME,
+                        versionCode = BuildConfig.VERSION_CODE,
+                        sdkInt = Build.VERSION.SDK_INT,
+                        device = "${Build.MANUFACTURER} ${Build.MODEL}",
+                        status = state.trackingStatus,
+                        daysTracked = state.stats.daysTracked,
+                    )
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("ORBIT", text))
+                    diagnosticCopied = true
+                },
+                filled = false,
             )
             Spacer(Modifier.height(14.dp))
             AboutBlock(

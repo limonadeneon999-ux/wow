@@ -19,6 +19,9 @@ class AchievementsRepository(
     val unlockDates: Flow<Map<String, Long>> =
         dao.observeAll().map { list -> list.associate { it.id to it.unlockedAtEpochDay } }
 
+    /** Efface l'historique des déblocages ; les réussites restent recalculables. */
+    suspend fun clear() = dao.deleteAll()
+
     /**
      * Enregistre les réussites nouvellement obtenues. Retourne les identifiants
      * nouvellement débloqués (pour une animation unique côté interface).

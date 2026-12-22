@@ -414,6 +414,7 @@ private fun OrbitApp(
                         onDeleteAll = viewModel::deleteAllData,
                         onSetMapMode = viewModel::setMapMode,
                         onSetRetention = viewModel::setRetentionYears,
+                        onResetAchievements = viewModel::resetAchievements,
                     )
                 }
             }

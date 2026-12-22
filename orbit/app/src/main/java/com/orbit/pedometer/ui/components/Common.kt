@@ -46,6 +46,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.selection.selectable
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 
 /** Carte « verre » : dégradé sombre, liseré lumineux, coins généreux. */
@@ -465,4 +466,45 @@ fun OrbitTextField(
         ),
         modifier = modifier.semantics { contentDescription = label },
     )
+}
+
+/** Sélecteur segmenté ORBIT : un seul choix actif, annoncé comme bouton radio. */
+@Composable
+fun OrbitSegmented(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalOrbitPalette.current
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEachIndexed { index, label ->
+            val active = index == selectedIndex
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (active) palette.cyan.copy(alpha = 0.16f) else palette.surfaceHigh)
+                    .border(
+                        width = 1.dp,
+                        color = if (active) palette.cyan else palette.outline,
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    .selectable(
+                        selected = active,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(index) },
+                    )
+                    .padding(vertical = 10.dp)
+                    .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) palette.cyan else palette.textSecondary,
+                )
+            }
+        }
+    }
 }

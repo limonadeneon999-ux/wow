@@ -243,6 +243,13 @@ class OrbitViewModel(
     }
 
     /** Rétention : la purge réelle a lieu immédiatement, jamais silencieusement plus tard. */
+    /** Réinitialise les réussites : elles pourront être redébloquées par les données réelles. */
+    fun resetAchievements() {
+        viewModelScope.launch {
+            runCatching { container.achievementsRepository.clear() }
+        }
+    }
+
     fun setRetentionYears(years: Int) {
         viewModelScope.launch {
             container.settingsRepository.setRetentionYears(years)

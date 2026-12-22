@@ -1,11 +1,11 @@
 {
   "nom": "ORBIT — Podomètre",
   "paquet": "com.orbit.pedometer.debug",
-  "versionName": "1.9.4",
-  "versionCode": 15,
+  "versionName": "1.9.5",
+  "versionCode": 16,
   "fichier": "ORBIT-Pedometer-debug.apk",
-  "octets": 38569024,
-  "sha256": "510cb517bcb80e7df3e2ff768fd79da549e0ac5db620595e4c62fd328f0d8e8c",
+  "octets": 38586052,
+  "sha256": "1f7795034d0e9a9e1d3adc2a0f8ceecc44efad478852f15c7cb03458589dcd2b",
   "signature": "debug, schéma v2, aligné 4 octets",
-  "compile_le": "2026-12-22T16:25:31Z"
+  "compile_le": "2026-12-22T16:30:02Z"
 }

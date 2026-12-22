@@ -3,6 +3,7 @@ package com.orbit.pedometer.ui
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -220,5 +221,25 @@ class UiScreensTest {
         composeRule.onAllNodesWithText(Fr.monthYear(java.time.YearMonth.of(2026, 12)))
             .onFirst()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun `le filtre de periode change la fenetre des graphiques`() {
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                StatsScreen(state = sampleState())
+            }
+        }
+
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.range_7))
+            .assertIsSelected()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.range_30))
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.range_30))
+            .assertIsSelected()
     }
 }
