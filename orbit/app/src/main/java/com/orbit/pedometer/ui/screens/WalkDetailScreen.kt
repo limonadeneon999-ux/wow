@@ -17,7 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,7 +70,7 @@ fun WalkDetailScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.KeyboardArrowLeft,
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                     contentDescription = stringResource(R.string.back),
                     tint = palette.textPrimary,
                 )
@@ -191,9 +191,15 @@ fun WalkDetailScreen(
             Spacer(Modifier.height(20.dp))
             SectionHeader(title = stringResource(R.string.walk_splits_title))
             Spacer(Modifier.height(10.dp))
+            val fastestSplit = splits.maxByOrNull { it.speedMps }
+            val longestSplit = splits.maxOf { it.durationMillis }
             OrbitCard {
                 splits.forEach { split ->
-                    SplitRow(split = split, fastest = split == splits.maxByOrNull { it.speedMps })
+                    SplitRow(
+                        split = split,
+                        fastest = split == fastestSplit,
+                        maxDuration = longestSplit,
+                    )
                 }
             }
         }
@@ -223,41 +229,43 @@ private fun DetailMetric(value: String, label: String, modifier: Modifier = Modi
 }
 
 @Composable
-private fun SplitRow(split: WalkSplit, fastest: Boolean) {
+private fun SplitRow(split: WalkSplit, fastest: Boolean, maxDuration: Long) {
     val palette = LocalOrbitPalette.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(
-                    if (fastest) palette.turquoise.copy(alpha = 0.18f) else palette.surfaceHigh,
-                ),
-            contentAlignment = Alignment.Center,
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (fastest) palette.turquoise.copy(alpha = 0.18f) else palette.surfaceHigh,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = split.index.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (fastest) palette.turquoise else palette.textSecondary,
+                )
+            }
+            Spacer(Modifier.size(12.dp))
             Text(
-                text = split.index.toString(),
-                style = MaterialTheme.typography.labelMedium,
+                text = stringResource(R.string.walk_split_km, split.index),
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = WalkMath.formatPace(split.speedMps),
+                style = MaterialTheme.typography.titleSmall,
                 color = if (fastest) palette.turquoise else palette.textSecondary,
             )
         }
-        Spacer(Modifier.size(12.dp))
-        Text(
-            text = stringResource(R.string.walk_split_km, split.index),
-            style = MaterialTheme.typography.bodyMedium,
-            color = palette.textPrimary,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = WalkMath.formatPace(split.speedMps),
-            style = MaterialTheme.typography.titleSmall,
-            color = if (fastest) palette.turquoise else palette.textSecondary,
-        )
+        Spacer(Modifier.height(6.dp))
+        SplitBar(split = split, maxDuration = maxDuration)
     }
 }
 

@@ -43,7 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
@@ -71,7 +71,7 @@ import com.orbit.pedometer.ui.screens.StatsScreen
 import com.orbit.pedometer.ui.screens.WalkDetailScreen
 import com.orbit.pedometer.ui.screens.WalkScreen
 import com.orbit.pedometer.ui.map.OrbitWalkMap
-import com.orbit.pedometer.ui.map.isOnline
+import com.orbit.pedometer.ui.map.rememberOnlineState
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import com.orbit.pedometer.location.LocationPermission
 import com.orbit.pedometer.sensor.TrackingStatus
@@ -119,7 +119,7 @@ private fun OrbitApp(
     val walkHistory by viewModel.walkHistory.collectAsStateWithLifecycle()
     val walkSummary by viewModel.summary.collectAsStateWithLifecycle()
     val walkDetail by viewModel.detail.collectAsStateWithLifecycle()
-    val online = isOnline(context)
+    val online by rememberOnlineState(context)
     val scope = rememberCoroutineScope()
     var pendingWalkStart by remember { mutableStateOf(false) }
 

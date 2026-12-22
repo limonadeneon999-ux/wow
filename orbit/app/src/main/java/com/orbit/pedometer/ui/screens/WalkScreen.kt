@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -155,7 +156,7 @@ private fun WalkHeader(onBack: () -> Unit, snapshot: WalkSnapshot) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Filled.KeyboardArrowLeft,
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                 contentDescription = stringResource(R.string.back),
                 tint = palette.textPrimary,
             )
@@ -612,6 +613,7 @@ private fun MapModeSwitch(
             val selected = mode == target
             Box(
                 modifier = Modifier
+                    .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
                     .clip(RoundedCornerShape(50))
                     .background(if (selected) palette.cyan.copy(alpha = 0.22f) else Color.Transparent)
                     .selectable(
@@ -621,6 +623,7 @@ private fun MapModeSwitch(
                         onClick = { onChange(target) },
                     )
                     .padding(horizontal = 14.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,

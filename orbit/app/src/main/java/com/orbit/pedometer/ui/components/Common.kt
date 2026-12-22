@@ -385,3 +385,36 @@ fun Divider(modifier: Modifier = Modifier) {
             .background(palette.outline.copy(alpha = 0.5f)),
     )
 }
+
+/**
+ * Bouton icône de 48 dp : la zone tactile reste conforme même quand le dessin
+ * est plus petit (les IconButton Material font 40 dp de large).
+ */
+@Composable
+fun OrbitIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color? = null,
+    background: Color? = null,
+) {
+    val palette = LocalOrbitPalette.current
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .then(if (background != null) Modifier.background(background) else Modifier)
+            .clickable(role = Role.Button, enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = (tint ?: palette.textPrimary).let {
+                if (enabled) it else it.copy(alpha = 0.35f)
+            },
+        )
+    }
+}

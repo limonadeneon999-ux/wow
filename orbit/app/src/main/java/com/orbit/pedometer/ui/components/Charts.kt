@@ -405,14 +405,16 @@ private fun DayCell(
         isToday -> palette.violet.copy(alpha = 0.7f)
         else -> Color.Transparent
     }
+    // La zone tactile couvre toute la cellule ; le retrait de 3 dp ne concerne
+    // que le dessin, pour garder un espace visuel entre les cases.
     Box(
         modifier = modifier
-            .padding(3.dp)
             .aspectRatio(1f)
+            .clickable(role = Role.Button, enabled = !isFuture, onClick = onClick)
+            .padding(3.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(background)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, enabled = !isFuture, onClick = onClick),
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

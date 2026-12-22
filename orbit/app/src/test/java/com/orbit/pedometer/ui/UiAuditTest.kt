@@ -2,6 +2,7 @@ package com.orbit.pedometer.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -55,6 +56,18 @@ class UiAuditTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @org.junit.Before
+    fun resetReportOnce() {
+        if (!reportCleared) {
+            File("build/reports/ui-audit.txt").delete()
+            reportCleared = true
+        }
+    }
+
+    private companion object {
+        var reportCleared = false
+    }
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val today = LocalDate.of(2026, 12, 22)
@@ -132,6 +145,36 @@ class UiAuditTest {
         }
         report.appendLine("  textes visibles: $textNodes")
         assertTrue("Écran $name sans contenu textuel", textNodes >= 4)
+
+        val clickable = nodes.filter { node ->
+            node.config.getOrNull(SemanticsActions.OnClick) != null ||
+                node.config.getOrNull(SemanticsProperties.Role) != null
+        }
+        // Les nœuds entièrement hors de la zone visible ont des bornes vides :
+        // ils ne sont pas mesurables (TalkBack fait défiler jusqu'à eux).
+        val tooSmall = clickable.filter { node ->
+            val rect = node.boundsInRoot
+            rect.width > 0f && rect.height > 0f &&
+                with(density) { rect.width.toDp() < 48.dp && rect.height.toDp() < 48.dp }
+        }
+        report.appendLine("  zones tactiles: ${clickable.size}, trop petites: ${tooSmall.size}")
+        assertTrue(
+            "Zones tactiles trop petites sur $name : " +
+                tooSmall.joinToString(" | ") { "${it.boundsInRoot} ${it.config.toString().take(70)}" },
+            tooSmall.isEmpty(),
+        )
+
+        // TalkBack : tout élément actionnable doit annoncer quelque chose.
+        val unlabeled = clickable.filter { node ->
+            val description = node.config.getOrNull(SemanticsProperties.ContentDescription)
+            val text = node.config.getOrNull(SemanticsProperties.Text)
+            description.isNullOrEmpty() && text.isNullOrEmpty()
+        }
+        report.appendLine("  actions sans libellé: ${unlabeled.size}")
+        assertTrue(
+            "Actions sans libellé sur $name : " + unlabeled.joinToString { it.config.toString().take(90) },
+            unlabeled.isEmpty(),
+        )
     }
 
     private fun dumpReport() {
@@ -270,6 +313,29 @@ class UiAuditTest {
 
 
     @Test
+    fun `audit detail de marche`() {
+        renderScreen("Détail de marche") {
+            com.orbit.pedometer.ui.screens.WalkDetailScreen(
+                record = WalkRecord(
+                    id = 7,
+                    startedAtMillis = 1_766_400_000_000L,
+                    endedAtMillis = 1_766_403_600_000L,
+                    steps = 4_820,
+                    distanceMeters = 3_615.0,
+                    durationMillis = 3_600_000L,
+                    averageSpeedMps = 1.0,
+                    route = (0..30).map { index ->
+                        GeoPoint(45.501 + index * 0.0001, -73.568 - index * 0.00008)
+                    },
+                ),
+                online = true,
+                onBack = {},
+            )
+        }
+        dumpReport()
+    }
+
+    @Test
     fun `audit statistiques clair`() {
         renderScreen("Statistiques", dark = false) { StatsScreen(state = sampleState()) }
         dumpReport()
@@ -326,37 +392,4 @@ class UiAuditTest {
         dumpReport()
     }
 
-    @Test
-    fun `les zones tactiles principales sont assez grandes`() {
-        renderScreen("Accueil") {
-            HomeScreen(
-                state = sampleState(),
-                onOpenSettings = {},
-                onRequestPermission = {},
-                onOpenSystemSettings = {},
-                onResumeTracking = {},
-                onOpenStats = {},
-                celebrationTick = 0,
-            )
-        }
-        val root = composeRule.onRoot().fetchSemanticsNode()
-        val nodes = mutableListOf<SemanticsNode>()
-        fun walk(node: SemanticsNode) {
-            nodes += node
-            node.children.forEach(::walk)
-        }
-        walk(root)
-
-        val clickable = nodes.filter { node ->
-            node.config.any { it.key.name == "OnClick" || it.key.name == "Role" }
-        }
-        val tooSmall = clickable.filter { node ->
-            val rect = node.boundsInRoot
-            with(composeRule.density) { rect.width.toDp() < 48.dp && rect.height.toDp() < 48.dp }
-        }
-        report.appendLine("=== Zones tactiles ===")
-        report.appendLine("  interactifs: ${clickable.size}, trop petits: ${tooSmall.size}")
-        dumpReport()
-        assertEquals("Zones tactiles trop petites: ${tooSmall.map { it.boundsInRoot }}", 0, tooSmall.size)
-    }
 }

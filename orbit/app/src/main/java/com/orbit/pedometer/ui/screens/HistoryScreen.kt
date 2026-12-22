@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,8 +17,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import com.orbit.pedometer.ui.components.Divider
 import com.orbit.pedometer.ui.components.EmptyState
 import com.orbit.pedometer.ui.components.KeyValueRow
 import com.orbit.pedometer.ui.components.MonthCalendar
+import com.orbit.pedometer.ui.components.OrbitIconButton
 import com.orbit.pedometer.ui.components.OrbitCard
 import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
@@ -80,21 +82,18 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(20.dp))
 
-        OrbitCard {
+        OrbitCard(contentPadding = PaddingValues(horizontal = 15.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
+                OrbitIconButton(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.previous_month),
                     onClick = {
                         month = month.minusMonths(1)
                         selected = selected?.takeIf { YearMonth.from(it) == month }
                     },
                     enabled = month.isAfter(currentMonth.minusMonths(24)),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowLeft,
-                        contentDescription = stringResource(R.string.previous_month),
-                        tint = palette.textSecondary,
-                    )
-                }
+                    tint = palette.textSecondary,
+                )
                 Text(
                     text = Fr.monthYear(month),
                     style = MaterialTheme.typography.titleMedium,
@@ -102,19 +101,16 @@ fun HistoryScreen(state: OrbitUiState, modifier: Modifier = Modifier) {
                     modifier = Modifier.weight(1f),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                IconButton(
+                OrbitIconButton(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.next_month),
                     onClick = {
                         month = month.plusMonths(1)
                         selected = selected?.takeIf { YearMonth.from(it) == month }
                     },
                     enabled = month.isBefore(currentMonth),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowRight,
-                        contentDescription = stringResource(R.string.next_month),
-                        tint = if (month.isBefore(currentMonth)) palette.textSecondary else palette.textMuted,
-                    )
-                }
+                    tint = palette.textSecondary,
+                )
             }
             Spacer(Modifier.height(8.dp))
             MonthCalendar(

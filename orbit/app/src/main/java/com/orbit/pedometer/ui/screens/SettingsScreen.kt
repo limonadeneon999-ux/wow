@@ -2,9 +2,11 @@ package com.orbit.pedometer.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +60,7 @@ import com.orbit.pedometer.ui.components.Divider
 import com.orbit.pedometer.ui.components.Glyph
 import com.orbit.pedometer.ui.components.GlyphIcon
 import com.orbit.pedometer.ui.components.OrbitCard
+import com.orbit.pedometer.ui.components.OrbitIconButton
 import com.orbit.pedometer.ui.components.SectionHeader
 import com.orbit.pedometer.ui.components.SegmentedControl
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
@@ -89,13 +92,11 @@ fun SettingsScreen(
     ) {
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowLeft,
-                    contentDescription = stringResource(R.string.back),
-                    tint = palette.textPrimary,
-                )
-            }
+            OrbitIconButton(
+                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                contentDescription = stringResource(R.string.back),
+                onClick = onBack,
+            )
             Text(
                 text = stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.headlineSmall,
@@ -402,10 +403,12 @@ private fun PresetChip(value: Int, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalOrbitPalette.current
     Box(
         modifier = Modifier
+            .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(50))
             .background(if (selected) palette.cyan.copy(alpha = 0.16f) else Color.Transparent)
             .clickable(role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = Fr.number(value),
@@ -423,9 +426,13 @@ private fun ToggleRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val palette = LocalOrbitPalette.current
+    // Toute la ligne bascule l'interrupteur : TalkBack annonce alors le libellé
+    // avec l'état, au lieu d'un « interrupteur » muet.
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -437,7 +444,7 @@ private fun ToggleRow(
         Spacer(Modifier.width(12.dp))
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = palette.onAccent,
                 checkedTrackColor = palette.cyan,
