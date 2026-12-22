@@ -11,8 +11,10 @@ import com.orbit.pedometer.domain.walk.WalkSnapshot
 import com.orbit.pedometer.sensor.SensorReading
 import com.orbit.pedometer.sensor.TrackingStatus
 import com.orbit.pedometer.walk.WalkDraftStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -157,9 +159,9 @@ class OrbitViewModelTest {
         store.close()
 
         val vm = viewModel()
-        val events = mutableListOf<OrbitEvent>()
+        val recovered = CompletableDeferred<Unit>()
         val eventJob = launch(UnconfinedTestDispatcher()) {
-            vm.events.collect { events += it }
+            vm.events.collect { if (it == OrbitEvent.WalkRecovered) recovered.complete(Unit) }
         }
         val historyJob = launch(UnconfinedTestDispatcher()) { vm.walkHistory.collect {} }
 
@@ -167,8 +169,13 @@ class OrbitViewModelTest {
         assertEquals(1, walks.size)
         assertEquals(180L, walks.first().steps)
         assertEquals(2, walks.first().route.size)
-        assertNotNull(events.firstOrNull { it == OrbitEvent.WalkRecovered })
-        assertTrue(WalkDraftStore(context).load() == null)
+
+        // L'écriture en base précède l'effacement du brouillon et l'événement :
+        // on attend ces deux effets au lieu de supposer qu'ils sont déjà faits.
+        withTimeout(5_000) { recovered.await() }
+        val reader = WalkDraftStore(context)
+        withTimeout(5_000) { while (reader.load() != null) delay(25) }
+        reader.close()
         eventJob.cancel()
         historyJob.cancel()
     }

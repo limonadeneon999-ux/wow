@@ -101,6 +101,18 @@ class WalkRepositoryTest {
     }
 
     @Test
+    fun `une marche recuperee deux fois ne cree pas de doublon`() = runBlocking {
+        val recovered = snapshot(startedAt = 1_000L, steps = 180L)
+
+        repository.saveRecovered(recovered, endedAtMillis = 121_000L)
+        repository.saveRecovered(recovered, endedAtMillis = 121_000L)
+
+        val walks = repository.observeRecent().first()
+        assertEquals(1, walks.size)
+        assertEquals(180L, walks.first().steps)
+    }
+
+    @Test
     fun `la suppression efface toutes les marches`() = runBlocking {
         repository.save(snapshot(), endedAtMillis = 601_000L)
         repository.clearAll()

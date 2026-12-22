@@ -5,6 +5,7 @@ import com.orbit.pedometer.data.db.WalkSessionEntity
 import com.orbit.pedometer.domain.walk.WalkMath
 import com.orbit.pedometer.domain.walk.WalkRecord
 import com.orbit.pedometer.domain.walk.WalkSnapshot
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -29,6 +30,18 @@ class WalkRepository(private val database: OrbitDatabase) {
                 maxSpeedMps = snapshot.maxSpeedMps,
             ),
         )
+
+    /**
+     * Enregistre une marche récupérée depuis un brouillon. Idempotent : si le
+     * processus meurt entre l'enregistrement et l'effacement du brouillon, la
+     * même marche récupérée au démarrage suivant remplace l'ancienne au lieu
+     * de créer un doublon.
+     */
+    suspend fun saveRecovered(snapshot: WalkSnapshot, endedAtMillis: Long): Long =
+        database.withTransaction {
+            database.walkSessionDao().deleteByStartedAt(snapshot.startedAtMillis)
+            save(snapshot, endedAtMillis)
+        }
 
     suspend fun find(id: Long): WalkRecord? =
         database.walkSessionDao().getById(id)?.toDomain()

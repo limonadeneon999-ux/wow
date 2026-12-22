@@ -254,7 +254,7 @@ class OrbitViewModel(
                 route = draft.route,
                 usingGps = draft.route.size >= 2,
             )
-            runCatching { container.walkRepository.save(snapshot, draft.updatedAtMillis) }
+            runCatching { container.walkRepository.saveRecovered(snapshot, draft.updatedAtMillis) }
                 .onSuccess {
                     withContext(Dispatchers.IO) { container.walkDraftStore.clear() }
                     _events.tryEmit(OrbitEvent.WalkRecovered)

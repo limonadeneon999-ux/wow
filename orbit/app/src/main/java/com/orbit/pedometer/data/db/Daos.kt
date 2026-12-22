@@ -56,6 +56,9 @@ interface WalkSessionDao {
     @Insert
     suspend fun insert(session: WalkSessionEntity): Long
 
+    @Query("DELETE FROM walk_sessions WHERE startedAt = :startedAt")
+    suspend fun deleteByStartedAt(startedAt: Long)
+
     @Query("DELETE FROM walk_sessions")
     suspend fun deleteAll()
 }
