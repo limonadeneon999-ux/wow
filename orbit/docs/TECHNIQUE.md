@@ -550,3 +550,50 @@ Ces durées viennent d'une JVM de bureau sous Robolectric : elles prouvent l'ord
 de grandeur des algorithmes, pas la fluidité sur un Pixel 8. Aucune mesure
 `batterystats`, `gfxinfo` ou Macrobenchmark n'a été exécutée, faute d'appareil
 connecté dans cet environnement.
+
+## 17. Fiabilité de l'horloge et coût des agrégats (V1.9.7)
+
+### 17.1 Voyage, fuseau horaire et très longue absence
+
+L'heure locale peut changer sans que l'instant change (avion) ou reculer
+(retour vers l'ouest). `StepsRepository.ingest` compare `clock.today()` à la
+journée mémorisée :
+
+- **date en avance** : la journée précédente est clôturée avec ses pas réels,
+  puis la nouvelle journée démarre à zéro. Le delta du capteur est attribué à la
+  nouvelle journée : aucun pas n'est perdu ni compté deux fois ;
+- **date en retard** : aucune journée n'est créée en double ; le delta continue
+  d'alimenter la journée mémorisée, et aucun total ne devient négatif ;
+- **absence de six mois** : la journée quittée est conservée telle quelle. Le
+  rattrapage du capteur (600 pas sur six mois) est compté mais **signalé comme
+  estimé**, car le capteur ne dit pas quand ces pas ont eu lieu.
+
+Règle ajoutée en 1.9.7 : un rattrapage inter-journées n'est marqué estimé que
+s'il dépasse `crossDayGapMinSteps` (500 pas). En dessous, le badge
+apparaîtrait chaque matin pour quelques pas et perdrait tout sens. La limite
+documentée reste : les pas effectués entre un redémarrage du téléphone et la
+première lecture suivante ne sont pas récupérables.
+
+Preuves : `StepsClockShiftTest` (fuseau en avance, fuseau en retard, six mois
+avec et sans nouveaux pas), `StepCounterEngineTest` (rattrapage massif marqué,
+reprise matinale non marquée).
+
+### 17.2 Agrégats d'historique en O(log n)
+
+`HistoryStats` trie une fois les journées et construit un tableau de sommes
+cumulées. `totalBetween(from, to)` devient deux recherches binaires et une
+soustraction, au lieu de parcourir toute la liste ; `bestWeek()` et
+`weekTotal` en profitent directement. `HistoryStatsPrefixTest` compare la
+version optimisée à un calcul naïf sur 400 journées aléatoires (sept fenêtres,
+dont fenêtres vides et inversées), vérifie l'insensibilité à l'ordre d'entrée,
+et mesure 4 000 agrégats sur 1 830 journées en moins d'une seconde.
+
+### 17.3 Mesures consignées (JVM, pas un appareil)
+
+| Mesure | Valeur | Où |
+|---|---|---|
+| Agrégats sur 1 830 journées (4 000 appels) | **< 1 s** (seuil du test : 1 s) | `HistoryStatsPrefixTest` |
+| Suite complète | **368 tests / 46 classes, 0 échec, 0 ignoré** | `testDebugUnitTest --rerun` |
+
+Comme au point 16.4, ces durées proviennent d'une JVM de bureau : elles
+valident l'ordre de grandeur, pas la fluidité sur un Pixel 8.

@@ -21,7 +21,7 @@ import kotlin.math.sin
 /** Jeu de pictogrammes dessinés à la main, cohérent avec l'identité ORBIT. */
 enum class Glyph {
     HOME, STATS, HISTORY, ACHIEVEMENTS,
-    ROUTE, CLOCK, TARGET, STAR, CALENDAR, EXPORT, TRASH, INFO, CHECK, PAUSE, PLAY, FLAME,
+    ROUTE, CLOCK, TARGET, STAR, CALENDAR, EXPORT, TRASH, INFO, CHECK, PAUSE, PLAY, FLAME, RESET,
 }
 
 @Composable
@@ -35,6 +35,24 @@ fun GlyphIcon(
         val unit = size.minDimension / 24f
         val stroke = Stroke(width = strokeWidth * unit, cap = StrokeCap.Round)
         when (glyph) {
+            Glyph.RESET -> {
+                // Flèche circulaire ouverte, dans le style au trait du jeu d'icônes.
+                drawArc(
+                    color = tint,
+                    startAngle = 40f,
+                    sweepAngle = 280f,
+                    useCenter = false,
+                    topLeft = Offset(4.4f * unit, 4.4f * unit),
+                    size = Size(15.2f * unit, 15.2f * unit),
+                    style = stroke,
+                )
+                val head = Path().apply {
+                    moveTo(19.6f * unit, 3.2f * unit)
+                    lineTo(19.6f * unit, 8.4f * unit)
+                    lineTo(14.4f * unit, 8.4f * unit)
+                }
+                drawPath(head, tint, style = stroke)
+            }
             Glyph.FLAME -> {
                 val flame = Path().apply {
                     moveTo(12f * unit, 3.2f * unit)

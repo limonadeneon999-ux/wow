@@ -174,6 +174,7 @@ private fun OrbitApp(
     val exportFailure = stringResource(R.string.export_failure)
     val dataDeleted = stringResource(R.string.data_deleted)
     val walkRecovered = stringResource(R.string.walk_recovered)
+    val prefsReset = stringResource(R.string.reset_prefs_done)
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -262,6 +263,7 @@ private fun OrbitApp(
                         if (event.success) exportSuccess.format(event.days) else exportFailure,
                     )
                 OrbitEvent.DataDeleted -> snackbarHostState.showSnackbar(dataDeleted)
+                OrbitEvent.PreferencesReset -> snackbarHostState.showSnackbar(prefsReset)
                 OrbitEvent.WalkRecovered -> snackbarHostState.showSnackbar(walkRecovered)
             }
         }
@@ -417,6 +419,7 @@ private fun OrbitApp(
                         onExport = { exportLauncher.launch(viewModel.csvFileName()) },
                         onExportWalks = { exportWalksLauncher.launch(viewModel.walksCsvFileName()) },
                         onDeleteAll = viewModel::deleteAllData,
+                        onResetPreferences = viewModel::resetPreferences,
                         onSetMapMode = viewModel::setMapMode,
                         onSetRetention = viewModel::setRetentionYears,
                         onResetAchievements = viewModel::resetAchievements,

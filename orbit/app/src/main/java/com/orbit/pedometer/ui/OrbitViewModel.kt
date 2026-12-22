@@ -79,6 +79,7 @@ sealed interface OrbitEvent {
     data class AchievementUnlocked(val achievement: Achievement) : OrbitEvent
     data class ExportFinished(val success: Boolean, val days: Int) : OrbitEvent
     data object DataDeleted : OrbitEvent
+    data object PreferencesReset : OrbitEvent
     data object WalkRecovered : OrbitEvent
 }
 
@@ -396,6 +397,14 @@ class OrbitViewModel(
         viewModelScope.launch {
             delay(SUMMARY_TIMEOUT_MS)
             waitingForSummary = false
+        }
+    }
+
+    /** Remet les préférences à zéro (objectif, thème, foulée) sans effacer les pas. */
+    fun resetPreferences() {
+        viewModelScope.launch {
+            runCatching { container.settingsRepository.resetToDefaults() }
+            _events.tryEmit(OrbitEvent.PreferencesReset)
         }
     }
 

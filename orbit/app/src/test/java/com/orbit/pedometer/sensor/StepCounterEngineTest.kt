@@ -239,4 +239,35 @@ class StepCounterEngineTest {
         assertFalse(second.approximate)
         assertFalse(second.state.approximateToday)
     }
+
+    @Test
+    fun `un rattrapage massif apres une journee ecoulee est signale comme estime`() {
+        val evening = engine.onReading(freshState(), reading(1_000f, 1_000L), day)
+        val nextDay = day.plusDays(1)
+        val resume = engine.onReading(
+            evening.state,
+            reading(2_500f, 1_000L + 20L * 60L * 60L * 1_000L),
+            nextDay,
+        )
+
+        assertEquals(1, resume.closedDays.size)
+        assertEquals(1_500L, resume.delta)
+        assertTrue(resume.approximate)
+        assertTrue(resume.state.approximateToday)
+    }
+
+    @Test
+    fun `une reprise matinale avec quelques pas reste exacte`() {
+        val evening = engine.onReading(freshState(), reading(1_000f, 1_000L), day)
+        val nextDay = day.plusDays(1)
+        val morning = engine.onReading(
+            evening.state,
+            reading(1_040f, 1_000L + 9L * 60L * 60L * 1_000L),
+            nextDay,
+        )
+
+        assertEquals(40L, morning.delta)
+        assertFalse(morning.approximate)
+        assertFalse(morning.state.approximateToday)
+    }
 }

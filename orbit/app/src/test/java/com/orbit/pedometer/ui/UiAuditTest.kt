@@ -238,6 +238,7 @@ class UiAuditTest {
                 onSetPaused = {},
                 onExport = {},
                 onDeleteAll = {},
+                onResetPreferences = {},
             )
         }
         dumpReport()
@@ -280,6 +281,7 @@ class UiAuditTest {
                 onSetPaused = {},
                 onExport = {},
                 onDeleteAll = {},
+                onResetPreferences = {},
             )
         }
         dumpReport()
@@ -410,6 +412,7 @@ class UiAuditTest {
                 onSetPaused = {},
                 onExport = {},
                 onDeleteAll = {},
+                onResetPreferences = {},
             )
         }
         dumpReport()

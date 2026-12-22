@@ -212,6 +212,7 @@ class InsightsUiTest {
                     onSetPaused = {},
                     onExport = {},
                     onDeleteAll = {},
+                    onResetPreferences = {},
                 )
             }
         }
@@ -318,6 +319,7 @@ class InsightsUiTest {
                     onSetPaused = {},
                     onExport = {},
                     onDeleteAll = {},
+                    onResetPreferences = {},
                 )
             }
         }
@@ -376,6 +378,7 @@ class InsightsUiTest {
                     onSetPaused = {},
                     onExport = {},
                     onDeleteAll = {},
+                    onResetPreferences = {},
                 )
             }
         }
@@ -422,6 +425,7 @@ class InsightsUiTest {
                     onSetPaused = {},
                     onExport = {},
                     onDeleteAll = {},
+                    onResetPreferences = {},
                 )
             }
         }
@@ -450,6 +454,7 @@ class InsightsUiTest {
                     onSetPaused = {},
                     onExport = {},
                     onDeleteAll = {},
+                    onResetPreferences = {},
                 )
             }
         }

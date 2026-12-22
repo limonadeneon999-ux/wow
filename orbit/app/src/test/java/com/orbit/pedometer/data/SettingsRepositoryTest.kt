@@ -89,4 +89,22 @@ class SettingsRepositoryTest {
 
         assertEquals(ThemeMode.DARK, fresh.settings.first().theme)
     }
+
+    @Test
+    fun `la reinitialisation ramene les valeurs par defaut`() = runBlocking {
+        repository.setDailyGoal(15_000)
+        repository.setStrideMeters(1.05)
+        repository.setTheme(ThemeMode.LIGHT)
+        repository.setNotificationsEnabled(false)
+        repository.setOnboardingSeen(true)
+
+        repository.resetToDefaults()
+
+        val settings = repository.current()
+        assertEquals(com.orbit.pedometer.data.prefs.UserSettings.DEFAULT_DAILY_GOAL, settings.dailyGoal)
+        assertEquals(com.orbit.pedometer.domain.Distance.DEFAULT_STRIDE_METERS, settings.strideMeters, 0.001)
+        assertEquals(ThemeMode.DARK, settings.theme)
+        assertTrue(settings.notificationsEnabled)
+        assertFalse(settings.onboardingSeen)
+    }
 }

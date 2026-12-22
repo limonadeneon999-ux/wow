@@ -21,6 +21,16 @@ class HistoryStats(
 ) {
     private val byDate: Map<LocalDate, DaySteps> = days.associateBy { it.date }
 
+    /**
+     * Sommes cumulées triées par date : chaque total de plage coûte O(log n)
+     * au lieu de parcourir tout l'historique. Indispensable dès plusieurs
+     * années de données, où `bestWeek` appelait `totalBetween` n fois.
+     */
+    private val sortedDays: List<DaySteps> = days.sortedBy { it.date }
+    private val prefixSums: LongArray = LongArray(sortedDays.size + 1).also { sums ->
+        sortedDays.forEachIndexed { index, record -> sums[index + 1] = sums[index] + record.steps }
+    }
+
     val todayRecord: DaySteps? get() = byDate[today]
     val todaySteps: Long get() = byDate[today]?.steps ?: 0L
     val yesterdayRecord: DaySteps? get() = byDate[today.minusDays(1)]
@@ -50,8 +60,32 @@ class HistoryStats(
         return out
     }
 
-    fun totalBetween(from: LocalDate, to: LocalDate): Long =
-        days.filter { !it.date.isBefore(from) && !it.date.isAfter(to) }.sumOf { it.steps }
+    fun totalBetween(from: LocalDate, to: LocalDate): Long {
+        if (to.isBefore(from)) return 0L
+        return prefixSums[indexAfter(to)] - prefixSums[indexBefore(from)]
+    }
+
+    /** Nombre de journées strictement antérieures à [date]. */
+    private fun indexBefore(date: LocalDate): Int {
+        var low = 0
+        var high = sortedDays.size
+        while (low < high) {
+            val mid = (low + high) / 2
+            if (sortedDays[mid].date < date) low = mid + 1 else high = mid
+        }
+        return low
+    }
+
+    /** Nombre de journées antérieures ou égales à [date]. */
+    private fun indexAfter(date: LocalDate): Int {
+        var low = 0
+        var high = sortedDays.size
+        while (low < high) {
+            val mid = (low + high) / 2
+            if (sortedDays[mid].date <= date) low = mid + 1 else high = mid
+        }
+        return low
+    }
 
     /** Total des 7 derniers jours (aujourd'hui inclus). */
     val weekTotal: Long get() = totalBetween(today.minusDays(6), today)
@@ -91,7 +125,7 @@ class HistoryStats(
     val bestDay: DaySteps?
         get() = days.maxWithOrNull(compareBy<DaySteps> { it.steps }.thenBy { it.date })
 
-    val totalSteps: Long get() = days.sumOf { it.steps }
+    val totalSteps: Long get() = prefixSums.last()
 
     val daysTracked: Int get() = days.size
 
@@ -125,9 +159,9 @@ class HistoryStats(
 
     /** Meilleure somme glissante de 7 jours consécutifs. */
     fun bestWeek(): Long {
-        if (days.isEmpty()) return 0L
+        if (sortedDays.isEmpty()) return 0L
         var best = 0L
-        for (record in days.sortedBy { it.date }) {
+        for (record in sortedDays) {
             val sum = totalBetween(record.date.minusDays(6), record.date)
             if (sum > best) best = sum
         }

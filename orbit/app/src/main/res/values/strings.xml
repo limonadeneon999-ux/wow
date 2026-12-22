@@ -78,6 +78,12 @@
     <string name="welcome_point_control_body">Objectif, foulée, thème et export vous appartiennent. Le suivi peut être suspendu à tout moment.</string>
     <string name="welcome_start">Commencer</string>
     <string name="welcome_footnote">La permission de reconnaissance d\'activité sera demandée à l\'accueil, avec une explication.</string>
+    <string name="settings_reset_prefs">Réinitialiser les préférences</string>
+    <string name="settings_reset_prefs_hint">Objectif, thème, foulée et options reviennent aux valeurs par défaut. Les pas sont conservés.</string>
+    <string name="reset_prefs_dialog_title">Réinitialiser les préférences ?</string>
+    <string name="reset_prefs_dialog_body">Votre historique de pas reste intact. Seuls les réglages changent.</string>
+    <string name="reset_prefs_confirm">Réinitialiser</string>
+    <string name="reset_prefs_done">Préférences réinitialisées</string>
     <string name="settings_storage_title">Stockage local</string>
     <string name="settings_storage_days">Journées enregistrées</string>
     <string name="settings_storage_size">Espace utilisé (mesuré)</string>
@@ -214,6 +220,8 @@
     <string name="export_success">%1$d journées exportées</string>
     <string name="export_failure">L\'export a échoué</string>
     <string name="export_filename">orbit-pas-%1$s.csv</string>
+    <string name="settings_licences_section">Licences et sources</string>
+    <string name="licences_intro">ORBIT ne contient ni publicité ni mesure d\'audience. Voici les composants utilisés et leurs licences.</string>
     <string name="settings_about_section">À propos</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_privacy_title">Confidentialité</string>

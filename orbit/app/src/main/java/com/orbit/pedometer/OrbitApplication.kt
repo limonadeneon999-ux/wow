@@ -1,6 +1,7 @@
 package com.orbit.pedometer
 
 import android.app.Application
+import android.os.StrictMode
 import com.orbit.pedometer.core.AppContainer
 import com.orbit.pedometer.sensor.TrackingNotifications
 import com.orbit.pedometer.ui.map.OsmMapStyle
@@ -16,9 +17,33 @@ class OrbitApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        enableStrictModeInDebug()
         container = AppContainer(this)
         TrackingNotifications.ensureChannels(this)
         initMapEngine()
+    }
+
+    /**
+     * En debug uniquement : signale dans le journal tout accès disque ou
+     * réseau sur le fil principal. Aucune pénalité de plantage, aucune trace
+     * en release, aucun coût mesurable pour l'utilisateur.
+     */
+    private fun enableStrictModeInDebug() {
+        if (!BuildConfig.DEBUG) return
+        StrictMode.setThreadPolicy(
+            StrictMode.ThreadPolicy.Builder()
+                .detectDiskReads()
+                .detectDiskWrites()
+                .detectNetwork()
+                .penaltyLog()
+                .build(),
+        )
+        StrictMode.setVmPolicy(
+            StrictMode.VmPolicy.Builder()
+                .detectLeakedClosableObjects()
+                .penaltyLog()
+                .build(),
+        )
     }
 
     /**

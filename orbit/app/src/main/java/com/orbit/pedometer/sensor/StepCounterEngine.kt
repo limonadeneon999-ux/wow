@@ -80,6 +80,12 @@ class StepCounterEngine(
     private val longGapMs: Long = 6 * 60 * 60 * 1000L,
     /** Tolérance sur la signature de démarrage (dérive d'horloge). */
     private val bootToleranceMs: Long = 60_000L,
+    /**
+     * En deçà de ce nombre de pas, une reprise après un long silence n'est pas
+     * signalée comme estimée : le badge perdrait son sens s'il apparaissait
+     * chaque matin pour quelques pas.
+     */
+    private val crossDayGapMinSteps: Long = 500L,
 ) {
     private val millisPerStepEstimate = 1_000L
 
@@ -88,6 +94,7 @@ class StepCounterEngine(
             return StepUpdate(state, 0L, emptyList(), false, false, IgnoreReason.INVALID_VALUE)
         }
 
+        val lastEventBeforeRollover = state.lastEventEpochMillis
         val (closedDays, rolled) = rollover(state, today)
         var work = rolled
         var approximate = false
@@ -127,6 +134,18 @@ class StepCounterEngine(
             rawDelta <= 0L -> 0L
             rawDelta > maxPlausible -> { approximate = true; maxPlausible }
             else -> rawDelta
+        }
+
+        // La journée a changé pendant l'interruption : le délai depuis la
+        // dernière lecture n'est plus mesurable dans l'état remis à zéro, mais
+        // un rattrapage volumineux ne peut pas être attribué honnêtement à la
+        // seule journée en cours.
+        if (closedDays.isNotEmpty() && lastEventBeforeRollover > 0L &&
+            reading.eventEpochMillis > lastEventBeforeRollover &&
+            reading.eventEpochMillis - lastEventBeforeRollover > longGapMs &&
+            delta >= crossDayGapMinSteps
+        ) {
+            approximate = true
         }
 
         var activeAdd = 0L

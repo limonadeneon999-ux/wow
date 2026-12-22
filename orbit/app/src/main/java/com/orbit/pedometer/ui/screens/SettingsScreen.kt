@@ -54,6 +54,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import com.orbit.pedometer.domain.Diagnostics
+import com.orbit.pedometer.domain.Licence
+import com.orbit.pedometer.domain.Licences
 import com.orbit.pedometer.BuildConfig
 import com.orbit.pedometer.R
 import com.orbit.pedometer.data.prefs.MapMode
@@ -91,6 +93,7 @@ fun SettingsScreen(
     onExport: () -> Unit,
     onExportWalks: () -> Unit = {},
     onDeleteAll: () -> Unit,
+    onResetPreferences: () -> Unit,
     onSetMapMode: (MapMode) -> Unit = {},
     onSetRetention: (Int) -> Unit = {},
     onResetAchievements: () -> Unit = {},
@@ -98,6 +101,7 @@ fun SettingsScreen(
 ) {
     val palette = LocalOrbitPalette.current
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showResetPrefsDialog by remember { mutableStateOf(false) }
     val settings = state.settings
 
     Column(
@@ -407,6 +411,14 @@ fun SettingsScreen(
             )
             Divider()
             ActionRow(
+                glyph = Glyph.RESET,
+                title = stringResource(R.string.settings_reset_prefs),
+                subtitle = stringResource(R.string.settings_reset_prefs_hint),
+                tint = palette.textSecondary,
+                onClick = { showResetPrefsDialog = true },
+            )
+            Divider()
+            ActionRow(
                 glyph = Glyph.TRASH,
                 title = stringResource(R.string.settings_delete),
                 subtitle = stringResource(R.string.settings_delete_hint),
@@ -472,6 +484,20 @@ fun SettingsScreen(
                 title = stringResource(R.string.about_limitations_title),
                 body = stringResource(R.string.about_limitations_body),
             )
+            Spacer(Modifier.height(16.dp))
+            Divider()
+            Spacer(Modifier.height(12.dp))
+            SectionHeader(title = stringResource(R.string.settings_licences_section))
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.licences_intro),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+            )
+            Spacer(Modifier.height(10.dp))
+            Licences.all.forEach { licence ->
+                LicenceRow(licence)
+            }
         }
 
         Spacer(Modifier.height(14.dp))
@@ -491,6 +517,32 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(30.dp))
+    }
+
+    if (showResetPrefsDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetPrefsDialog = false },
+            containerColor = palette.surface,
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textSecondary,
+            title = { Text(stringResource(R.string.reset_prefs_dialog_title)) },
+            text = { Text(stringResource(R.string.reset_prefs_dialog_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetPrefsDialog = false
+                        onResetPreferences()
+                    },
+                ) {
+                    Text(stringResource(R.string.reset_prefs_confirm), color = palette.cyan)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetPrefsDialog = false }) {
+                    Text(stringResource(R.string.cancel), color = palette.textSecondary)
+                }
+            },
+        )
     }
 
     if (showDeleteDialog) {
@@ -600,6 +652,30 @@ private fun ToggleRow(
                 uncheckedTrackColor = palette.surfaceHigh,
             ),
         )
+    }
+}
+
+@Composable
+private fun LicenceRow(licence: Licence) {
+    val palette = LocalOrbitPalette.current
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(
+            text = licence.name,
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.textPrimary,
+        )
+        Text(
+            text = licence.terms,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+        )
+        licence.note?.let { note ->
+            Text(
+                text = note,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.cyan,
+            )
+        }
     }
 }
 

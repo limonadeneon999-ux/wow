@@ -73,6 +73,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.MAP_MODE] = mode.name }
     }
 
+    /** Remet toutes les préférences à leurs valeurs par défaut, sans toucher aux données. */
+    suspend fun resetToDefaults() {
+        dataStore.edit { it.clear() }
+    }
+
     suspend fun setOnboardingSeen(seen: Boolean) {
         dataStore.edit { it[Keys.ONBOARDING_SEEN] = seen }
     }

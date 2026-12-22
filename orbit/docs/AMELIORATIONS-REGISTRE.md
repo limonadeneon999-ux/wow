@@ -6,8 +6,8 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 
 ## Progression
 
-- Livrées et vérifiées : **159 / 300**
-- Planifiées et détaillées : **141** (numéros 160 à 300)
+- Livrées et vérifiées : **172 / 300**
+- Planifiées et détaillées : **128**
 - Aucune ligne n'est cochée sans preuve.
 
 ## Livrées
@@ -173,6 +173,19 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 | 157 | Résumé de diagnostic copiable, sans donnée personnelle | `Diagnostics` + bouton dans À propos | `DiagnosticsTest` (3 tests) |
 | 158 | Écran de bienvenue au premier lancement, mémorisé | `WelcomeScreen` + `onboardingSeen` | `OrbitViewModelTest`, `UiScreensTest` |
 | 159 | Garde-fous des préférences vérifiés (bornes, thème inconnu) | `SettingsRepository` | `SettingsRepositoryTest` (5 tests) |
+| 171 | Anneau lisible par TalkBack : valeur, progression, objectif atteint | `OrbitRing` (`stateDescription` + `liveRegion`) | `RingSemanticsTest` (4 tests, reclassé : déjà couvert) |
+| 176 | Aucun bouton icône seule sans description | audit statique des sources Compose | `AccessibilityAuditTest` (3 tests) |
+| 180 | Formatage français indépendant de la locale du téléphone | `Fr` (locale figée `CANADA_FRENCH`) | `FormattersLocaleTest` (3 tests, locale système forcée en `en-US`) |
+| 184 | Changement de fuseau horaire en voyage (avance et retard) | `StepsRepository` + `Clock` | `StepsClockShiftTest` (2 tests) : journée clôturée, aucun pas perdu ni dupliqué |
+| 186 | Très longue absence (six mois) sans invention de pas | `StepsRepository` + `StepCounterEngine.crossDayGapMinSteps` | `StepsClockShiftTest` (2 tests), `StepCounterEngineTest` (2 tests) |
+| 191 | StrictMode disque/réseau en debug uniquement | `OrbitApplication.enableStrictModeInDebug` | `StartupAuditTest` (2 tests) : `penaltyLog` seul, jamais `penaltyDeath` |
+| 208 | Totaux d'historique en O(log n) par sommes cumulées | `HistoryStats` (préfixes triés) | `HistoryStatsPrefixTest` (4 tests) : équivalence au calcul naïf, 4 000 agrégats sur 5 ans < 1 s |
+| 217 | Mode strict sur les accès disque du fil principal | `StrictMode.ThreadPolicy` (debug) | `StartupAuditTest` |
+| 220 | Écran « À propos » détaillé (licences, sources, version) | carte « Licences et sources » | `UiScreensTest`, `LicencesTest` |
+| 221 | Liste des bibliothèques et licences dans l'app, attribution ODbL | `domain/Licences.kt` | `LicencesTest` (3 tests) |
+| 231 | Réinitialiser seulement les préférences | `SettingsRepository.resetToDefaults` + action + dialogue | `SettingsRepositoryTest`, `UiScreensTest` |
+| 232 | Réinitialiser seulement l'historique | `StepsRepository.clearAll` + action « Supprimer les données » | `StepsRepositoryTest` |
+| 233 | Avertissement avant suppression totale | dialogue de confirmation | `UiScreensTest` (aucune suppression avant confirmation) |
 
 ## Planifiées
 
@@ -187,27 +200,21 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 168. Répartition des réussites débloquées par mois
 169. Traduction anglaise complète (values-en)
 170. Traduction espagnole (values-es)
-171. TalkBack : annonce du changement de valeur de l'anneau
 172. TalkBack : descriptions sur tous les graphiques restants
 173. TalkBack : ordre de lecture explicite sur l'accueil
 174. TalkBack : action « suspendre le suivi » depuis la notification
 175. Taille de police 3× (audit au-delà de 2×)
-176. Libellés de boutons sans icône seule
 177. Descriptions d'images pour les illustrations vides
 178. Navigation clavier / commutateur (focus visible)
 179. Captures de vérification à 200 % de police
-180. Localisation des formats de nombres par locale
 181. Sélecteur de langue dans les paramètres (Android 13)
 182. Tests de migration Room 1→5
 183. Test de reprise après kill du service
-184. Test de changement de fuseau horaire
 185. Test de double capteur (compteur + détecteur)
-186. Test de très longue absence (6 mois)
 187. Test de rotation d'écran
 188. Test de processus tué pendant une marche
 189. Test d'import (si livré)
 190. Sauvegarde locale chiffrée (SAF)
-191. Vérification StrictMode en debug
 192. Restauration après effacement des données
 193. Test du widget après minuit
 194. Test de la notification après redémarrage
@@ -224,7 +231,6 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 205. Macrobenchmark de démarrage (appareil)
 206. Baseline profile + vérification
 207. Mesure Batterystats documentée (appareil)
-208. Cache des calculs d'historique (mémoïsation)
 209. Pagination de l'historique si volumineux
 210. R8 + ressources rétrécies en release
 211. Éviter les recompositions de l'anneau quand l'état ne change pas
@@ -233,11 +239,8 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 214. Test statique « aucune alarme / aucun wakelock »
 215. Vérification de la minification (release)
 216. Suppression des logs en release
-217. Mode strict sur les accès disque du fil principal
 218. Test de rotation pendant une marche
 219. Test de bascule clair/sombre pendant l'animation
-220. Écran « À propos » détaillé (licences, sources, version)
-221. Liste des bibliothèques et licences dans l'app
 222. Politique de confidentialité accessible depuis l'app
 223. Rappel du soir configurable
 224. Rappel actif seulement si l'objectif n'est pas atteint
@@ -247,9 +250,6 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 228. Widget : appui long pour suspendre
 229. Test du rafraîchissement du widget à minuit
 230. Écran de maintenance (recalcul d'index)
-231. Réinitialiser seulement les préférences
-232. Réinitialiser seulement l'historique
-233. Test de l'avertissement avant suppression totale
 234. Export par période (semaine, mois, plage) vers un dossier choisi (SAF), CSV ou JSON
 235. Import CSV / JSON (aller-retour complet)
 236. Mode démonstration explicite et isolé (jamais en production)
@@ -318,13 +318,13 @@ commande dont la sortie est citée. Le reste est un plan de travail assumé.
 299. Accueil : fraîcheur de la dernière mesure (« il y a 2 min »)
 300. Mode « focus » plein écran
 
-## Preuves de la livraison 1.9.6
+## Preuves de la livraison 1.9.7
 
-- `./gradlew :app:testDebugUnitTest --rerun` : **343 tests, 40 classes, 0 échec, 0 ignoré**.
-- `./gradlew :app:lintDebug` (après corrections) : **0 erreur**, 134 avertissements, aucun sur les fichiers ajoutés en 1.9 (`grep` sur le rapport).
+- `./gradlew :app:testDebugUnitTest --rerun` : **368 tests, 46 classes, 0 échec, 0 ignoré**.
+- `./gradlew :app:lintDebug` : **0 erreur**, 135 avertissements (aucun nouveau).
 - `./gradlew :app:assembleDebug` puis `zipalign -c 4` : OK ; `apksigner verify` : schéma v2 OK.
-- APK : `dist/ORBIT-Pedometer-debug.apk`, 38 676 694 octets, version 1.9.6 (code 17),
-  SHA-256 `9b18af5f0cde2659a037a3ee548cdc98e54ab4a33f823d761d6ce470f8fea4b5`,
+- APK : `dist/ORBIT-Pedometer-debug.apk`, 38 604 556 octets, version 1.9.7 (code 18),
+  SHA-256 `76387cd7d8221358e60e7148cee1e9b74676ccb44e028039cc341c0519524f24`,
   construit par `tools/build-apk.sh` (manifeste : `dist/MANIFESTE-VERSION.json`).
 - `aapt2 dump xmltree` sur l'APK : `PauseTileService`, permission
   `BIND_QUICK_SETTINGS_TILE` et action `QS_TILE` présentes ; `OrbitShortcuts`

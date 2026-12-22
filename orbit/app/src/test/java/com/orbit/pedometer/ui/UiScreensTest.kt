@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.orbit.pedometer.ui.screens.HistoryScreen
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.orbit.pedometer.R
@@ -160,6 +161,7 @@ class UiScreensTest {
                     onSetPaused = {},
                     onExport = {},
                     onDeleteAll = {},
+                    onResetPreferences = {},
                 )
             }
         }
@@ -183,6 +185,7 @@ class UiScreensTest {
                     onSetPaused = {},
                     onExport = {},
                     onDeleteAll = {},
+                    onResetPreferences = {},
                 )
             }
         }
@@ -260,5 +263,90 @@ class UiScreensTest {
 
         composeRule.onNodeWithText(context.getString(R.string.welcome_start)).performClick()
         assertEquals(1, started)
+    }
+
+    @Test
+    fun `la reinitialisation des preferences demande confirmation`() {
+        var reset = 0
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                SettingsScreen(
+                    state = sampleState(steps = 0, days = emptyList()),
+                    onBack = {},
+                    onSetGoal = {},
+                    onSetTheme = {},
+                    onSetNotifications = {},
+                    onSetStride = {},
+                    onSetPaused = {},
+                    onExport = {},
+                    onDeleteAll = {},
+                    onResetPreferences = { reset += 1 },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.settings_reset_prefs))
+            .performScrollTo()
+            .performClick()
+        assertEquals(0, reset)
+        composeRule.onNodeWithText(context.getString(R.string.reset_prefs_dialog_body)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.reset_prefs_confirm)).performClick()
+        assertEquals(1, reset)
+    }
+
+    @Test
+    fun `les licences et l attribution osm sont affichees`() {
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                SettingsScreen(
+                    state = sampleState(steps = 0, days = emptyList()),
+                    onBack = {},
+                    onSetGoal = {},
+                    onSetTheme = {},
+                    onSetNotifications = {},
+                    onSetStride = {},
+                    onSetPaused = {},
+                    onExport = {},
+                    onDeleteAll = {},
+                    onResetPreferences = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            context.getString(R.string.settings_licences_section).uppercase(),
+        ).performScrollTo().assertExists()
+        composeRule.onNodeWithText(com.orbit.pedometer.domain.Licences.OSM_ATTRIBUTION)
+            .performScrollTo()
+            .assertExists()
+    }
+
+    @Test
+    fun `la suppression totale demande une confirmation explicite`() {
+        var deleted = 0
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                SettingsScreen(
+                    state = sampleState(steps = 0, days = emptyList()),
+                    onBack = {},
+                    onSetGoal = {},
+                    onSetTheme = {},
+                    onSetNotifications = {},
+                    onSetStride = {},
+                    onSetPaused = {},
+                    onExport = {},
+                    onDeleteAll = { deleted += 1 },
+                    onResetPreferences = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.settings_delete))
+            .performScrollTo()
+            .performClick()
+        assertEquals("rien n'est effacé avant confirmation", 0, deleted)
+        composeRule.onNodeWithText(context.getString(R.string.delete_dialog_body)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.delete_confirm)).performClick()
+        assertEquals(1, deleted)
     }
 }
