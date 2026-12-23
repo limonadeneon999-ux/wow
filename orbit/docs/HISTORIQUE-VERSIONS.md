@@ -117,3 +117,9 @@ dossier `orbit/` ; ne pas éditer à la main.
 - ORBIT — accessibilité 48 dp, réduction des animations et skills design (`e1d887f`, 2026-12-22)
 - ORBIT — audit d'interface en mode clair sur tous les écrans (`d44a834`, 2026-12-22)
 - ORBIT — podomètre Pixel 8 : capteur réel, mode marche GPS et design premium (`a3f7a3c`, 2026-12-22)
+
+## Commits antérieurs au premier numéro de version
+
+- test(orbit): attendre la fin des coroutines avant resetMain (`7c9ac83`, 2026-12-23)
+- fix(orbit): supprimer une branche inatteignable dans les permissions (`500b4ed`, 2026-12-23)
+- docs(orbit): historique des versions régénéré (22 versions) (`29cc446`, 2026-12-23)

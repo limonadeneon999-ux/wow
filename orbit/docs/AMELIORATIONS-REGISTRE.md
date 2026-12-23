@@ -315,6 +315,14 @@ Constats de la vérification : `testDebugUnitTest` → **580 tests, 82 classes, 
 | 293 | Guide de dépannage | `docs/DEPANNAGE.md` | document versionné |
 | 296 | Revue finale signée | `docs/CHECKLIST-LIVRAISON.md` §Revue 1.11.0 | section signée avec commandes exécutées |
 
+## Livrées — lot 1.11.2 (audit de code)
+
+| # | Amélioration | Où | Preuve |
+|---|---|---|---|
+| 63 | Aucune branche inatteignable dans les demandes de permission | `ActivityRecognitionPermission.firstRequest/followUp` | `ActivityRecognitionPermissionTest` (5 tests) |
+| 205 | Suite unitaire sans échec intermittent | `OrbitViewModelTest.awaitViewModels` | 10 exécutions consécutives, 0 échec |
+| 256 | Contenu de l'APK vérifié, pas seulement les sources | `docs/RAPPORT-1.11.2.md` §3 | `aapt2 dump badging`, chaînes `firstRequest`/`followUp` dans le dex |
+
 ## Livrées — lot 1.11.1 (finition visuelle)
 
 Ce lot ne crée pas de nouvelles lignes : il renforce la preuve des lignes

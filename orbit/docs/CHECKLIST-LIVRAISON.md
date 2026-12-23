@@ -13,7 +13,7 @@ Cocher uniquement avec la sortie de commande correspondante.
 
 ## Tests
 
-- [x] `./gradlew :app:testDebugUnitTest` → 632 tests, 0 échec, 0 ignoré
+- [x] `./gradlew :app:testDebugUnitTest` → 637 tests, 0 échec, 0 ignoré
 - [x] Audits statiques (`StaticAuditTest`) : aucune alarme, aucun verrou, journal muet
 - [x] Audit d'interface 411 × 914 dp, polices 1,3× et 2,0×, deux thèmes
 
@@ -77,3 +77,13 @@ Commandes exécutées et sorties citées dans `docs/RAPPORT-1.11.1.md` :
 
 Périmètre : rendu et formulation seulement (anneau, boutons, cartes, badges).
 Aucune modification du moteur de pas, de Room ou des préférences.
+
+## Revue 1.11.2 — 23 décembre 2026
+
+- [x] `:app:testDebugUnitTest --rerun` : 637 tests, 0 échec (90 classes).
+- [x] `:app:ktlintCheck` : 0 violation.
+- [x] `:app:lintDebug` : 0 erreur.
+- [x] `:app:jacocoDebugCoverage` : 77,7 % lignes, 71,5 % instructions.
+- [x] `OrbitViewModelTest` relancé 10 fois : plus d'échec intermittent.
+- [x] APK debug et release reconstruits, signature v2 vérifiée.
+- [x] Permissions et services relus dans le manifeste fusionné de l'APK.
