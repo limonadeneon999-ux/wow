@@ -82,8 +82,12 @@ du dépôt ont survécu.
   OK sur les deux APK, `apksigner` valide, `aapt2` annonce `versionCode 23` /
   `1.11.0`, `minSdkVersion 26`.
   - debug — 39 076 879 octets — `cb44613230b102250e28fd4368a6bb84f9507f236cbdfe4ab0ee5daaab460962`
-  - release — 28 425 425 octets — `98669379927ece7bf829b7ce363f29cee060b1d2f4f119e103e55cab8d8ec358`
-  - aab — 13 611 826 octets — `7c6716078c2524956ee952e4e987c23fb41d6223b16fa3cc184d1262ff8225be`
+  - release — 28 425 425 octets — `a9b730a5655f682f8cefa5374d4bad01d5ff1b1c981ff850657bd84fbce48ad8`
+  - aab — 13 611 862 octets — `c26cae834b06139d2779217008f133aadb2cb11b6107df70b515c03a14006715`
+  - Reproducibilité observée : deux compilations successives du même commit
+    donnent un **debug APK identique octet pour octet** (même SHA-256,
+    `cb446132…`), alors que la variante release diffère d'une compilation à
+    l'autre (R8 et signature) — d'où l'empreinte de référence ci-dessus.
 - **Clés de signature** : les clés d'origine (release et debug) vivaient hors
   du dépôt et ont été perdues avec le conteneur. Les artefacts du 2026-12-23
   sont donc signés avec de nouvelles clés locales :
