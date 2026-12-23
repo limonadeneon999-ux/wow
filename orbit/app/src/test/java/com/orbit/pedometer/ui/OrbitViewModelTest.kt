@@ -263,4 +263,77 @@ class OrbitViewModelTest {
                 }
             assertFalse(after.showWelcome)
         }
+
+    @Test
+    fun `la maintenance ne purge rien quand la conservation est illimitee`() =
+        runBlocking {
+            val today = container.clock.today()
+            container.settingsRepository.setRetentionYears(0)
+            container.stepsRepository.importDays(
+                listOf(
+                    com.orbit.pedometer.domain.model.DaySteps(today.minusYears(3), 1_200, 8_000, 600_000),
+                ),
+            )
+            val vm = viewModel()
+            val rapports = mutableListOf<String>()
+            val job =
+                launch(UnconfinedTestDispatcher()) {
+                    vm.events.collect { if (it is OrbitEvent.MaintenanceFinished) rapports += it.report }
+                }
+
+            vm.runMaintenance()
+            withTimeout(30_000) { while (rapports.isEmpty()) delay(20) }
+
+            assertEquals(1, container.stepsRepository.snapshot().count { it.date == today.minusYears(3) })
+            assertTrue(rapports.first().contains("journées purgées : 0"))
+            job.cancel()
+        }
+
+    @Test
+    fun `la purge de retention est appliquee au demarrage`() =
+        runBlocking {
+            val today = container.clock.today()
+            container.settingsRepository.setRetentionYears(1)
+            container.stepsRepository.importDays(
+                listOf(
+                    com.orbit.pedometer.domain.model.DaySteps(today.minusYears(3), 1_200, 8_000, 600_000),
+                    com.orbit.pedometer.domain.model.DaySteps(today, 900, 8_000, 300_000),
+                ),
+            )
+
+            viewModel()
+
+            withTimeout(30_000) {
+                while (container.stepsRepository.snapshot().any { it.date == today.minusYears(3) }) delay(20)
+            }
+            assertEquals(1, container.stepsRepository.storedDayCount())
+        }
+
+    @Test
+    fun `la maintenance purge les journees ajoutees apres le demarrage`() =
+        runBlocking {
+            val today = container.clock.today()
+            val vm = viewModel()
+            container.settingsRepository.setRetentionYears(1)
+            container.stepsRepository.importDays(
+                listOf(
+                    com.orbit.pedometer.domain.model.DaySteps(today.minusYears(3), 1_200, 8_000, 600_000),
+                    com.orbit.pedometer.domain.model.DaySteps(today, 900, 8_000, 300_000),
+                ),
+            )
+            val rapports = mutableListOf<String>()
+            val job =
+                launch(UnconfinedTestDispatcher()) {
+                    vm.events.collect { if (it is OrbitEvent.MaintenanceFinished) rapports += it.report }
+                }
+
+            vm.runMaintenance()
+            withTimeout(30_000) { while (rapports.isEmpty()) delay(20) }
+
+            val restantes = container.stepsRepository.snapshot()
+            assertTrue("journée ancienne encore présente", restantes.none { it.date == today.minusYears(3) })
+            assertEquals(1, restantes.count { it.date == today })
+            assertTrue("rapport : ${rapports.first()}", rapports.first().contains("journées purgées : 1"))
+            job.cancel()
+        }
 }

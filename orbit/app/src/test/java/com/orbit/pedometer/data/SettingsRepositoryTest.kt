@@ -2,8 +2,11 @@ package com.orbit.pedometer.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
+import com.orbit.pedometer.data.prefs.MapMode
 import com.orbit.pedometer.data.prefs.SettingsRepository
 import com.orbit.pedometer.data.prefs.ThemeMode
+import com.orbit.pedometer.data.prefs.UserSettings
+import com.orbit.pedometer.domain.DayLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +22,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.time.LocalDate
 
 class SettingsRepositoryTest {
     @get:Rule
@@ -160,5 +164,87 @@ class SettingsRepositoryTest {
 
             repository.setTrackingPaused(false, atMillis = 2L)
             assertEquals(0L, repository.current().pausedUntilMillis)
+        }
+
+    @Test
+    fun `les reglages d affichage sont conserves`() =
+        runBlocking {
+            repository.setHighContrast(true)
+            repository.setDynamicColor(true)
+            repository.setReduceMotion(true)
+            repository.setMapMode(MapMode.RADAR)
+
+            val reglages = repository.current()
+            assertTrue(reglages.highContrast)
+            assertTrue(reglages.dynamicColor)
+            assertTrue(reglages.reduceMotion)
+            assertEquals(MapMode.RADAR, reglages.mapMode)
+        }
+
+    @Test
+    fun `les objectifs secondaires restent dans les bornes`() =
+        runBlocking {
+            repository.setWeeklyGoal(999_999)
+            repository.setRetentionYears(-5)
+            repository.setMaxStoredDays(1)
+
+            val reglages = repository.current()
+            assertEquals(UserSettings.sanitizeWeeklyGoal(999_999), reglages.weeklyGoal)
+            assertEquals(UserSettings.sanitizeRetention(-5), reglages.retentionYears)
+            assertEquals(UserSettings.sanitizeMaxDays(1), reglages.maxStoredDays)
+        }
+
+    @Test
+    fun `les notifications et la marche automatique se memorisent`() =
+        runBlocking {
+            repository.setNotificationsEnabled(false)
+            repository.setAutoWalkEnabled(true)
+            repository.setLongWalkAlertEnabled(false)
+            repository.setPermissionDenials(-3)
+
+            val reglages = repository.current()
+            assertFalse(reglages.notificationsEnabled)
+            assertTrue(reglages.autoWalkEnabled)
+            assertFalse(reglages.longWalkAlertEnabled)
+            assertEquals(0, reglages.permissionDenials)
+        }
+
+    @Test
+    fun `la foulee et la langue sont conservees`() =
+        runBlocking {
+            repository.setStrideMeters(0.82)
+            repository.setLanguageTag("fr-CA")
+
+            val reglages = repository.current()
+            assertEquals(0.82, reglages.strideMeters, 1e-9)
+            assertEquals("fr-CA", reglages.languageTag)
+        }
+
+    @Test
+    fun `les reperes de notification sont dates puis effaces`() =
+        runBlocking {
+            repository.setLastGoalNotifiedDay("2026-12-22")
+            repository.setLastSummaryNotifiedDay("2026-12-21")
+            repository.setLastSeenVersion("1.11.0")
+
+            var reglages = repository.current()
+            assertEquals("2026-12-22", reglages.lastGoalNotifiedDay)
+            assertEquals("2026-12-21", reglages.lastSummaryNotifiedDay)
+            assertEquals("1.11.0", reglages.lastSeenVersion)
+
+            repository.setLastSeenVersion(null)
+            assertEquals(null, repository.current().lastSeenVersion)
+            assertEquals("2026-12-21", repository.lastSummaryNotifiedDay())
+        }
+
+    @Test
+    fun `une etiquette de journee s ajoute puis s efface`() =
+        runBlocking {
+            val jour = LocalDate.of(2026, 12, 22)
+            repository.setDayLabel(jour, DayLabel.WORK)
+            assertEquals(mapOf(jour to DayLabel.WORK), repository.dayLabels.first())
+
+            repository.setDayLabel(jour, null)
+            assertTrue(repository.dayLabels.first().isEmpty())
         }
 }

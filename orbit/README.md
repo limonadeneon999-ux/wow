@@ -2,7 +2,7 @@
 
 [![ORBIT Android CI](https://github.com/limonadeneon999-ux/wow/actions/workflows/orbit-android-ci.yml/badge.svg?branch=feature%2Forbit-v1.1-map-reliability)](https://github.com/limonadeneon999-ux/wow/actions/workflows/orbit-android-ci.yml)
 [![Version](https://img.shields.io/badge/version-1.11.0-22d3ee)](docs/HISTORIQUE-VERSIONS.md)
-[![Tests](https://img.shields.io/badge/tests-590%20verts-10b981)](docs/RAPPORT-1.11.0.md)
+[![Tests](https://img.shields.io/badge/tests-619%20verts-10b981)](docs/RAPPORT-1.11.0.md)
 [![Android](https://img.shields.io/badge/Android-8.0%20%E2%86%92%2015-7c3aed)](docs/TECHNIQUE.md)
 [![Licence](https://img.shields.io/badge/licence-MIT-9aa7bd)](LICENSE)
 [![Hors ligne](https://img.shields.io/badge/hors%20ligne-aucun%20compte-0f172a)](docs/PRIVACY.md)

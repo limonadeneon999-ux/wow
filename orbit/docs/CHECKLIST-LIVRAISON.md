@@ -13,14 +13,14 @@ Cocher uniquement avec la sortie de commande correspondante.
 
 ## Tests
 
-- [x] `./gradlew :app:testDebugUnitTest` → 590 tests, 85 classes, 0 échec, 0 ignoré
+- [x] `./gradlew :app:testDebugUnitTest` → 619 tests, 87 classes, 0 échec, 0 ignoré
 - [x] Audits statiques (`StaticAuditTest`) : aucune alarme, aucun verrou, journal muet
 - [x] Audit d'interface 411 × 914 dp, polices 1,3× et 2,0×, deux thèmes
 
 ## Qualité
 
 - [x] `./gradlew :app:ktlintCheck` → 0 violation
-- [x] `./gradlew :app:jacocoDebugCoverage` → 75,6 % lignes, 70,1 % instructions (seuils 65 % / 62 %)
+- [x] `./gradlew :app:jacocoDebugCoverage` → 77,1 % lignes, 71,3 % instructions (seuils 72 % / 67 %)
 - [x] `python3 tools/check-licenses.py` → 127 modules, 0 licence inconnue
 - [x] `python3 tools/osv-scan.py` → 127 modules, 0 vulnérabilité connue
 - [x] `./gradlew :app:lintDebug` → 0 erreur (144 avertissements non bloquants)
@@ -48,9 +48,9 @@ Ces trois points restent ouverts et sont déclarés comme tels.
 
 Commandes exécutées et sorties citées dans `docs/RAPPORT-1.11.0.md` :
 
-- `testDebugUnitTest` : 590 tests / 85 classes / 0 échec.
+- `testDebugUnitTest` : 619 tests / 87 classes / 0 échec.
 - `ktlintCheck` : 0 violation. `lintDebug` : 0 erreur, 144 avertissements.
-- `jacocoDebugCoverage` : 75,6 % lignes, 70,1 % instructions, 51,0 % branches.
+- `jacocoDebugCoverage` : 77,1 % lignes, 71,3 % instructions, 52,0 % branches.
 - `check-licenses.py` : 127 modules, 123 Apache-2.0, 4 BSD-2-Clause.
 - `osv-scan.py` : 127 modules, aucune vulnérabilité connue.
 - `build-apk.sh debug` et `release`, `bundleRelease` : BUILD SUCCESSFUL.

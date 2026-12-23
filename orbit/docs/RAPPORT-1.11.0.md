@@ -19,11 +19,11 @@ commande exécutée dans cet environnement ; rien n'est extrapolé.
 
 | Vérification | Commande | Résultat |
 |---|---|---|
-| Tests unitaires | `./gradlew :app:testDebugUnitTest` | **590 tests, 85 classes, 0 échec, 0 ignoré** |
+| Tests unitaires | `./gradlew :app:testDebugUnitTest` | **619 tests, 87 classes, 0 échec, 0 ignoré** |
 | Style Kotlin | `./gradlew :app:ktlintCheck` | 0 violation (`main` et `test`) |
 | Lint Android | `./gradlew :app:lintDebug` | **0 erreur**, 144 avertissements (captures, icônes, traductions) |
-| Couverture | `./gradlew :app:jacocoDebugCoverage` | lignes **75,6 %** (8 375/11 078), instructions **70,1 %** (73 550/104 900), branches 51,0 % |
-| Seuils bloquants | même tâche | ligne ≥ 65 %, instruction ≥ 62 %, branche ≥ 62 % (classe ≥ 65 %) — respectés |
+| Couverture | `./gradlew :app:jacocoDebugCoverage` | lignes **77,1 %** (8 539/11 078), instructions **71,3 %** (74 816/104 900), branches 52,0 % |
+| Seuils bloquants | même tâche | ligne ≥ 72 %, instruction ≥ 67 %, méthode ≥ 65 %, classe ≥ 68 % — respectés |
 | Licences | `python3 tools/check-licenses.py` | 127 modules : 123 Apache-2.0, 4 BSD-2-Clause, 0 inconnu |
 | Vulnérabilités | `python3 tools/osv-scan.py` | 127 modules interrogés, **aucune vulnérabilité connue** |
 | APK debug | `tools/build-apk.sh debug` | BUILD SUCCESSFUL, APK copié dans `dist/` |
@@ -65,3 +65,27 @@ sont ni contournés ni simulés.
 - **Lint** : 144 avertissements non bloquants, majoritairement des icônes
   vectorielles non utilisées dans toutes les densités et des traductions
   manquantes hors français.
+
+## 6. Note de reprise (environnement reconstruit)
+
+L'environnement de compilation a été réinitialisé entre deux sessions : le JDK,
+le SDK Android et les clés locales de signature ont disparu, seuls les fichiers
+du dépôt ont survécu.
+
+- **Toolchain reconstruite** : OpenJDK 21, `cmdline-tools`, plateforme 35,
+  build-tools 35.0.0, Gradle 8.11.1. Les commandes exactes sont dans
+  `docs/EXPLOITATION.md`.
+- **Vérification rejouée** avec cette toolchain : 619 tests, 0 échec, lint sans
+  erreur, seuils de couverture relevés et respectés.
+- **Artefacts `dist/`** : ils ont été produits à partir des sources de
+  production inchangées depuis le commit `9526cbc` (aucun fichier de
+  `app/src/main` modifié depuis). Ils ont été revérifiés ici : `sha256sum -c`
+  OK, `zipalign -c 4` OK, signature `apksigner` valide, `aapt2` annonce
+  bien `versionCode 23` / `1.11.0`.
+- **Clés de signature** : la clé release et la clé debug vivaient hors du
+  dépôt (`/tmp/orbit-release.jks`, `~/.android/debug.keystore`) et ne sont pas
+  récupérables. Les APK livrés restent installables et à jour vis-à-vis des
+  sources, mais une reconstruction générerait de nouvelles clés : une mise à
+  jour par-dessus une installation existante exigerait alors une
+  désinstallation préalable. C'est une limite de l'environnement, pas de
+  l'application.

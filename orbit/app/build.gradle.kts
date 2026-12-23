@@ -130,27 +130,30 @@ val jacocoDebugReport by tasks.registering(JacocoReport::class) {
 
 tasks.register<JacocoCoverageVerification>("jacocoDebugCoverage") {
     dependsOn("jacocoDebugReport")
+    // Seuils calés sur la couverture réelle de 1.11.0 (77,1 % lignes,
+    // 71,3 % instructions, 69,8 % méthodes, 73,3 % classes) avec une marge :
+    // une régression de plusieurs points fait échouer la compilation.
     violationRules {
         rule {
             limit {
                 counter = "LINE"
                 value = "COVEREDRATIO"
-                minimum = "0.65".toBigDecimal()
+                minimum = "0.72".toBigDecimal()
             }
             limit {
                 counter = "INSTRUCTION"
                 value = "COVEREDRATIO"
-                minimum = "0.62".toBigDecimal()
+                minimum = "0.67".toBigDecimal()
             }
             limit {
                 counter = "METHOD"
                 value = "COVEREDRATIO"
-                minimum = "0.62".toBigDecimal()
+                minimum = "0.65".toBigDecimal()
             }
             limit {
                 counter = "CLASS"
                 value = "COVEREDRATIO"
-                minimum = "0.65".toBigDecimal()
+                minimum = "0.68".toBigDecimal()
             }
         }
     }
