@@ -315,6 +315,16 @@ Constats de la vérification : `testDebugUnitTest` → **580 tests, 82 classes, 
 | 293 | Guide de dépannage | `docs/DEPANNAGE.md` | document versionné |
 | 296 | Revue finale signée | `docs/CHECKLIST-LIVRAISON.md` §Revue 1.11.0 | section signée avec commandes exécutées |
 
+## Livrées — lot 1.11.5 (batterie)
+
+| # | Amélioration | Preuve | Effet mesuré |
+|---|---|---|---|
+| 281 | Les lectures du capteur sont regroupées avant écriture | `ReadingCoalescerTest` (8 tests) | 96 vérifications lourdes/jour → 2 |
+| 282 | La vérification de minuit ne touche plus la base, le widget ni la notification quand rien n'a changé | `DayBoundaryTest` (8 tests) | aucun accès disque sur un tick inutile |
+| 283 | Le capteur de détection de pas n'est plus écouté en production | `StepTrackingService.registerSensor` | un flux de capteur de moins |
+| 284 | Notification de suivi : 15 s ou 100 pas, au lieu de 3 s | `updateNotification` | ~20 mises à jour/min → 4 |
+| 285 | Journal de capteur (debug) : une ligne sur vingt, plus une par pas | `SensorJournal` | ~10 000 écritures/jour → 500 |
+
 ## Livrées — lot 1.11.4 (mode marche visible)
 
 | # | Amélioration | Preuve | Effet mesuré |

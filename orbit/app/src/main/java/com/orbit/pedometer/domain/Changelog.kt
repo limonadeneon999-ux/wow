@@ -11,6 +11,19 @@ object Changelog {
     val entries: List<ChangelogEntry> =
         listOf(
             ChangelogEntry(
+                version = "1.11.5",
+                date = "2026-12-23",
+                items =
+                    listOf(
+                        "Le suivi ne vérifie plus la date toutes les quinze minutes : deux vérifications par jour, à minuit et à l'heure du bilan.",
+                        "Les pas sont écrits en un seul lot toutes les cinq secondes (ou tous les cinquante pas) au lieu d'une écriture par lecture du capteur.",
+                        "La notification de suivi se met à jour toutes les quinze secondes au lieu de toutes les trois secondes.",
+                        "En production, le capteur de détection de pas n'est plus écouté : il ne servait qu'aux notes de contrôle, visibles en debug seulement.",
+                        "Le journal de capteur (debug) n'écrit plus une ligne par pas.",
+                        "687 tests automatisés, dont le regroupement des écritures et le calcul de minuit.",
+                    ),
+            ),
+            ChangelogEntry(
                 version = "1.11.4",
                 date = "2026-12-23",
                 items =

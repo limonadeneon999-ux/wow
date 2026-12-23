@@ -104,6 +104,12 @@ class StepTrackingServiceTest {
 
     private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
 
+    /**
+     * Fait avancer l'horloge du fil principal : les écritures de pas sont
+     * regroupées, donc un pas compté n'apparaît qu'au prochain lot.
+     */
+    private fun advance(millis: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(millis))
+
     /** Attend qu'une condition devienne vraie en laissant tourner le fil principal. */
     private fun <T : Any> await(
         what: String,
@@ -112,7 +118,7 @@ class StepTrackingServiceTest {
     ): T {
         val limit = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < limit) {
-            idle()
+            advance(500)
             block()?.let { return it }
             Thread.sleep(5)
         }
@@ -152,6 +158,39 @@ class StepTrackingServiceTest {
         service.onSensorChanged(counterEvent(1_012f))
         await("12 pas comptés") { todaySteps().takeIf { it == 12L } }
         assertEquals(12L, todaySteps())
+    }
+
+    @Test
+    fun `les lectures rapprochees sont ecrites en un seul lot sans perdre de pas`() {
+        addSensors()
+        val service = startService()
+
+        service.onSensorChanged(counterEvent(1_000f))
+        await("état du capteur enregistré") { if (baselineReady()) true else null }
+
+        service.onSensorChanged(counterEvent(1_010f))
+        service.onSensorChanged(counterEvent(1_020f))
+        service.onSensorChanged(counterEvent(1_030f))
+        idle()
+
+        // Le lot attend : trois événements en quelques millisecondes ne doivent
+        // pas ouvrir trois transactions Room.
+        assertEquals(0L, todaySteps())
+
+        advance(5_100)
+        await("30 pas comptés en un seul lot") { todaySteps().takeIf { it == 30L } }
+    }
+
+    @Test
+    fun `un gros bond de pas est ecrit sans attendre la fin du lot`() {
+        addSensors()
+        val service = startService()
+
+        service.onSensorChanged(counterEvent(1_000f))
+        await("état du capteur enregistré") { if (baselineReady()) true else null }
+
+        service.onSensorChanged(counterEvent(1_200f))
+        await("200 pas écrits immédiatement") { todaySteps().takeIf { it == 200L } }
     }
 
     @Test

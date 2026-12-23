@@ -1,8 +1,8 @@
 # ORBIT — podomètre premium pour Google Pixel 8
 
 [![ORBIT Android CI](https://github.com/limonadeneon999-ux/wow/actions/workflows/orbit-android-ci.yml/badge.svg?branch=feature%2Forbit-v1.1-map-reliability)](https://github.com/limonadeneon999-ux/wow/actions/workflows/orbit-android-ci.yml)
-[![Version](https://img.shields.io/badge/version-1.11.4-22d3ee)](docs/HISTORIQUE-VERSIONS.md)
-[![Tests](https://img.shields.io/badge/tests-669%20verts-10b981)](docs/RAPPORT-1.11.4.md)
+[![Version](https://img.shields.io/badge/version-1.11.5-22d3ee)](docs/HISTORIQUE-VERSIONS.md)
+[![Tests](https://img.shields.io/badge/tests-687%20verts-10b981)](docs/RAPPORT-1.11.5.md)
 [![Android](https://img.shields.io/badge/Android-8.0%20%E2%86%92%2015-7c3aed)](docs/TECHNIQUE.md)
 [![Licence](https://img.shields.io/badge/licence-MIT-9aa7bd)](LICENSE)
 [![Hors ligne](https://img.shields.io/badge/hors%20ligne-aucun%20compte-0f172a)](docs/PRIVACY.md)
@@ -45,7 +45,8 @@ Application native Kotlin + Jetpack Compose + Material 3, **hors ligne**,
 - **Réussites** : palier des 10 000 pas avec animation dédiée, répartition des réussites débloquées par mois.
 - **Fiabilité du capteur** : contrôle croisé compteur / détecteur (`SensorReconciliation`), journal de capteur exportable **en debug uniquement**.
 - **Interface** : bannière de mise à jour fermable, escalade vers les réglages Android quand la permission est refusée en boucle, TalkBack sur l'anneau, la semaine et le calendrier.
-- **Tests** : 669 tests unitaires et d'interface, 94 classes, 0 échec.
+- **Batterie** : écritures de pas regroupées (une par 5 s), deux vérifications de date par jour, un seul capteur écouté en production, aucun réveil programmé.
+- **Tests** : 687 tests unitaires et d'interface, 96 classes, 0 échec.
 
 Limites assumées : l'interface reste uniquement en français canadien (aucune traduction
 en ou es n'est livrée) ; aucun test n'a été exécuté sur un Pixel 8 physique dans cet
@@ -181,7 +182,7 @@ echo "sdk.dir=$HOME/android-sdk" > local.properties
 Tests :
 
 ```bash
-./gradlew :app:testDebugUnitTest --rerun   # 669 tests JVM / Robolectric
+./gradlew :app:testDebugUnitTest --rerun   # 687 tests JVM / Robolectric
 ```
 
 L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
@@ -195,7 +196,7 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 
 ## 5. Tests
 
-669 tests automatisés (94 classes), tous verts. Le tableau ci-dessous détaille les principales suites :
+687 tests automatisés (96 classes), tous verts. Le tableau ci-dessous détaille les principales suites :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
@@ -299,6 +300,6 @@ L'audit complet, avec les commandes et les sorties, est dans
 
 ## 8. Version
 
-- Version : 1.11.4 (code 27) — mode marche accessible depuis la barre du bas, 669 tests
+- Version : 1.11.5 (code 28) — écritures de pas regroupées et vérifications de date réduites, 687 tests
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)

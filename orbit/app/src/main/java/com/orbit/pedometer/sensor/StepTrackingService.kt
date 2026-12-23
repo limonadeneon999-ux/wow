@@ -16,10 +16,12 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import com.orbit.pedometer.BuildConfig
 import com.orbit.pedometer.OrbitApplication
 import com.orbit.pedometer.core.AppContainer
 import com.orbit.pedometer.core.OrbitLog
 import com.orbit.pedometer.data.prefs.UserSettings
+import com.orbit.pedometer.domain.DayBoundary
 import com.orbit.pedometer.domain.PauseWindow
 import com.orbit.pedometer.domain.SummaryPolicy
 import com.orbit.pedometer.walk.WalkSessionManager
@@ -28,7 +30,6 @@ import com.orbit.pedometer.widget.OrbitWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -63,11 +64,26 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
     private var lastNoteAt = 0L
     private val cadence = com.orbit.pedometer.domain.CadenceDetector()
 
+    private val coalescer = com.orbit.pedometer.domain.ReadingCoalescer()
+
+    @Volatile
+    private var pendingValue: Float? = null
+
+    @Volatile
+    private var pendingTimestamp: Long = 0L
+
+    private val flushTick =
+        object : Runnable {
+            override fun run() = flushPending(force = false)
+        }
+
+    private var lastKnownDay: String = ""
+    private var summaryHour = 20
+    private var pausedUntilMillis = 0L
+
     private val dayCheck =
         object : Runnable {
-            override fun run() {
-                lifecycleScope.launch { refreshDayBoundary() }
-            }
+            override fun run() = onDayCheck()
         }
 
     override fun onCreate() {
@@ -84,6 +100,9 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
             notificationsEnabled = settings.notificationsEnabled
             autoWalkEnabled = settings.autoWalkEnabled
             lastGoalNotifiedDay = settings.lastGoalNotifiedDay
+            summaryHour = settings.summaryHour
+            pausedUntilMillis = settings.pausedUntilMillis
+            lastKnownDay = container.clock.today().toString()
             container.stepsRepository.closeDayIfNeeded()
             currentSteps = container.stepsRepository.todaySteps()
             applyTrackingState()
@@ -104,12 +123,14 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
                 return Service.START_NOT_STICKY
             }
             ACTION_TOGGLE_PAUSE -> lifecycleScope.launch { togglePause() }
+            ACTION_DAY_CHECK -> lifecycleScope.launch { refreshDayBoundary() }
             ACTION_SNOOZE_PAUSE ->
                 lifecycleScope.launch {
                     val until = PauseWindow.until(System.currentTimeMillis())
                     container.settingsRepository.setTrackingPaused(true, System.currentTimeMillis())
                     container.settingsRepository.setPausedUntil(until)
                     paused = true
+                    pausedUntilMillis = until
                     lastRawValue = null
                     applyTrackingState()
                     updateNotification(force = true)
@@ -134,7 +155,11 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         if (paused) return
         if (event.sensor.type == Sensor.TYPE_STEP_DETECTOR) {
             detectorCount += 1
-            SensorJournal.record(this, "detector count=$detectorCount")
+            // Une ligne toutes les vingt détections : le journal reste lisible et
+            // n'écrit pas dix mille fois par jour, même en debug.
+            if (detectorCount % 20L == 0L) {
+                SensorJournal.record(this, "detector count=$detectorCount")
+            }
             maybePublishSensorNote()
             return
         }
@@ -143,9 +168,38 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         // Le capteur peut répéter la même valeur (regroupement, écran éteint) :
         // inutile d'ouvrir une transaction pour un delta nul.
         if (value == lastRawValue) return
+        val previous = lastRawValue
         lastRawValue = value
-        val bootMarker = System.currentTimeMillis() - SystemClock.elapsedRealtime()
-        val eventEpoch = bootMarker + event.timestamp / 1_000_000L
+        pendingValue = value
+        pendingTimestamp = event.timestamp
+        val delta = if (previous != null && value >= previous) (value - previous).toLong() else 0L
+        // Horloge monotone : `postDelayed` compte en uptime, pas en heure murale.
+        val now = SystemClock.elapsedRealtime()
+        if (coalescer.onReading(delta, now)) {
+            flushPending(force = true)
+        } else {
+            handler.removeCallbacks(flushTick)
+            handler.postDelayed(flushTick, coalescer.millisUntilDue(now))
+        }
+    }
+
+    /**
+     * Écrit la dernière valeur lue. Le compteur est cumulatif : regrouper les
+     * lectures ne perd aucun pas, et évite une transaction Room par seconde.
+     */
+    private fun flushPending(force: Boolean) {
+        val value = pendingValue ?: return
+        val monotonic = SystemClock.elapsedRealtime()
+        if (!force && !coalescer.isDue(monotonic)) {
+            handler.removeCallbacks(flushTick)
+            handler.postDelayed(flushTick, coalescer.millisUntilDue(monotonic))
+            return
+        }
+        pendingValue = null
+        handler.removeCallbacks(flushTick)
+        coalescer.markFlushed(monotonic)
+        val bootMarker = System.currentTimeMillis() - monotonic
+        val eventEpoch = bootMarker + pendingTimestamp / 1_000_000L
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val result =
@@ -178,6 +232,7 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
 
     override fun onDestroy() {
         running = false
+        flushPending(force = true)
         unregisterSensor()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -196,11 +251,16 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         val target = sensor ?: return
         val manager = getSystemService(SensorManager::class.java) ?: return
         registered = manager.registerListener(this, target, SensorManager.SENSOR_DELAY_NORMAL)
-        // Le détecteur ne sert qu'à contrôler le compteur : jamais à additionner.
-        detector?.let { manager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        // Le détecteur ne sert qu'à contrôler le compteur, et cette comparaison
+        // n'est publiée qu'en debug : inutile de payer un second flux de capteur
+        // en production.
+        if (BuildConfig.DEBUG) {
+            detector?.let { manager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        }
     }
 
     private fun unregisterSensor() {
+        flushPending(force = true)
         if (!registered) return
         getSystemService(SensorManager::class.java)?.unregisterListener(this)
         registered = false
@@ -252,6 +312,7 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         }
         container.settingsRepository.setTrackingPaused(false)
         paused = false
+        pausedUntilMillis = 0L
         lastRawValue = null
         applyTrackingState()
         updateNotification(force = true)
@@ -268,7 +329,9 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
     }
 
     private suspend fun refreshDayBoundary() {
+        flushPending(force = true)
         resumeIfSnoozeElapsed()
+        lastKnownDay = container.clock.today().toString()
         container.stepsRepository.closeDayIfNeeded()
         currentSteps = container.stepsRepository.todaySteps()
         updateNotification(force = true)
@@ -328,13 +391,33 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         TrackingNotifications.dataGap(this, reminder.message(gap))
     }
 
+    /**
+     * Le service ne se réveille plus toutes les quinze minutes : il vise le
+     * prochain instant utile (minuit ou l'heure du bilan), et la vérification
+     * ne lit ni la base ni le widget tant que rien n'a changé.
+     */
     private fun scheduleDayCheck() {
         handler.removeCallbacks(dayCheck)
-        val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
-        val nextMidnight = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val delay = (nextMidnight - now).coerceIn(60_000L, 15 * 60_000L)
-        handler.postDelayed(dayCheck, delay)
+        var delay = DayBoundary.millisUntilNextCheck(now, ZoneId.systemDefault(), summaryHour)
+        if (paused && pausedUntilMillis > now) {
+            delay = minOf(delay, pausedUntilMillis - now)
+        }
+        handler.postDelayed(dayCheck, delay.coerceAtLeast(1_000L))
+    }
+
+    private fun onDayCheck() {
+        val now = System.currentTimeMillis()
+        val today = container.clock.today().toString()
+        val resumeDue = paused && pausedUntilMillis > 0L && now >= pausedUntilMillis
+        if (today != lastKnownDay || resumeDue) {
+            lifecycleScope.launch { refreshDayBoundary() }
+        } else {
+            lifecycleScope.launch {
+                maybeNotifyDailySummary()
+                scheduleDayCheck()
+            }
+        }
     }
 
     private suspend fun maybeNotifyGoal(steps: Long) {
@@ -350,7 +433,10 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         val now = System.currentTimeMillis()
         val stepsChanged = currentSteps != lastNotifiedSteps
         val enoughTime = now - lastNotificationAt >= NOTIFICATION_INTERVAL_MS
-        val enoughSteps = kotlin.math.abs(currentSteps - lastNotifiedSteps) >= 5
+        // Une notification toutes les trois secondes pendant la marche faisait
+        // redessiner la barre d'état sans rien apporter : quinze secondes, ou un
+        // gros bond de cent pas, suffisent largement.
+        val enoughSteps = kotlin.math.abs(currentSteps - lastNotifiedSteps) >= NOTIFICATION_STEP_GAP
         if (!force && !(stepsChanged && (enoughTime || enoughSteps))) return
         lastNotifiedSteps = currentSteps
         lastNotificationAt = now
@@ -386,19 +472,24 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
     companion object {
         private const val TAG = "OrbitTracking"
         private const val NOTIFICATION_INTERVAL_MS = 15_000L
+        private const val NOTIFICATION_STEP_GAP = 100L
 
         const val ACTION_START = "com.orbit.pedometer.action.START"
         const val ACTION_STOP = "com.orbit.pedometer.action.STOP"
         const val ACTION_TOGGLE_PAUSE = "com.orbit.pedometer.action.TOGGLE_PAUSE"
         const val ACTION_SNOOZE_PAUSE = "com.orbit.pedometer.action.SNOOZE_PAUSE"
+        const val ACTION_DAY_CHECK = "com.orbit.pedometer.action.DAY_CHECK"
 
         @Volatile
         private var running = false
 
-        fun start(context: Context) {
+        fun start(
+            context: Context,
+            action: String = ACTION_START,
+        ) {
             if (!ActivityRecognitionPermission.isGranted(context)) return
             if (!SensorSupport.hasStepCounter(context)) return
-            val intent = Intent(context, StepTrackingService::class.java).setAction(ACTION_START)
+            val intent = Intent(context, StepTrackingService::class.java).setAction(action)
             try {
                 ContextCompat.startForegroundService(context, intent)
             } catch (error: Exception) {

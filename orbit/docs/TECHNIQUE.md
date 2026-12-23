@@ -411,10 +411,13 @@ revanche, est le budget statique :
 | Réveils programmés (`AlarmManager`, `setRepeating`, `JobScheduler`, `WorkManager`) | aucun |
 | `WakeLock` (`PARTIAL_WAKE_LOCK`, `newWakeLock`) | aucun |
 | Attente active (`Thread.sleep`, boucle de polling) | aucune ; les deux `while (true)` de `HistoryStats` sortent dès qu'une journée manque ou n'a pas de pas |
-| Capteur | un seul enregistrement : `TYPE_STEP_COUNTER`, `SENSOR_DELAY_NORMAL` (compteur matériel dédié), désenregistré à l'arrêt |
+| Capteur | un seul enregistrement en production : `TYPE_STEP_COUNTER`, `SENSOR_DELAY_NORMAL` ; le détecteur n'est écouté qu'en debug (contrôle croisé), désenregistré à l'arrêt |
+| Écritures de pas | regroupées : une transaction Room par cinq secondes, ou dès cinquante pas accumulés (`ReadingCoalescer`) |
+| Vérification de la date | deux fois par jour (minuit et heure du bilan), et sans aucune lecture de base quand rien n'a changé (`DayBoundary`) |
 | Accéléromètre | jamais lu (aucun `TYPE_ACCELEROMETER`, aucune intégration logicielle) |
 | GPS | uniquement pendant une marche : GPS 1 000 ms / 1 m, réseau 2 000 ms / 3 m, `removeUpdates` à la fin |
-| Rafraîchissements | notification 15 s, widget 60 s, brouillon de marche 5 s (pendant la marche seulement) |
+| Rafraîchissements | notification 15 s ou 100 pas, widget 60 s, brouillon de marche 5 s (pendant la marche seulement) |
+| Journal de capteur | debug uniquement, une ligne toutes les vingt détections |
 
 Commande de contrôle :
 
@@ -602,7 +605,7 @@ des fonctions pures couvertes par `ThemeResolutionTest`.
 |---|---|---|
 | Agrégats sur 10 000 journées | **32 ms** (seuil du test : 400 ms) | `RobustnessTest` |
 | Insertion groupée de 5 000 journées Room | **363 ms** | `SchemaIntegrityTest` |
-| Suite complète | **669 tests / 94 classes, 0 échec, 0 ignoré** | `testDebugUnitTest --rerun` |
+| Suite complète | **687 tests / 96 classes, 0 échec, 0 ignoré** | `testDebugUnitTest --rerun` |
 
 Ces durées viennent d'une JVM de bureau sous Robolectric : elles prouvent l'ordre
 de grandeur des algorithmes, pas la fluidité sur un Pixel 8. Aucune mesure

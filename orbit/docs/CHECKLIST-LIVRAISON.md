@@ -13,7 +13,7 @@ Cocher uniquement avec la sortie de commande correspondante.
 
 ## Tests
 
-- [x] `./gradlew :app:testDebugUnitTest` → 669 tests, 0 échec, 0 ignoré
+- [x] `./gradlew :app:testDebugUnitTest` → 687 tests, 0 échec, 0 ignoré
 - [x] Audits statiques (`StaticAuditTest`) : aucune alarme, aucun verrou, journal muet
 - [x] Audit d'interface 411 × 914 dp, polices 1,3× et 2,0×, deux thèmes
 
@@ -87,6 +87,16 @@ Aucune modification du moteur de pas, de Room ou des préférences.
 - [x] `OrbitViewModelTest` relancé 10 fois : plus d'échec intermittent.
 - [x] APK debug et release reconstruits, signature v2 vérifiée.
 - [x] Permissions et services relus dans le manifeste fusionné de l'APK.
+
+## Revue 1.11.5 — 23 décembre 2026 (batterie)
+
+- [x] `:app:testDebugUnitTest` : 687 tests, 0 échec, 96 classes.
+- [x] `:app:ktlintCheck` : aucune violation (main + test).
+- [x] `:app:lintDebug` : 0 erreur, 147 avertissements.
+- [x] `:app:assembleDebug`, `:app:assembleRelease`, `:app:bundleRelease` : BUILD SUCCESSFUL.
+- [x] Aucun `AlarmManager` ajouté : `StaticAuditTest` et `CampaignStaticAuditTest` restent verts.
+- [x] Regroupement des écritures prouvé par `ReadingCoalescerTest` et par deux tests de service.
+- [ ] Consommation réelle mesurée sur un Pixel 8 : impossible ici, protocole dans `docs/RAPPORT-1.11.5.md`.
 
 ## Revue 1.11.3 — 23 décembre 2026
 
