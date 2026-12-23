@@ -1,33 +1,33 @@
 {
   "nom": "ORBIT — Podomètre",
-  "versionName": "1.11.0",
-  "versionCode": 23,
-  "compile_le": "2026-12-23T02:12:59Z",
+  "versionName": "1.11.1",
+  "versionCode": 24,
+  "compile_le": "2026-12-23T03:46:28Z",
   "artefacts": [
     {
       "fichier": "ORBIT-Pedometer-debug.apk",
       "paquet": "com.orbit.pedometer.debug",
-      "octets": 39076879,
-      "sha256": "cb44613230b102250e28fd4368a6bb84f9507f236cbdfe4ab0ee5daaab460962",
-      "signature": "clé de debug Android (empreinte 869bbe8f…), schéma v2, aligné 4 octets"
+      "octets": 38792298,
+      "sha256": "10e4d7342fa9fe4867ff524e4d0995f3d6acf899e7a113d64f7baa3863bc1099",
+      "signature": "clé de debug Android, schéma v2, aligné 4 octets"
     },
     {
       "fichier": "ORBIT-Pedometer-release.apk",
       "paquet": "com.orbit.pedometer",
-      "octets": 28425425,
-      "sha256": "a9b730a5655f682f8cefa5374d4bad01d5ff1b1c981ff850657bd84fbce48ad8",
-      "signature": "CN=ORBIT, clé locale hors dépôt (SHA-256 9f7a3ad7…), R8 activé, schéma v2"
+      "octets": 28425653,
+      "sha256": "cc8e3988ecafb0ee5b61c5532cec9b06b29c28b0c039b45bfc3dfd9b7156d358",
+      "signature": "CN=ORBIT, clé locale hors dépôt, R8 activé, schéma v2"
     },
     {
       "fichier": "ORBIT-Pedometer-release.aab",
       "paquet": "com.orbit.pedometer",
-      "octets": 13611862,
-      "sha256": "c26cae834b06139d2779217008f133aadb2cb11b6107df70b515c03a14006715",
-      "signature": "CN=ORBIT, clé locale hors dépôt (SHA-256 9f7a3ad7…)"
+      "octets": 13613762,
+      "sha256": "93d898595d8fe19cd4902406d7bd0045117750d5471aae2a4a41a6c193a42471",
+      "signature": "CN=ORBIT, clé locale hors dépôt"
     }
   ],
-  "tests": "626 tests unitaires, 88 classes, 0 échec, 0 ignoré",
-  "couverture": "77,7 % de lignes, 71,4 % d'instructions (JaCoCo, seuils bloquants 72 % / 67 %)",
-  "limites": "Aucun test sur appareil Pixel 8 physique ; capteur matériel non exercé dans cet environnement. Voir docs/RAPPORT-1.11.0.md §4.",
+  "tests": "632 tests unitaires, 0 échec, 0 ignoré",
+  "couverture": "77,7 % de lignes, 71,6 % d'instructions (JaCoCo, seuils bloquants 72 % / 67 %)",
+  "limites": "Aucun test sur appareil Pixel 8 physique ; capteur matériel non exercé dans cet environnement. Voir docs/RAPPORT-1.11.1.md §4.",
   "signature_regeneree_le": "2026-12-23 : les clés de signature précédentes ont été perdues avec le conteneur ; ces artefacts sont signés avec une nouvelle clé locale. Si une version antérieure est installée, la désinstaller avant d'installer celle-ci."
 }
