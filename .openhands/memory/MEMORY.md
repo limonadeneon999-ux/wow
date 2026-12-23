@@ -160,7 +160,9 @@
 ## ORBIT (Android pedometer) — /workspace/project/wow/orbit
 
 - Stack: Kotlin + Compose + Material 3 + Room + DataStore; minSdk 26 / targetSdk 35; Pixel 8 standard.
-- Build: `source $HOME/orbit-env.sh && ./gradlew :app:testDebugUnitTest` (suite ~343 tests, 40 classes, all green), `:app:lintDebug` (0 errors / ~135 warnings), `bash tools/build-apk.sh`.
+- Build: `source $HOME/orbit-env.sh && ./gradlew :app:testDebugUnitTest` (suite 619 tests, 87 classes, all green), `:app:lintDebug` (0 errors / 144 warnings), `bash tools/build-apk.sh`.
+- Env is wiped between sessions: recreate `~/orbit-env.sh` and install JDK 21 + SDK 35 (exact commands in `orbit/docs/EXPLOITATION.md`). Signing keys live outside the repo and are lost on reset → release build fails at signing until a new keystore is provided.
+- Coverage 1.11.0: 77,1 % lines / 71,3 % instr; JaCoCo gates 72/67/65/68 (line/instr/method/class). Retention purge runs in `OrbitViewModel.init` → seed old days after VM creation in tests.
 - APK output goes to **repo-root** `../dist/` (`/workspace/project/wow/dist/ORBIT-Pedometer-debug.apk`) + MANIFESTE-VERSION.json + SHA256SUMS — not `orbit/dist`.
 - Improvement registry: `orbit/docs/AMELIORATIONS-REGISTRE.md`; target 300 = delivered rows + planned items (planned renumbered on every batch; keep arithmetic exact).
 - Feature-duplication traps found: HomeScreen already shares the daily summary (`Insights.dailySummaryText` + Partager/Copier) and HistoryScreen already has quick shortcuts (semaine/mois/année) and month total — check before adding "new" features.
