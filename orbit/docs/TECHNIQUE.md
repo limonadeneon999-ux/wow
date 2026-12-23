@@ -726,3 +726,33 @@ import futur, sans multiplier les accès disque.
 activé les notifications dans ORBIT mais les a coupées au niveau système, un
 avertissement explicite s'affiche sous le commutateur au lieu de laisser
 croire que le suivi en arrière-plan fonctionne.
+
+## 14. Budget énergétique (V1.12)
+
+ORBIT ne tient aucun wakelock, ne programme aucune alarme et n'interroge jamais
+l'accéléromètre. Toute la consommation vient de trois sources, chacune bornée :
+
+| Source | Réglage | Coût |
+| --- | --- | --- |
+| `TYPE_STEP_COUNTER` | latence 0 écran allumé, 10 s écran éteint | un réveil par pas, ou un toutes les 10 s |
+| Écriture Room | lot de 5 s ou 50 pas | au plus 12 transactions par minute |
+| Notification de suivi | 15 s écran allumé, 60 s écran éteint | au plus 4 puis 1 mise à jour par minute |
+| Widget | diffusion seulement écran allumé | 0 écran éteint, 1 par minute sinon |
+| Vérification du jour | `postDelayed` vers minuit et l'heure du bilan | 2 par jour |
+
+Le regroupement matériel (`maxReportLatencyUs`) laisse le coprocesseur de
+capteurs accumuler les événements et réveiller l'application par lots. Il est
+volontairement désactivé écran allumé : l'utilisateur regarde le compteur et
+verrait des sauts de dix secondes.
+
+Le changement de mode passe par les diffusions `ACTION_SCREEN_ON` /
+`ACTION_SCREEN_OFF` (récepteur dynamique, aucune permission). Le compteur étant
+cumulatif, le réenregistrement ne perd rien : la valeur suivante inclut tous les
+pas marchés entre-temps.
+
+Deux garde-fous de fiabilité complètent le dispositif : une nouvelle tentative
+d'enregistrement du capteur avec délai croissant (30 s → 5 min) si Android le
+refuse, et un `ServiceSafety.run` autour de chaque coroutine du service, pour
+qu'une erreur de base de données n'arrête jamais le suivi.
+
+Mesure sur appareil : `tools/battery-report.sh`.

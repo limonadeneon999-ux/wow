@@ -114,3 +114,25 @@ le processeur à chaque pas.
   trous et ne les invente pas.
 - Les performances d'animation sur un écran 120 Hz réel (les tests JVM ne
   mesurent pas les images par seconde).
+
+## Batterie : mesurer, pas supposer
+
+Sur l'appareil, avec ORBIT installé et le suivi actif :
+
+```bash
+tools/battery-report.sh reset     # remet les statistiques Android à zéro
+# ... une journée d'usage normal, téléphone en poche ...
+tools/battery-report.sh           # part de batterie, wakelocks, état du service
+```
+
+Ce qu'il faut voir :
+
+- la part de batterie d'ORBIT reste faible (quelques pour cent sur 24 h) ;
+- **aucun wakelock tenu en permanence** : ORBIT n'en demande aucun, seul le
+  capteur matériel est utilisé ;
+- le service apparaît `isForeground=true` avec le type `health`.
+
+Ce qu'il ne faut pas voir : un wakelock permanent, ou une part de batterie qui
+dépasse celle de l'écran. Dans ce cas, joindre la sortie du script à un rapport
+de bogue.
+

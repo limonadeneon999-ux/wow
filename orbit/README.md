@@ -1,8 +1,8 @@
 # ORBIT — podomètre premium pour Google Pixel 8
 
 [![ORBIT Android CI](https://github.com/limonadeneon999-ux/wow/actions/workflows/orbit-android-ci.yml/badge.svg?branch=feature%2Forbit-v1.1-map-reliability)](https://github.com/limonadeneon999-ux/wow/actions/workflows/orbit-android-ci.yml)
-[![Version](https://img.shields.io/badge/version-1.11.7-22d3ee)](docs/HISTORIQUE-VERSIONS.md)
-[![Tests](https://img.shields.io/badge/tests-702%20verts-10b981)](docs/RAPPORT-1.11.7.md)
+[![Version](https://img.shields.io/badge/version-1.12.0-22d3ee)](docs/HISTORIQUE-VERSIONS.md)
+[![Tests](https://img.shields.io/badge/tests-716%20verts-10b981)](docs/RAPPORT-1.12.0.md)
 [![Android](https://img.shields.io/badge/Android-8.0%20%E2%86%92%2015-7c3aed)](docs/TECHNIQUE.md)
 [![Licence](https://img.shields.io/badge/licence-MIT-9aa7bd)](LICENSE)
 [![Hors ligne](https://img.shields.io/badge/hors%20ligne-aucun%20compte-0f172a)](docs/PRIVACY.md)
@@ -300,6 +300,6 @@ L'audit complet, avec les commandes et les sorties, est dans
 
 ## 8. Version
 
-- Version : 1.11.7 (code 30) — aucun changement de comportement : tests capteurs/permissions, couverture mesurée (81,6 % des lignes), protocole Pixel 8, 702 tests
+- Version : 1.12.0 (code 31) — batterie et fiabilité : regroupement matériel du capteur écran éteint, notification et widget au repos, reprise si le capteur est refusé, aucune erreur de données ne peut arrêter le suivi. 716 tests, 0 échec
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)

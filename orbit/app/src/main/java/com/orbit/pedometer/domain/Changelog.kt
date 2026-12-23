@@ -11,6 +11,22 @@ object Changelog {
     val entries: List<ChangelogEntry> =
         listOf(
             ChangelogEntry(
+                version = "1.12.0",
+                date = "2026-12-23",
+                items =
+                    listOf(
+                        "Batterie : écran éteint, le capteur regroupe les événements et ne réveille le " +
+                            "processeur que toutes les dix secondes au lieu de chaque pas.",
+                        "Batterie : la notification de suivi passe à une mise à jour par minute écran éteint, " +
+                            "et le widget n'est plus redessiné tant que l'écran est éteint.",
+                        "Fiabilité : si Android refuse l'enregistrement du capteur, ORBIT réessaie avec un " +
+                            "délai croissant au lieu de rester vivant sans compter.",
+                        "Fiabilité : une erreur de base de données ne peut plus arrêter le suivi ni faire " +
+                            "planter l'application.",
+                        "Outil : tools/battery-report.sh mesure la consommation réelle sur l'appareil.",
+                    ),
+            ),
+            ChangelogEntry(
                 version = "1.11.7",
                 date = "2026-12-23",
                 items =

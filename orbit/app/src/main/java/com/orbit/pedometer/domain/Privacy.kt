@@ -11,7 +11,7 @@ object Privacy {
      * Import et export se font uniquement vers le fichier choisi par
      * l'utilisateur : aucun envoi vers un serveur, aucun compte.
      */
-    const val VERSION = "1.11.7"
+    const val VERSION = "1.12.0"
 
     val sections: List<InfoSection> =
         listOf(
