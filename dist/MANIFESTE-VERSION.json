@@ -1,32 +1,32 @@
 {
   "nom": "ORBIT — Podomètre",
-  "versionName": "1.11.6",
-  "versionCode": 29,
+  "versionName": "1.11.7",
+  "versionCode": 30,
   "compile_le": "2026-12-23T12:46:06Z",
   "branche": "feature/orbit-v1.1-map-reliability",
-  "tests": "696 tests unitaires, 0 échec",
+  "tests": "702 tests unitaires, 0 échec",
   "artefacts": [
     {
       "fichier": "ORBIT-Pedometer-debug.apk",
       "paquet": "com.orbit.pedometer.debug",
       "octets": 38792506,
-      "sha256": "0b72ed4cadc83febaab22b271a17fa56517aba15f0657e8ecfb46dba65741170",
+      "sha256": "5a762bdddb6cad92f4c3c416c0d36f093097a0445c71aa9ea5dc8ef7653b76dc",
       "signature": "clé de debug Android (CN=Android Debug), schéma v2"
     },
     {
       "fichier": "ORBIT-Pedometer-release.apk",
       "paquet": "com.orbit.pedometer",
       "octets": 28421761,
-      "sha256": "f9a98089c02a19d8900e9f5ef47795ef04d17704dce994d642904c5a5c2aac62",
+      "sha256": "3f210d43393a53867aef75916275008a29b8a7a07628ffc8f05dc2aca720b07c",
       "signature": "CN=ORBIT, clé locale hors dépôt (régénérée le 2026-12-23), R8 activé, schéma v2"
     },
     {
       "fichier": "ORBIT-Pedometer-release.aab",
       "paquet": "com.orbit.pedometer",
-      "octets": 13629061,
-      "sha256": "bae06dd7df97898bc09362b2b7743fdd06aa1d3fefbb7a5dc8ff5266e810b34f",
+      "octets": 13629442,
+      "sha256": "d52a7d98ece0179668375c9fda24066a08ee41fb763bd86f304b7aa49135f172",
       "signature": "bundle de publication signé par la même clé locale"
     }
   ],
-  "note": "La clé de signature de release a été régénérée dans le conteneur du 23 décembre : l'APK 1.11.6 n'a pas la même signature que 1.11.5. Désinstaller l'ancienne version de release avant d'installer celle-ci."
+  "note": "Aucun changement de comportement par rapport à 1.11.6 : cette version ajoute des tests (capteurs, permissions), publie la couverture mesurée (81,6 % des lignes) et le protocole de validation matérielle Pixel 8. La clé de signature de release vit dans /tmp : elle est régénérée à chaque conteneur neuf, donc l'APK release 1.11.7 n'a pas la même signature que 1.11.6 (désinstaller l'ancienne version de release avant d'installer celle-ci)."
 }
