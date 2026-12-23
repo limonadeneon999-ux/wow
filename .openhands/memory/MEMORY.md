@@ -84,6 +84,13 @@
   fluidité reste « à vérifier sur Pixel 8 » (`docs/TEST-MATERIEL.md`).
 - Branche de travail : `feature/orbit-v1.1-map-reliability`, jamais `main`.
 
+- ORBIT (dans ce dépôt) : app Android Kotlin/Compose à `orbit/`. Livraison = bump
+  `app/build.gradle.kts` (versionCode/Name) + `Changelog.kt` + `Privacy.VERSION` +
+  `docs/RAPPORT-<v>.md` + `docs/AMELIORATIONS-REGISTRE.md` + `tools/build-apk.sh`
+  debug|release + `dist/MANIFESTE-VERSION.json`/`SHA256SUMS` + captures via
+  `ScreenshotTest` puis `tools/screenshots.py`. Version courante : 1.11.1 (24),
+  632 tests. Branche de travail `feature/orbit-v1.1-map-reliability`, jamais `main`.
+
 ## Working notes
 - Voir `.openhands/memory/2026-12-22.md`.
 
