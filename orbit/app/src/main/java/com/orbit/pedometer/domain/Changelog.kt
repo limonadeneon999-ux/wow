@@ -11,6 +11,17 @@ object Changelog {
     val entries: List<ChangelogEntry> =
         listOf(
             ChangelogEntry(
+                version = "1.11.3",
+                date = "2026-12-23",
+                items =
+                    listOf(
+                        "Le service de suivi est testé pour de vrai : lecture du capteur, doublons, pause, objectif, arrêt.",
+                        "La reprise après redémarrage du téléphone est testée par une vraie diffusion système.",
+                        "Couverture du service de suivi : 0 % à 64 % des lignes, sans appareil.",
+                        "Deux suites de plus : 654 tests automatisés au total.",
+                    ),
+            ),
+            ChangelogEntry(
                 version = "1.11.2",
                 date = "2026-12-23",
                 items =

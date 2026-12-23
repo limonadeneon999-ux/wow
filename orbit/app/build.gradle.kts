@@ -29,8 +29,8 @@ android {
         applicationId = "com.orbit.pedometer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "1.11.2"
+        versionCode = 26
+        versionName = "1.11.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("fr", "fr-rCA")
     }
