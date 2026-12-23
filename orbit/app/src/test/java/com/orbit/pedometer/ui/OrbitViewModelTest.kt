@@ -47,6 +47,15 @@ class OrbitViewModelTest {
     private lateinit var container: AppContainer
 
     private val boot = 1_700_000_000_000L
+    private val stores = mutableListOf<androidx.lifecycle.ViewModelStore>()
+
+    private val factory =
+        object : androidx.lifecycle.ViewModelProvider.Factory {
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                @Suppress("UNCHECKED_CAST")
+                return OrbitViewModel(container, context) as T
+            }
+        }
 
     @Before
     fun setUp() {
@@ -57,10 +66,19 @@ class OrbitViewModelTest {
 
     @After
     fun tearDown() {
+        // clear() annule le viewModelScope : plus aucun coroutine ne se dispatche
+        // sur Main quand on le retire, d'où l'absence de « Dispatchers.Main is
+        // used concurrently with setting it ».
+        stores.forEach { it.clear() }
+        stores.clear()
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() = OrbitViewModel(container, context)
+    private fun viewModel(): OrbitViewModel {
+        val store = androidx.lifecycle.ViewModelStore()
+        stores += store
+        return androidx.lifecycle.ViewModelProvider(store, factory)[OrbitViewModel::class.java]
+    }
 
     private suspend fun ingest(
         steps: Float,
@@ -249,7 +267,7 @@ class OrbitViewModelTest {
     fun `la bienvenue s affiche au premier lancement puis disparait`() =
         runBlocking {
             container.settingsRepository.setOnboardingSeen(false)
-            val viewModel = OrbitViewModel(container, context.applicationContext)
+            val viewModel = viewModel()
             val first =
                 withTimeout(5_000) {
                     viewModel.uiState.first { !it.loading }
@@ -313,13 +331,23 @@ class OrbitViewModelTest {
     fun `la maintenance purge les journees ajoutees apres le demarrage`() =
         runBlocking {
             val today = container.clock.today()
-            val vm = viewModel()
+            val ancienne = today.minusYears(3)
             container.settingsRepository.setRetentionYears(1)
             container.stepsRepository.importDays(
                 listOf(
-                    com.orbit.pedometer.domain.model.DaySteps(today.minusYears(3), 1_200, 8_000, 600_000),
+                    com.orbit.pedometer.domain.model.DaySteps(ancienne, 1_200, 8_000, 600_000),
                     com.orbit.pedometer.domain.model.DaySteps(today, 900, 8_000, 300_000),
                 ),
+            )
+            val vm = viewModel()
+            // La purge de démarrage doit être terminée avant d'ajouter la
+            // journée à purger : sinon les deux purges se disputent la même
+            // ligne et le rapport peut annoncer 0 journée.
+            withTimeout(30_000) {
+                while (container.stepsRepository.snapshot().any { it.date == ancienne }) delay(20)
+            }
+            container.stepsRepository.importDays(
+                listOf(com.orbit.pedometer.domain.model.DaySteps(ancienne, 1_200, 8_000, 600_000)),
             )
             val rapports = mutableListOf<String>()
             val job =
