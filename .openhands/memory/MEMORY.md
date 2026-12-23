@@ -162,10 +162,13 @@
 - Stack: Kotlin + Compose + Material 3 + Room + DataStore; minSdk 26 / targetSdk 35; Pixel 8 standard.
 - Build: `source $HOME/orbit-env.sh && ./gradlew :app:testDebugUnitTest` (suite 619 tests, 87 classes, all green), `:app:lintDebug` (0 errors / 144 warnings), `bash tools/build-apk.sh`.
 - Env is wiped between sessions: recreate `~/orbit-env.sh` and install JDK 21 + SDK 35 (exact commands in `orbit/docs/EXPLOITATION.md`). Signing keys live outside the repo and are lost on reset → release build fails at signing until a new keystore is provided.
-- Coverage 1.11.0: 77,1 % lines / 71,3 % instr; JaCoCo gates 72/67/65/68 (line/instr/method/class). Retention purge runs in `OrbitViewModel.init` → seed old days after VM creation in tests.
+- Coverage 1.11.0: 77,7 % lines / 71,4 % instr (626 tests / 88 classes); JaCoCo gates 72/67/65/68 (line/instr/method/class). Retention purge runs in `OrbitViewModel.init` → seed old days after VM creation in tests.
 - APK output goes to **repo-root** `../dist/` (`/workspace/project/wow/dist/ORBIT-Pedometer-debug.apk`) + MANIFESTE-VERSION.json + SHA256SUMS — not `orbit/dist`.
 - Improvement registry: `orbit/docs/AMELIORATIONS-REGISTRE.md`; target 300 = delivered rows + planned items (planned renumbered on every batch; keep arithmetic exact).
 - Feature-duplication traps found: HomeScreen already shares the daily summary (`Insights.dailySummaryText` + Partager/Copier) and HistoryScreen already has quick shortcuts (semaine/mois/année) and month total — check before adding "new" features.
 - Room/DAO tests: in-memory `Room.inMemoryDatabaseBuilder(context, OrbitDatabase::class.java).allowMainThreadQueries()`; DataStore tests: `PreferenceDataStoreFactory.create(scope, produceFile = { File(tempFolder.newFolder(), "x.preferences_pb") })`.
 - Compose UI tests: Robolectric `@Config(sdk = [34], qualifiers = "w411dp-h914dp-xxhdpi")`; use `mainClock.autoAdvance = false` + `advanceTimeBy(1500)` for animated screens.
 - strings.xml: escape `'` as `\'`; avoid bare `%` in strings (lint StringFormatInvalid) → use `&#160;%`.
+- Robolectric downloads `android-all` AT TEST TIME → CI fails with `MavenArtifactFetcher IOException` when Maven Central 429s. Fixed: `robolectricSdk34`/`robolectricSdk35` configurations + `prepareRobolectricDeps` + `robolectric.offline=true`; mirror `maven-central.storage-download.googleapis.com` for group org.robolectric. One configuration per module version (Gradle keeps only the highest).
+- Flaky ViewModel tests: `viewModelScope` outliving a test races `Dispatchers.resetMain()` → build VMs through a `ViewModelStore` and `clear()` before reset; and never seed data before the VM's `init` retention purge finishes.
+- Debug APK is byte-reproducible across builds (same SHA); release is not (R8/signing).
