@@ -79,6 +79,17 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+
+            all {
+                // Robolectric télécharge sinon ses jars Android au milieu des tests :
+                // dépendance réseau fragile en CI et tests impossibles hors ligne.
+                it.dependsOn("prepareRobolectricDeps")
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty(
+                    "robolectric.dependency.dir",
+                    layout.buildDirectory.dir("robolectric-deps").get().asFile.absolutePath,
+                )
+            }
         }
     }
 
@@ -89,6 +100,17 @@ android {
         abortOnError = true
         checkDependencies = true
     }
+}
+
+// Une configuration par niveau d'API : un même module à deux versions serait
+// réduit à la plus récente par la résolution de Gradle.
+val robolectricSdk34: Configuration by configurations.creating
+val robolectricSdk35: Configuration by configurations.creating
+
+tasks.register<Copy>("prepareRobolectricDeps") {
+    description = "Copie les jars Android de Robolectric pour des tests hors ligne."
+    from(robolectricSdk34, robolectricSdk35)
+    into(layout.buildDirectory.dir("robolectric-deps"))
 }
 
 ksp {
@@ -210,6 +232,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
+    robolectricSdk34("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    robolectricSdk35("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
     testImplementation(libs.androidx.test.core)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
