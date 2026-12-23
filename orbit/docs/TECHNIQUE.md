@@ -205,6 +205,22 @@ bilan notifié.
   `LocalOrbitPalette`, mode sombre par défaut, clair et automatique.
 - Composants dessinés à la main : anneau orbital, odomètre, cartes verre,
   glyphes, graphiques en aires, donut, constellation, tracé GPS.
+
+### Anneau de progression
+
+`OrbitRing` empile cinq couches dans un seul `Canvas`, dans cet ordre :
+
+1. graduations (ticks) et deux satellites en orbite ;
+2. piste : `stroke × 0,42`, capuchon droit, opacité 0,55 — une piste de
+   l'épaisseur de l'arc se lisait comme une pilule grise sur la portion
+   non parcourue ;
+3. halo de progression : `stroke × 1,95`, alpha 0,18, capuchon droit,
+   tronqué de 6° pour ne pas dépasser la tête de l'arc ;
+4. arc de progression : dégradé cyan → violet → turquoise ;
+5. tête lumineuse : disque blanc et son dégradé radial.
+
+Le centre est contraint à 62 % de la largeur : l'odomètre et le libellé
+« sur N pas » restent lisibles à 200 % de police (`HomeResponsiveTest`).
 - Edge-to-edge : `enableEdgeToEdge()` + `Scaffold(contentWindowInsets = safeDrawing)`.
   Le fond couvre tout l'écran, le contenu respecte les encoches, la barre
   d'état et la barre de navigation gestuelle.
