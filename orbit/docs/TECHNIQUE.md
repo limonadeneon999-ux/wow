@@ -23,21 +23,32 @@ plus robuste.
 
 Pour chaque lecture `(valeur, date de l'événement, signature de démarrage)` :
 
-1. **Première lecture** : la valeur devient la référence, `delta = 0`. Aucun
+1. **Lecture invalide** (valeur non finie, négative, ou supérieure à
+   20 000 000) : elle est ignorée, le compteur ne bouge pas.
+2. **Première lecture** : la valeur devient la référence, `delta = 0`. Aucun
    pas n'est inventé.
-2. **Redémarrage détecté** (signature différente) : la référence est
-   remplacée, `delta = valeur` (le capteur repart de zéro).
-3. **Valeur inférieure à la référence** (remise à zéro du capteur) :
-   `delta = valeur`, indicateur `sensorReset`.
+3. **Valeur inférieure à la référence** (le capteur est reparti de zéro) :
+   `delta = valeur`, indicateur `sensorReset`, journée marquée `approximate`.
 4. **Valeur identique** : `delta = 0`.
-5. **Valeur supérieure** : `delta = valeur - référence`.
-6. **Plausibilité** : un delta supérieur à 45 000 pas est plafonné et la
-   journée est marquée `approximate`.
-7. Le total du jour et la durée active sont mis à jour, puis l'état est
+5. **Valeur supérieure** : `delta = valeur - référence`. Une valeur cumulée
+   élevée est **normale** après quelques semaines d'allumage : elle n'est
+   jamais interprétée comme un redémarrage.
+6. **Plausibilité** : un delta supérieur à 45 000 pas par jour d'écart (plafond
+   500 000) est ramené à cette limite et la journée est marquée `approximate`.
+7. **Plafond quotidien** : le total du jour est borné à 200 000 pas ; au-delà,
+   la journée est marquée `approximate`.
+8. Le total du jour et la durée active sont mis à jour, puis l'état est
    persisté.
 
-Temps actif : le temps entre deux lectures est ajouté **uniquement** si la
-cadence dépasse 55 pas/minute et si l'écart ne dépasse pas 15 minutes. Une
+La signature de démarrage (`now - elapsedRealtime`) reste enregistrée pour le
+diagnostic, mais elle **ne déclenche plus** de remise à zéro : une correction
+d'heure par le réseau ferait sinon passer des milliers de pas cumulés pour des
+pas du jour.
+
+Temps actif : si l'écart entre deux lectures ne dépasse pas 2 minutes, le temps
+n'est ajouté que si la cadence atteint 55 pas/minute. Au-delà (jusqu'à 6 h), on
+estime 1 seconde par pas, borné par l'écart réel et par 4 h pour une seule
+lecture. Au-delà de 6 h sans lecture, la journée est marquée `approximate`. Une
 nuit ou une interruption n'est donc jamais comptée comme de l'activité.
 
 ### 1.3 Changement de journée
@@ -58,9 +69,15 @@ nuit ou une interruption n'est donc jamais comptée comme de l'activité.
 - Après une mort du processus, la première lecture reprend la référence
   enregistrée : **les pas accumulés entre-temps sont récupérés** puisque le
   capteur fournit un total cumulé.
-- Après un redémarrage du téléphone, la signature de démarrage
-  (`SystemClock.elapsedRealtime()` au boot, mémorisée par `BootReceiver`)
-  change : le moteur repart proprement de la nouvelle valeur du capteur.
+- Après un redémarrage du téléphone, le capteur cumulé repart de zéro : la
+  première lecture est inférieure à la référence, donc `delta = valeur`, et la
+  journée est marquée estimée. Les pas faits entre le redémarrage et cette
+  première lecture sont ainsi récupérés. Si le téléphone redémarre et que la
+  nouvelle valeur dépasse l'ancienne référence, le delta est sous-estimé —
+  jamais inventé.
+- À l'arrêt du service, le dernier lot de pas (jusqu'à 5 s) est écrit de façon
+  synchrone avant la destruction : la fermeture de l'interface, un arrêt par
+  Android ou la fin d'une session ne perdent pas de pas.
 
 ### 1.5 Ce qui n'est pas promis
 

@@ -182,6 +182,75 @@ class StepTrackingServiceTest {
     }
 
     @Test
+    fun `une pause temporaire programme sa reprise sans attendre minuit`() {
+        addSensors()
+        val service = startService()
+        await("capteur enregistré") { if (shadowOf(manager).hasListener(service)) true else null }
+
+        val snooze =
+            android.content.Intent(app, StepTrackingService::class.java)
+                .setAction(StepTrackingService.ACTION_SNOOZE_PAUSE)
+        service.onStartCommand(snooze, 0, 2)
+
+        val until =
+            await("pause temporaire enregistrée") {
+                io { app.container.settingsRepository.current().pausedUntilMillis }.takeIf { it > 0L }
+            }
+        val pauseMinutes = (until - System.currentTimeMillis()) / 60_000L
+        assertTrue("pause de $pauseMinutes minutes", pauseMinutes in 58L..60L)
+
+        val midnightMinutes =
+            com.orbit.pedometer.domain.DayBoundary.millisUntilNextCheck(
+                System.currentTimeMillis(),
+                java.time.ZoneId.systemDefault(),
+                21,
+            ) / 60_000L
+        val nextCheck =
+            shadowOf(android.os.Looper.getMainLooper()).nextScheduledTaskTime.toMillis() -
+                android.os.SystemClock.uptimeMillis()
+        if (midnightMinutes > 65) {
+            assertTrue(
+                "la reprise est prévue dans ${nextCheck / 60_000} min, pas à minuit",
+                nextCheck <= 61 * 60_000L,
+            )
+        }
+    }
+
+    @Test
+    fun `mettre en pause depuis les reglages arrete vraiment le capteur`() {
+        addSensors()
+        val service = startService()
+        await("capteur enregistré") { if (shadowOf(manager).hasListener(service)) true else null }
+
+        io { app.container.settingsRepository.setTrackingPaused(true) }
+        await("capteur retiré après la pause") {
+            if (shadowOf(manager).hasListener(service)) null else true
+        }
+
+        io { app.container.settingsRepository.setTrackingPaused(false) }
+        await("capteur réenregistré après la reprise") {
+            if (shadowOf(manager).hasListener(service)) true else null
+        }
+    }
+
+    @Test
+    fun `le lot en attente est ecrit quand le service s arrete`() {
+        addSensors()
+        val service = startService()
+
+        service.onSensorChanged(counterEvent(1_000f))
+        await("état du capteur enregistré") { if (baselineReady()) true else null }
+
+        service.onSensorChanged(counterEvent(1_040f))
+        idle()
+        assertEquals("le lot attend encore", 0L, todaySteps())
+
+        service.onDestroy()
+
+        await("40 pas écrits malgré l'arrêt") { todaySteps().takeIf { it == 40L } }
+    }
+
+    @Test
     fun `un gros bond de pas est ecrit sans attendre la fin du lot`() {
         addSensors()
         val service = startService()

@@ -29,7 +29,9 @@ import com.orbit.pedometer.walk.WalkSessionService
 import com.orbit.pedometer.widget.OrbitWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.ZoneId
 
 /**
@@ -109,6 +111,33 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
             updateNotification(force = true)
             scheduleDayCheck()
         }
+        followSettings()
+    }
+
+    /**
+     * Suit les préférences en direct : la tuile « Réglages rapides » et l'écran
+     * des paramètres écrivent dans DataStore sans passer par le service. Sans
+     * cette écoute, la pause n'aurait aucun effet sur le capteur.
+     */
+    private fun followSettings() {
+        lifecycleScope.launch {
+            container.settingsRepository.settings.collect { preferences ->
+                val pausedChanged = preferences.trackingPaused != paused
+                val changed =
+                    pausedChanged ||
+                        preferences.notificationsEnabled != notificationsEnabled ||
+                        preferences.dailyGoal != goal
+                if (!changed) return@collect
+                paused = preferences.trackingPaused
+                pausedUntilMillis = preferences.pausedUntilMillis
+                notificationsEnabled = preferences.notificationsEnabled
+                goal = preferences.dailyGoal
+                if (pausedChanged) lastRawValue = null
+                applyTrackingState()
+                updateNotification(force = true)
+                if (pausedChanged) scheduleDayCheck()
+            }
+        }
     }
 
     override fun onStartCommand(
@@ -134,6 +163,8 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
                     lastRawValue = null
                     applyTrackingState()
                     updateNotification(force = true)
+                    // La reprise doit tomber à l'heure dite, pas au prochain minuit.
+                    scheduleDayCheck()
                 }
             else ->
                 lifecycleScope.launch {
@@ -200,28 +231,42 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
         coalescer.markFlushed(monotonic)
         val bootMarker = System.currentTimeMillis() - monotonic
         val eventEpoch = bootMarker + pendingTimestamp / 1_000_000L
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val result =
-                    container.stepsRepository.ingest(
-                        SensorReading(value = value, eventEpochMillis = eventEpoch, bootMarker = bootMarker),
-                    )
-                currentSteps = result.todaySteps
-                if (result.update.delta > 0) {
+        lifecycleScope.launch(Dispatchers.IO) { ingestReading(value, eventEpoch, bootMarker) }
+    }
+
+    /**
+     * Écrit une lecture et met à jour les effets visibles. Les écritures de
+     * données restent valables même si le service s'arrête entre-temps ; les
+     * effets (notification, marche automatique) sont sautés dans ce cas.
+     */
+    private suspend fun ingestReading(
+        value: Float,
+        eventEpoch: Long,
+        bootMarker: Long,
+    ) {
+        try {
+            val result =
+                container.stepsRepository.ingest(
+                    SensorReading(value = value, eventEpochMillis = eventEpoch, bootMarker = bootMarker),
+                )
+            currentSteps = result.todaySteps
+            if (result.update.delta > 0) {
+                val now = System.currentTimeMillis()
+                val spm = cadence.onSteps(result.todaySteps, now)
+                SensorJournal.record(
+                    this,
+                    "counter value=$value today=${result.todaySteps} delta=${result.update.delta} cadence=${spm.toInt()}",
+                )
+                if (running) {
                     maybeNotifyGoal(result.todaySteps)
-                    val now = System.currentTimeMillis()
-                    val spm = cadence.onSteps(result.todaySteps, now)
-                    SensorJournal.record(
-                        this@StepTrackingService,
-                        "counter value=$value today=${result.todaySteps} delta=${result.update.delta} cadence=${spm.toInt()}",
-                    )
                     maybeStartAutoWalk(spm, now)
                 }
-                maybePublishSensorNote()
-                withContext(Dispatchers.Main) { updateNotification(force = false) }
-            } catch (error: Exception) {
-                OrbitLog.e(TAG, "Échec de l'enregistrement d'une lecture de pas", error)
             }
+            if (!running) return
+            maybePublishSensorNote()
+            withContext(Dispatchers.Main) { updateNotification(force = false) }
+        } catch (error: Exception) {
+            OrbitLog.e(TAG, "Échec de l'enregistrement d'une lecture de pas", error)
         }
     }
 
@@ -232,9 +277,23 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
 
     override fun onDestroy() {
         running = false
-        flushPending(force = true)
         unregisterSensor()
         handler.removeCallbacksAndMessages(null)
+        // Dernier lot écrit de façon synchrone : `lifecycleScope` est annulé avec
+        // le service, et rien ne garantit qu'une coroutine détachée survive.
+        val pending = pendingValue
+        pendingValue = null
+        if (pending != null) {
+            val monotonic = SystemClock.elapsedRealtime()
+            val bootMarker = System.currentTimeMillis() - monotonic
+            runCatching {
+                runBlocking(Dispatchers.IO) {
+                    withTimeoutOrNull(3_000L) {
+                        ingestReading(pending, bootMarker + pendingTimestamp / 1_000_000L, bootMarker)
+                    }
+                }
+            }.onFailure { OrbitLog.e(TAG, "Dernier lot non écrit", it) }
+        }
         super.onDestroy()
     }
 
@@ -243,7 +302,13 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
             sensor != null &&
                 ActivityRecognitionPermission.isGranted(this) &&
                 !paused
-        if (allowed) registerSensor() else unregisterSensor()
+        if (allowed) {
+            registerSensor()
+        } else {
+            // Une mise en pause doit conserver les pas déjà lus.
+            flushPending(force = true)
+            unregisterSensor()
+        }
     }
 
     private fun registerSensor() {
@@ -260,7 +325,6 @@ class StepTrackingService : LifecycleService(), SensorEventListener {
     }
 
     private fun unregisterSensor() {
-        flushPending(force = true)
         if (!registered) return
         getSystemService(SensorManager::class.java)?.unregisterListener(this)
         registered = false

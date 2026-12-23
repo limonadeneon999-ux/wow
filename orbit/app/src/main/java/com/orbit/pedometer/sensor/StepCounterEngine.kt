@@ -1,8 +1,6 @@
 package com.orbit.pedometer.sensor
 
-import com.orbit.pedometer.domain.ClockCoherence
 import java.time.LocalDate
-import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToLong
 
@@ -79,8 +77,6 @@ class StepCounterEngine(
     private val gapThresholdMs: Long = 120_000L,
     /** Au-delà, la journée est marquée comme partiellement estimée. */
     private val longGapMs: Long = 6 * 60 * 60 * 1000L,
-    /** Tolérance sur la signature de démarrage (dérive d'horloge). */
-    private val bootToleranceMs: Long = 60_000L,
     /**
      * En deçà de ce nombre de pas, une reprise après un long silence n'est pas
      * signalée comme estimée : le badge perdrait son sens s'il apparaissait
@@ -91,8 +87,15 @@ class StepCounterEngine(
     private val millisPerStepEstimate = 1_000L
 
     companion object {
-        /** Au-delà, une valeur cumulée n'est pas crédible (protection 277). */
+        /** Plafond d'affichage d'une journée : au-delà, la donnée n'est plus humaine. */
         const val MAX_STEPS_PER_DAY = 200_000L
+
+        /**
+         * Un compteur cumulé depuis le démarrage peut légitimement atteindre
+         * plusieurs centaines de milliers de pas. Au-delà de vingt millions, la
+         * valeur n'a plus de sens et la lecture est ignorée.
+         */
+        const val CUMULATIVE_CEILING = 20_000_000f
     }
 
     fun onReading(
@@ -100,7 +103,7 @@ class StepCounterEngine(
         reading: SensorReading,
         today: LocalDate,
     ): StepUpdate {
-        if (!reading.value.isFinite() || reading.value < 0f) {
+        if (!reading.value.isFinite() || reading.value < 0f || reading.value > CUMULATIVE_CEILING) {
             return StepUpdate(state, 0L, emptyList(), false, false, IgnoreReason.INVALID_VALUE)
         }
 
@@ -109,31 +112,15 @@ class StepCounterEngine(
         var work = rolled
         var approximate = false
 
-        val bootChanged =
-            work.bootMarker != null &&
-                abs(reading.bootMarker - work.bootMarker!!) > bootToleranceMs
-
         val previous = work.lastSensorValue
-        // Une valeur cumulée au-delà du double du maximum quotidien ne peut pas
-        // être une lecture continue : elle est traitée comme une remise à zéro
-        // (puis plafonnée), plutôt que de gonfler le compteur du jour.
-        val impossible = ClockCoherence.isImpossibleReading(reading.value, MAX_STEPS_PER_DAY)
+        // Le compteur est cumulatif depuis le démarrage : une valeur élevée est
+        // normale après quelques semaines d'utilisation et ne doit jamais être
+        // prise pour une remise à zéro. Seule une valeur qui *diminue* signale
+        // que le capteur est reparti de zéro.
         var reset = false
         var rawDelta: Long = 0L
         when {
             previous == null -> rawDelta = 0L
-            impossible -> {
-                rawDelta = reading.value.roundToLong()
-                reset = true
-                approximate = true
-            }
-            // Après un redémarrage, la valeur cumulée couvre une période que
-            // l'on ne connaît pas : elle est comptée, mais marquée estimée.
-            bootChanged -> {
-                rawDelta = reading.value.roundToLong()
-                reset = true
-                approximate = true
-            }
             reading.value < previous -> {
                 rawDelta = reading.value.roundToLong()
                 reset = true
@@ -186,9 +173,13 @@ class StepCounterEngine(
             activeAdd = activeAdd.coerceIn(0L, maxActiveMsPerReading)
         }
 
+        val rawTotal = work.todaySteps + delta
+        val total = rawTotal.coerceIn(0L, MAX_STEPS_PER_DAY)
+        if (total != rawTotal) approximate = true
+
         work =
             work.copy(
-                todaySteps = (work.todaySteps + delta).coerceAtLeast(0L),
+                todaySteps = total,
                 activeMillis = work.activeMillis + activeAdd,
                 lastSensorValue = reading.value,
                 lastEventEpochMillis = reading.eventEpochMillis,
