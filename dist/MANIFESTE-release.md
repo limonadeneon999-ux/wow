@@ -1,11 +1,11 @@
 # Manifeste de livraison — ORBIT (release)
 
 - Fichier : `ORBIT-Pedometer-release.apk`
-- Taille : 28425653 octets
-- SHA-256 : `ba01ce3157650c8244e8fd838945d4f44ae73eaa964cde47c87b70a9efa71334`
-- Version : 1.11.2 (versionCode 25)
-- Construit le : 2026-12-23T04:21:41Z (UTC)
-- Tests unitaires : 637, 0 échec(s)
+- Taille : 28425649 octets
+- SHA-256 : `eda9d2bd72da48bc7e3ec71c56c308a67641f4f8967430d042ee291ece3aa9c7`
+- Version : 1.11.3 (versionCode 26)
+- Construit le : 2026-12-23T04:56:27Z (UTC)
+- Tests unitaires : 654, 0 échec(s)
 - Rapport : `app/build/reports/tests/testDebugUnitTest/index.html`
 
 Vérifier l'empreinte avant installation :
