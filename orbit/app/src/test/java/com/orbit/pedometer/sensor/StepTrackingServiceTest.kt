@@ -182,6 +182,35 @@ class StepTrackingServiceTest {
     }
 
     @Test
+    fun `lextinction puis le rallumage de l ecran ne coupe pas le comptage`() {
+        addSensors()
+        val service = startService()
+
+        service.onSensorChanged(counterEvent(2_000f))
+        await("état du capteur enregistré") { if (baselineReady()) true else null }
+
+        // Écran éteint : le capteur repasse en mode regroupé. Écran rallumé :
+        // retour à zéro latence. Aucun des deux passages ne doit perdre le fil.
+        val screenAware =
+            shadowOf(app).registeredReceivers.any { wrapper ->
+                wrapper.intentFilter.hasAction(android.content.Intent.ACTION_SCREEN_OFF) &&
+                    wrapper.intentFilter.hasAction(android.content.Intent.ACTION_SCREEN_ON)
+            }
+        assertTrue("le service doit écouter l'écran pour ajuster le regroupement", screenAware)
+
+        app.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF))
+        idle()
+        assertTrue(shadowOf(manager).hasListener(service))
+        app.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_ON))
+        idle()
+        assertTrue(shadowOf(manager).hasListener(service))
+
+        service.onSensorChanged(counterEvent(2_025f))
+        await("25 pas comptés après le cycle écran") { todaySteps().takeIf { it == 25L } }
+        assertEquals(25L, todaySteps())
+    }
+
+    @Test
     fun `une pause temporaire programme sa reprise sans attendre minuit`() {
         addSensors()
         val service = startService()
