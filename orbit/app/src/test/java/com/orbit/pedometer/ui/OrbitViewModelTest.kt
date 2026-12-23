@@ -3,6 +3,7 @@ package com.orbit.pedometer.ui
 import android.app.Application
 import android.content.Context
 import android.hardware.Sensor
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.orbit.pedometer.core.AppContainer
 import com.orbit.pedometer.data.prefs.UserSettings
@@ -14,6 +15,8 @@ import com.orbit.pedometer.walk.WalkDraftStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -22,6 +25,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,6 +52,7 @@ class OrbitViewModelTest {
 
     private val boot = 1_700_000_000_000L
     private val stores = mutableListOf<androidx.lifecycle.ViewModelStore>()
+    private val models = mutableListOf<OrbitViewModel>()
 
     private val factory =
         object : androidx.lifecycle.ViewModelProvider.Factory {
@@ -66,9 +71,7 @@ class OrbitViewModelTest {
 
     @After
     fun tearDown() {
-        // clear() annule le viewModelScope : plus aucun coroutine ne se dispatche
-        // sur Main quand on le retire, d'où l'absence de « Dispatchers.Main is
-        // used concurrently with setting it ».
+        awaitViewModels()
         stores.forEach { it.clear() }
         stores.clear()
         Dispatchers.resetMain()
@@ -77,7 +80,22 @@ class OrbitViewModelTest {
     private fun viewModel(): OrbitViewModel {
         val store = androidx.lifecycle.ViewModelStore()
         stores += store
-        return androidx.lifecycle.ViewModelProvider(store, factory)[OrbitViewModel::class.java]
+        return androidx.lifecycle.ViewModelProvider(store, factory)[OrbitViewModel::class.java].also { models += it }
+    }
+
+    /**
+     * `ViewModelStore.clear()` annule `viewModelScope` sans attendre les
+     * enfants partis sur `Dispatchers.IO` : leur reprise touche encore Main et
+     * `resetMain()` échoue par intermittence. On attend donc la fin réelle des
+     * coroutines du ViewModel avant de retirer le dispatcher.
+     */
+    private fun awaitViewModels() {
+        runBlocking {
+            models.forEach { model ->
+                withTimeoutOrNull(5_000) { model.viewModelScope.coroutineContext[Job]?.cancelAndJoin() }
+            }
+        }
+        models.clear()
     }
 
     private suspend fun ingest(
