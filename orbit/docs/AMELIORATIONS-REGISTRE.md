@@ -321,7 +321,10 @@ Constats de la vérification : `testDebugUnitTest` → **580 tests, 82 classes, 
 |---|---|---|---|
 | 271 | Le service de suivi est exercé pour de vrai, sans appareil | `StepTrackingServiceTest` (11 tests) | 0 % → 64 % des lignes, 54 % des branches |
 | 272 | La reprise après redémarrage est testée par une vraie diffusion | `BootReceiverTest` (6 tests) | 0 % → 80 % des lignes |
-| 273 | Les tests attendent des signaux observables, pas des temporisations | `await { ... }` dans les deux suites | 5 exécutions consécutives, 0 échec |
+| 273 | Les tests attendent des signaux observables, pas des temporisations | `await { ... }` dans les trois suites | 5 à 6 exécutions consécutives, 0 échec |
+| 274 | Le service de marche est exercé pour de vrai (GPS livré par le système, pas réels) | `WalkSessionServiceTest` (7 tests) | 0 % → 89 % des lignes |
+| 275 | **Correctif** : une pause juste après le départ pouvait rallumer le GPS | `WalkSessionService.startLocationUpdates` | test dédié : échoue sur l'ancien code, passe 6/6 après |
+| 276 | L'écouteur GPS est mémorisé avant les demandes, puis l'état est revérifié | `WalkSessionService` | pause concurrente toujours gagnante |
 
 ## Livrées — lot 1.11.2 (audit de code)
 

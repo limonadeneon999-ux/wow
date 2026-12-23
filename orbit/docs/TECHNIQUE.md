@@ -224,6 +224,15 @@ Deux règles rendent ces tests fiables :
 récepteur déclaré dans le manifeste qui répond, et le service relancé est lu
 dans `ShadowApplication`.
 
+`WalkSessionServiceTest` démarre le service de marche, lui livre une position
+via `ShadowLocationManager`, lui injecte de vrais pas par `StepsRepository` et
+vérifie l'enregistrement final dans `walk_sessions`.
+
+Invariant vérifié par les tests et par le code : **une marche en pause ne
+demande jamais le GPS**. `startLocationUpdates()` sort immédiatement si la
+session est en pause, mémorise l'écouteur avant les demandes, puis revérifie
+l'état : une pause concurrente l'emporte toujours.
+
 ### Permissions et démarrage du suivi
 
 `ActivityRecognitionPermission` centralise les décisions, testables sans
@@ -593,7 +602,7 @@ des fonctions pures couvertes par `ThemeResolutionTest`.
 |---|---|---|
 | Agrégats sur 10 000 journées | **32 ms** (seuil du test : 400 ms) | `RobustnessTest` |
 | Insertion groupée de 5 000 journées Room | **363 ms** | `SchemaIntegrityTest` |
-| Suite complète | **654 tests / 92 classes, 0 échec, 0 ignoré** | `testDebugUnitTest --rerun` |
+| Suite complète | **661 tests / 93 classes, 0 échec, 0 ignoré** | `testDebugUnitTest --rerun` |
 
 Ces durées viennent d'une JVM de bureau sous Robolectric : elles prouvent l'ordre
 de grandeur des algorithmes, pas la fluidité sur un Pixel 8. Aucune mesure

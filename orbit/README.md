@@ -2,7 +2,7 @@
 
 [![ORBIT Android CI](https://github.com/limonadeneon999-ux/wow/actions/workflows/orbit-android-ci.yml/badge.svg?branch=feature%2Forbit-v1.1-map-reliability)](https://github.com/limonadeneon999-ux/wow/actions/workflows/orbit-android-ci.yml)
 [![Version](https://img.shields.io/badge/version-1.11.3-22d3ee)](docs/HISTORIQUE-VERSIONS.md)
-[![Tests](https://img.shields.io/badge/tests-654%20verts-10b981)](docs/RAPPORT-1.11.3.md)
+[![Tests](https://img.shields.io/badge/tests-661%20verts-10b981)](docs/RAPPORT-1.11.3.md)
 [![Android](https://img.shields.io/badge/Android-8.0%20%E2%86%92%2015-7c3aed)](docs/TECHNIQUE.md)
 [![Licence](https://img.shields.io/badge/licence-MIT-9aa7bd)](LICENSE)
 [![Hors ligne](https://img.shields.io/badge/hors%20ligne-aucun%20compte-0f172a)](docs/PRIVACY.md)
@@ -45,7 +45,7 @@ Application native Kotlin + Jetpack Compose + Material 3, **hors ligne**,
 - **Réussites** : palier des 10 000 pas avec animation dédiée, répartition des réussites débloquées par mois.
 - **Fiabilité du capteur** : contrôle croisé compteur / détecteur (`SensorReconciliation`), journal de capteur exportable **en debug uniquement**.
 - **Interface** : bannière de mise à jour fermable, escalade vers les réglages Android quand la permission est refusée en boucle, TalkBack sur l'anneau, la semaine et le calendrier.
-- **Tests** : 654 tests unitaires et d'interface, 92 classes, 0 échec.
+- **Tests** : 661 tests unitaires et d'interface, 93 classes, 0 échec.
 
 Limites assumées : l'interface reste uniquement en français canadien (aucune traduction
 en ou es n'est livrée) ; aucun test n'a été exécuté sur un Pixel 8 physique dans cet
@@ -181,7 +181,7 @@ echo "sdk.dir=$HOME/android-sdk" > local.properties
 Tests :
 
 ```bash
-./gradlew :app:testDebugUnitTest --rerun   # 654 tests JVM / Robolectric
+./gradlew :app:testDebugUnitTest --rerun   # 661 tests JVM / Robolectric
 ```
 
 L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
@@ -195,7 +195,7 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 
 ## 5. Tests
 
-654 tests automatisés (92 classes), tous verts. Le tableau ci-dessous détaille les principales suites :
+661 tests automatisés (93 classes), tous verts. Le tableau ci-dessous détaille les principales suites :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
@@ -212,6 +212,7 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 | `RobustnessTest` | 7 | 29 février, changement d'heure, semaine à cheval, bornes de foulée, préférences corrompues, anneau 0 / 1 M, 10 000 journées (32 ms) |
 | `StepTrackingServiceTest` | 11 | service réel : première lecture, doublons, pause, objectif une seule fois, arrêt, pause depuis la notification, objectif relu au redémarrage, refus sans permission ou sans capteur |
 | `BootReceiverTest` | 6 | diffusion `BOOT_COMPLETED` et `MY_PACKAGE_REPLACED` réelles : reprise du suivi, respect de la pause, de la permission et de l'absence de capteur |
+| `WalkSessionServiceTest` | 7 | service de marche réel : GPS demandé, point livré par le système, pause qui coupe le GPS, arrêt qui enregistre les pas, sauvegarde après destruction, marche déjà en pause |
 | `SchemaIntegrityTest` | 4 | `integrity_check`, index unique de la date, `EXPLAIN QUERY PLAN`, réouverture, 5 000 lignes groupées (363 ms) |
 | `OrbitShortcutsTest` | 4 | trois raccourcis vers l'activité réelle, extras stricts, tuile déclarée et protégée |
 | `ThemeResolutionTest` | 3 | palettes clair/sombre/contraste, accents dynamiques sans toucher aux fonds |
@@ -298,6 +299,6 @@ L'audit complet, avec les commandes et les sorties, est dans
 
 ## 8. Version
 
-- Version : 1.11.3 (code 26) — service de suivi et reprise après redémarrage testés, 654 tests
+- Version : 1.11.3 (code 26) — services de suivi et de marche testés, 661 tests
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)

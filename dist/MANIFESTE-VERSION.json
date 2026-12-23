@@ -2,32 +2,32 @@
   "nom": "ORBIT — Podomètre",
   "versionName": "1.11.3",
   "versionCode": 26,
-  "compile_le": "2026-12-23T04:56:42Z",
+  "compile_le": "2026-12-23T05:21:39Z",
   "artefacts": [
     {
       "fichier": "ORBIT-Pedometer-debug.apk",
       "paquet": "com.orbit.pedometer.debug",
-      "octets": 38792298,
-      "sha256": "0f34112075f2066914273c158d328d0997b88fa7f6d9b1d606d010ad46ee67bc",
+      "octets": 38897789,
+      "sha256": "4531973311b330011513dbf3163249226732958f61a9b2540539d8ba1e288657",
       "signature": "clé de debug Android, schéma v2, aligné 4 octets"
     },
     {
       "fichier": "ORBIT-Pedometer-release.apk",
       "paquet": "com.orbit.pedometer",
       "octets": 28425649,
-      "sha256": "eda9d2bd72da48bc7e3ec71c56c308a67641f4f8967430d042ee291ece3aa9c7",
+      "sha256": "7493bfaac152a1724f286cb97fa30663e5c3895bbbf970137e486cec468b002c",
       "signature": "CN=ORBIT, clé locale hors dépôt, R8 activé, schéma v2"
     },
     {
       "fichier": "ORBIT-Pedometer-release.aab",
       "paquet": "com.orbit.pedometer",
-      "octets": 13613197,
-      "sha256": "7d6aa552e88febf539326faa1bdd4f24555cd2899e5b8800a58e3e0ed61b259b",
+      "octets": 13613462,
+      "sha256": "61970440a08fcef80d1e454137badbf02a7ddc2476f19c449f09844b2dccdbce",
       "signature": "CN=ORBIT, clé locale hors dépôt"
     }
   ],
-  "tests": "654 tests unitaires, 0 échec, 0 ignoré (92 classes)",
-  "couverture": "79,5 % de lignes, 72,6 % d'instructions, 52,7 % de branches (JaCoCo)",
+  "tests": "661 tests unitaires, 0 échec, 0 ignoré (93 classes)",
+  "couverture": "80,6 % de lignes, 73,2 % d'instructions, 53,2 % de branches (JaCoCo)",
   "limites": "Aucun test sur appareil Pixel 8 physique ; capteur matériel non exercé dans cet environnement. Voir docs/RAPPORT-1.11.1.md §4.",
   "signature_regeneree_le": "2026-12-23 : les clés de signature précédentes ont été perdues avec le conteneur ; ces artefacts sont signés avec une nouvelle clé locale. Si une version antérieure est installée, la désinstaller avant d'installer celle-ci."
 }
