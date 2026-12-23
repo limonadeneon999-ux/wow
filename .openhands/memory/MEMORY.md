@@ -66,6 +66,24 @@
 - Never overwrite an existing test file blindly — `RingSemanticsTest` already existed with 4 tests.
 - `tools/build-apk.sh` writes to repo-root `dist/` (not `orbit/dist/`).
 
+## ORBIT (workspace/project/wow/orbit) — état 1.11.0
+
+- Projet : `/workspace/project/wow/orbit` (Kotlin/Compose), artefacts dans `../dist/`.
+- Env : `source $HOME/orbit-env.sh` (JDK 21, `ANDROID_HOME=$HOME/android-sdk`), keystore
+  release `/tmp/orbit-release.jks` référencé par `orbit/keystore.properties` (hors Git).
+- Vérification complète : `./gradlew :app:testDebugUnitTest :app:ktlintCheck :app:lintDebug
+  :app:assembleDebug :app:jacocoDebugCoverage` (≈2 min). 590 tests / 85 classes.
+- CI `orbit-android-ci.yml` : NE PAS réintroduire `android-actions/setup-android@v3`
+  (paquet `tools` supprimé → échec). Acceptation des licences du SDK préinstallé suffit.
+- Outils maison : `tools/check-licenses.py` (+`docs/licenses/tiers.json`), `tools/osv-scan.py`,
+  `tools/release-notes.sh` (+`.py`), `tools/screenshots.py`, `tools/build-apk.sh`,
+  `tools/verify-apk.sh`.
+- Bump de version = 3 endroits : `app/build.gradle.kts`, `Privacy.VERSION`, 1re entrée
+  de `Changelog` (sinon `PrivacyTest`/`ChangelogTest` échouent).
+- Aucun appareil ni émulateur : tout ce qui touche au capteur, à la batterie ou à la
+  fluidité reste « à vérifier sur Pixel 8 » (`docs/TEST-MATERIEL.md`).
+- Branche de travail : `feature/orbit-v1.1-map-reliability`, jamais `main`.
+
 ## Working notes
 - Voir `.openhands/memory/2026-12-22.md`.
 
