@@ -162,6 +162,9 @@ l'autre ; les APK de `dist/` restent. Recette vérifiée :
   `:app:bundleRelease`, sinon `dist/*.aab` reste périmé.
 - Le conteneur peut effacer `$HOME` et `/tmp` en pleine session : rejouer
   `tooling/installer-env.sh`, et committer au fur et à mesure.
+- Batterie : `sensor/PowerPolicy.kt` (NotificationCadence, SensorRetry,
+  SensorBatching), `core/ScreenState.kt`, `widget/WidgetRefreshPolicy.kt` ;
+  mesure sur appareil via `tools/battery-report.sh`.
 - Robolectric hors ligne : pas d'archive `android-all` pour Android 9 →
   tester les niveaux d'API par paramètres (`sdkInt`), pas par `@Config`.
 
