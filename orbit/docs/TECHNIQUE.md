@@ -206,6 +206,21 @@ bilan notifié.
 - Composants dessinés à la main : anneau orbital, odomètre, cartes verre,
   glyphes, graphiques en aires, donut, constellation, tracé GPS.
 
+### Permissions et démarrage du suivi
+
+`ActivityRecognitionPermission` centralise les décisions, testables sans
+appareil :
+
+- `firstRequest(sdkInt)` : `ACTIVITY_RECOGNITION` depuis Android 10 (API 29),
+  rien avant ;
+- `followUp(sdkInt, activityGranted)` : `POST_NOTIFICATIONS` depuis Android 13
+  (API 33), seulement si la reconnaissance d'activité vient d'être accordée ;
+- `canPostNotifications(context)` : état courant, pour l'écran Paramètres.
+
+`MainActivity` se contente de lancer la permission indiquée ; le rappel du
+lanceur enchaîne la suivante. La localisation n'est demandée qu'au lancement
+d'une marche, jamais à l'ouverture de l'application.
+
 ### Anneau de progression
 
 `OrbitRing` empile cinq couches dans un seul `Canvas`, dans cet ordre :
