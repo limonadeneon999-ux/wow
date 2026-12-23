@@ -3,6 +3,15 @@
 Document généré par `tools/release-notes.sh` depuis l'historique Git du
 dossier `orbit/` ; ne pas éditer à la main.
 
+## ORBIT 1.11.3
+
+- docs(orbit): livraison ORBIT 1.11.3 — tests du service documentés (`afc72e3`, 2026-12-23)
+- chore(orbit): version 1.11.3 (code 26) (`cfe0487`, 2026-12-23)
+- test(orbit): exercer le service de suivi et la reprise après redémarrage (`d3535fc`, 2026-12-23)
+- docs(orbit): historique des versions régénéré (23 versions) (`d3b60da`, 2026-12-23)
+- docs(orbit): corriger les chiffres périmés du README et des mesures (`68a3b69`, 2026-12-23)
+- docs(orbit): historique des versions régénéré (23 versions) (`a4b76b4`, 2026-12-23)
+
 ## ORBIT 1.11.2
 
 - docs(orbit): livraison ORBIT 1.11.2 — flux de permissions documenté (`cf048e5`, 2026-12-23)
@@ -125,8 +134,3 @@ dossier `orbit/` ; ne pas éditer à la main.
 - ORBIT — accessibilité 48 dp, réduction des animations et skills design (`e1d887f`, 2026-12-22)
 - ORBIT — audit d'interface en mode clair sur tous les écrans (`d44a834`, 2026-12-22)
 - ORBIT — podomètre Pixel 8 : capteur réel, mode marche GPS et design premium (`a3f7a3c`, 2026-12-22)
-
-## Commits antérieurs au premier numéro de version
-
-- docs(orbit): corriger les chiffres périmés du README et des mesures (`68a3b69`, 2026-12-23)
-- docs(orbit): historique des versions régénéré (23 versions) (`a4b76b4`, 2026-12-23)
