@@ -17,8 +17,9 @@ object Changelog {
                     listOf(
                         "Le service de suivi est testé pour de vrai : lecture du capteur, doublons, pause, objectif, arrêt.",
                         "La reprise après redémarrage du téléphone est testée par une vraie diffusion système.",
-                        "Couverture du service de suivi : 0 % à 64 % des lignes, sans appareil.",
-                        "Deux suites de plus : 654 tests automatisés au total.",
+                        "Le service de marche est testé : GPS, pause, arrêt, sauvegarde après interruption.",
+                        "Correction : une pause juste après le départ pouvait rallumer le GPS.",
+                        "661 tests automatisés ; suivi 64 %, marche 89 % des lignes couvertes.",
                     ),
             ),
             ChangelogEntry(

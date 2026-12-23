@@ -120,6 +120,8 @@ class WalkSessionService : Service() {
     }
 
     private fun startLocationUpdates() {
+        // Une pause peut arriver pendant l'enregistrement : ne jamais rallumer le GPS.
+        if (WalkSessionManager.state.value.paused) return
         if (!LocationPermission.isGranted(this)) return
         if (locationListener != null) return
         val manager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
@@ -149,6 +151,9 @@ class WalkSessionService : Service() {
                     extras: Bundle?,
                 ) = Unit
             }
+        // L'écouteur est mémorisé avant les demandes : une pause concurrente
+        // doit toujours pouvoir le retirer.
+        locationListener = listener
         try {
             val interval = GpsSampling.intervalMillis(economyMode)
             val minDistance = GpsSampling.minDistanceMeters(economyMode)
@@ -175,7 +180,8 @@ class WalkSessionService : Service() {
         } catch (error: IllegalArgumentException) {
             OrbitLog.w(TAG, "Fournisseur de localisation indisponible", error)
         }
-        locationListener = listener
+        // Une pause survenue pendant l'enregistrement doit l'emporter.
+        if (WalkSessionManager.state.value.paused) stopLocationUpdates()
     }
 
     private fun stopLocationUpdates() {
