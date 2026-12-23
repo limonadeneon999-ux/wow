@@ -19,10 +19,10 @@ commande exécutée dans cet environnement ; rien n'est extrapolé.
 
 | Vérification | Commande | Résultat |
 |---|---|---|
-| Tests unitaires | `./gradlew :app:testDebugUnitTest` | **619 tests, 87 classes, 0 échec, 0 ignoré** |
+| Tests unitaires | `./gradlew :app:testDebugUnitTest` | **626 tests, 88 classes, 0 échec, 0 ignoré** |
 | Style Kotlin | `./gradlew :app:ktlintCheck` | 0 violation (`main` et `test`) |
 | Lint Android | `./gradlew :app:lintDebug` | **0 erreur**, 144 avertissements (captures, icônes, traductions) |
-| Couverture | `./gradlew :app:jacocoDebugCoverage` | lignes **77,1 %** (8 539/11 078), instructions **71,3 %** (74 816/104 900), branches 52,0 % |
+| Couverture | `./gradlew :app:jacocoDebugCoverage` | lignes **77,7 %** (8 605/11 078), instructions **71,4 %** (74 936/104 900), branches 51,3 % |
 | Seuils bloquants | même tâche | ligne ≥ 72 %, instruction ≥ 67 %, méthode ≥ 65 %, classe ≥ 68 % — respectés |
 | Licences | `python3 tools/check-licenses.py` | 127 modules : 123 Apache-2.0, 4 BSD-2-Clause, 0 inconnu |
 | Vulnérabilités | `python3 tools/osv-scan.py` | 127 modules interrogés, **aucune vulnérabilité connue** |

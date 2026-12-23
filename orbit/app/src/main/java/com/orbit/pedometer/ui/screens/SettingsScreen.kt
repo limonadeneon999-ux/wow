@@ -161,7 +161,7 @@ fun SettingsScreen(
                         color = palette.textPrimary,
                     )
                     Text(
-                        text = "pas par jour",
+                        text = stringResource(R.string.settings_steps_per_day),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textMuted,
                     )

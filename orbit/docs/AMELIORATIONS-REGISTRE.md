@@ -299,7 +299,7 @@ Constats de la vérification : `testDebugUnitTest` → **580 tests, 82 classes, 
 | 245 | Scan OSV en CI | `tools/osv-scan.py` + job `securite` | 127 modules, 0 vulnérabilité connue |
 | 246 | Lint Android bloquant | `lint { abortOnError = true }` + étape CI | `lintDebug` : 0 erreur |
 | 247 | ktlint | `ktlintCheck` + `.editorconfig` + étape CI | 0 violation sur `main` et `test` |
-| 248 | Rapport de couverture | `jacocoDebugReport` + `jacocoDebugCoverage` | mesuré : 77,1 % lignes, 71,3 % instructions ; seuils bloquants 72 % / 67 % |
+| 248 | Rapport de couverture | `jacocoDebugReport` + `jacocoDebugCoverage` | mesuré : 77,7 % lignes, 71,4 % instructions ; seuils bloquants 72 % / 67 % |
 | 249 | Badges README | `README.md` (CI, version, tests, Android, licence) | badges affichés |
 | 250 | Captures d'écran automatiques | `ScreenshotTest` (7 écrans) + `tools/screenshots.py` | `docs/captures/*.webp` |
 | 251 | Guide d'installation Pixel 8 | `docs/INSTALLATION-PIXEL8.md` | document versionné |

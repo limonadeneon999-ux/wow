@@ -207,8 +207,10 @@ object TrackingNotifications {
         val notification =
             NotificationCompat.Builder(context, CHANNEL_ACHIEVEMENTS)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Objectif atteint")
-                .setContentText("${Fr.number(steps)} pas sur un objectif de ${Fr.number(goal)}. Bravo !")
+                .setContentTitle(context.getString(R.string.goal_reached))
+                .setContentText(
+                    context.getString(R.string.goal_reached_text, Fr.number(steps), Fr.number(goal)),
+                )
                 .setAutoCancel(true)
                 .setContentIntent(openIntent)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
