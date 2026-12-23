@@ -45,7 +45,7 @@ Application native Kotlin + Jetpack Compose + Material 3, **hors ligne**,
 - **Réussites** : palier des 10 000 pas avec animation dédiée, répartition des réussites débloquées par mois.
 - **Fiabilité du capteur** : contrôle croisé compteur / détecteur (`SensorReconciliation`), journal de capteur exportable **en debug uniquement**.
 - **Interface** : bannière de mise à jour fermable, escalade vers les réglages Android quand la permission est refusée en boucle, TalkBack sur l'anneau, la semaine et le calendrier.
-- **Tests** : 576 tests unitaires et d'interface, 80 classes, 0 échec.
+- **Tests** : 637 tests unitaires et d'interface, 90 classes, 0 échec.
 
 Limites assumées : l'interface reste uniquement en français canadien (aucune traduction
 en ou es n'est livrée) ; aucun test n'a été exécuté sur un Pixel 8 physique dans cet
@@ -174,14 +174,14 @@ Prérequis : JDK 17, Android SDK 35, Gradle 8.11+.
 ```bash
 cd orbit
 echo "sdk.dir=$HOME/android-sdk" > local.properties
-gradle :app:assembleDebug
+./gradlew :app:assembleDebug
 # APK : app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Tests :
 
 ```bash
-gradle :app:testDebugUnitTest --rerun   # 343 tests JVM / Robolectric
+./gradlew :app:testDebugUnitTest --rerun   # 637 tests JVM / Robolectric
 ```
 
 L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
@@ -195,13 +195,13 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 
 ## 5. Tests
 
-343 tests automatisés (32 classes), tous verts :
+637 tests automatisés (90 classes), tous verts. Le tableau ci-dessous détaille les principales suites :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
-| `StepCounterEngineTest` | 19 | première lecture, valeurs identiques, valeurs croissantes, remise à zéro du capteur, redémarrage, changement de journée, interruption, valeurs invalides, saut aberrant, temps actif, horloge inversée |
+| `StepCounterEngineTest` | 22 | première lecture, valeurs identiques, valeurs croissantes, remise à zéro du capteur, redémarrage, changement de journée, interruption, valeurs invalides, saut aberrant, temps actif, horloge inversée |
 | `WalkSessionTrackerTest` | 17 | pas de session, pause (les pas de la pause sont ignorés), GPS filtré, distance de repli, vitesses, temps en mouvement sans double compte, tracé en boucle |
-| `WalkDraftStoreTest` | 7 | écriture atomique, relecture, nettoyage, brouillon corrompu, début de session propre |
+| `WalkDraftStoreTest` | 10 | écriture atomique, relecture, nettoyage, brouillon corrompu, début de session propre |
 | `WalkGpsQualityTest` | 8 | saut GPS aberrant, resynchronisation, doublon, précision insuffisante, perte de signal, plafond de vitesse, temps en mouvement |
 | `WalkSplitsTest` | 5 | fractions kilométriques réelles, absence d'horodatage, allure, encodage rétrocompatible |
 | `WalkStatsTest` / `WeeklyComparisonTest` | 10 | records de marche, références minimales, comparaison semaine précédente |
@@ -211,21 +211,21 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 | `AchievementsTest` | 6 | déblocage, progression, jalons |
 | `RobustnessTest` | 7 | 29 février, changement d'heure, semaine à cheval, bornes de foulée, préférences corrompues, anneau 0 / 1 M, 10 000 journées (32 ms) |
 | `SchemaIntegrityTest` | 4 | `integrity_check`, index unique de la date, `EXPLAIN QUERY PLAN`, réouverture, 5 000 lignes groupées (363 ms) |
-| `OrbitShortcutsTest` | 3 | trois raccourcis vers l'activité réelle, extras stricts, tuile déclarée et protégée |
-| `ThemeResolutionTest` | 2 | palettes clair/sombre/contraste, accents dynamiques sans toucher aux fonds |
-| `DistanceTest` / `FormattersTest` | 10 | estimations et formatage fr-CA |
-| `StepsRepositoryTest` | 11 | persistance Room, reprise après mort du processus, minuit, suppression, export CSV |
+| `OrbitShortcutsTest` | 4 | trois raccourcis vers l'activité réelle, extras stricts, tuile déclarée et protégée |
+| `ThemeResolutionTest` | 3 | palettes clair/sombre/contraste, accents dynamiques sans toucher aux fonds |
+| `DistanceTest` / `FormattersTest` | 14 | estimations et formatage fr-CA |
+| `StepsRepositoryTest` | 13 | persistance Room, reprise après mort du processus, minuit, suppression, export CSV |
 | `WalkRepositoryTest` | 6 | enregistrement des marches, tri, limite, suppression, récupération idempotente (pas de doublon) |
-| `MigrationTest` | 2 | schéma Room 1→3 et 2→3 (colonnes renommées comprises) |
-| `OrbitViewModelTest` | 7 | état assemblé, objectif atteint annoncé une fois, objectif borné, brouillon de marche récupéré, statuts permission/capteur |
-| `SummaryPolicyTest` | 5 | bilan du soir : heure, pas nuls, notifications coupées, un seul par jour |
-| `OrbitWidgetProviderTest` | 5 | widget gonflé pour de vrai : pas, objectif, progression plafonnée, clic, distance |
+| `MigrationTest` | 4 | schéma Room 1→3 et 2→3 (colonnes renommées comprises) |
+| `OrbitViewModelTest` | 12 | état assemblé, objectif atteint annoncé une fois, objectif borné, brouillon de marche récupéré, statuts permission/capteur |
+| `SummaryPolicyTest` | 10 | bilan du soir : heure, pas nuls, notifications coupées, un seul par jour |
+| `OrbitWidgetProviderTest` | 14 | widget gonflé pour de vrai : pas, objectif, progression plafonnée, clic, distance |
 | `TrackingStatusResolverTest` | 4 | permissions refusées, capteur absent, pause |
-| `UiScreensTest` / `WalkScreenTest` | 15 | rendu des écrans, valeurs affichées, actions remontées |
-| `InsightsTest` | 31 | salutation horaire, tendance bornée, niveaux de constance, grille de 12 semaines, jours à venir exclus, résumé mensuel |
+| `UiScreensTest` / `WalkScreenTest` | 23 | rendu des écrans, valeurs affichées, actions remontées |
+| `InsightsTest` | 40 | salutation horaire, tendance bornée, niveaux de constance, grille de 12 semaines, jours à venir exclus, résumé mensuel |
 | `UiStateRefreshTest` | 3 | heure locale exposée, passage d'heure, bascule de journée à minuit |
-| `InsightsUiTest` | 22 | salutation affichée (matin/soir), pastille de série (≥ 2 jours), résumé de constance annoncé, bandeau mensuel de l'historique |
-| `UiAuditTest` | 34 | rendu au format Pixel 8 (410 × 913 dp) : aucun débordement, zones tactiles ≥ 48 dp, aucune action muette pour TalkBack, sur 7 écrans en clair et en sombre + accueil à police 1,3× et 2,0× |
+| `InsightsUiTest` | 27 | salutation affichée (matin/soir), pastille de série (≥ 2 jours), résumé de constance annoncé, bandeau mensuel de l'historique |
+| `UiAuditTest` | 39 | rendu au format Pixel 8 (410 × 913 dp) : aucun débordement, zones tactiles ≥ 48 dp, aucune action muette pour TalkBack, sur 7 écrans en clair et en sombre + accueil à police 1,3× et 2,0× |
 
 L'audit d'interface écrit un rapport dans `app/build/reports/ui-audit.txt`.
 
@@ -296,6 +296,6 @@ L'audit complet, avec les commandes et les sorties, est dans
 
 ## 8. Version
 
-- Version : 1.9.6 (code 17) — écran de bienvenue au premier lancement, garde-fous des préférences testés
+- Version : 1.11.2 (code 25) — audit de code : flux de permissions testé, suite unitaire sans échec intermittent
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)
