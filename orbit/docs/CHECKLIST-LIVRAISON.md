@@ -13,7 +13,7 @@ Cocher uniquement avec la sortie de commande correspondante.
 
 ## Tests
 
-- [x] `./gradlew :app:testDebugUnitTest` → 637 tests, 0 échec, 0 ignoré
+- [x] `./gradlew :app:testDebugUnitTest` → 654 tests, 0 échec, 0 ignoré
 - [x] Audits statiques (`StaticAuditTest`) : aucune alarme, aucun verrou, journal muet
 - [x] Audit d'interface 411 × 914 dp, polices 1,3× et 2,0×, deux thèmes
 
@@ -87,3 +87,12 @@ Aucune modification du moteur de pas, de Room ou des préférences.
 - [x] `OrbitViewModelTest` relancé 10 fois : plus d'échec intermittent.
 - [x] APK debug et release reconstruits, signature v2 vérifiée.
 - [x] Permissions et services relus dans le manifeste fusionné de l'APK.
+
+## Revue 1.11.3 — 23 décembre 2026
+
+- [x] `StepTrackingServiceTest` : 11 tests, service réel, capteur simulé par Robolectric.
+- [x] `BootReceiverTest` : 6 tests, diffusions `BOOT_COMPLETED` et `MY_PACKAGE_REPLACED` réelles.
+- [x] Deux suites relancées 5 fois : 0 échec.
+- [x] `:app:testDebugUnitTest --rerun` : 654 tests, 0 échec, 92 classes.
+- [x] `:app:ktlintCheck` : 0 violation. `:app:lintDebug` : 0 erreur.
+- [x] Couverture : 79,5 % lignes, 72,6 % instructions.

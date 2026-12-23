@@ -315,6 +315,14 @@ Constats de la vérification : `testDebugUnitTest` → **580 tests, 82 classes, 
 | 293 | Guide de dépannage | `docs/DEPANNAGE.md` | document versionné |
 | 296 | Revue finale signée | `docs/CHECKLIST-LIVRAISON.md` §Revue 1.11.0 | section signée avec commandes exécutées |
 
+## Livrées — lot 1.11.3 (tests du service et du redémarrage)
+
+| # | Amélioration | Où | Preuve |
+|---|---|---|---|
+| 271 | Le service de suivi est exercé pour de vrai, sans appareil | `StepTrackingServiceTest` (11 tests) | 0 % → 64 % des lignes, 54 % des branches |
+| 272 | La reprise après redémarrage est testée par une vraie diffusion | `BootReceiverTest` (6 tests) | 0 % → 80 % des lignes |
+| 273 | Les tests attendent des signaux observables, pas des temporisations | `await { ... }` dans les deux suites | 5 exécutions consécutives, 0 échec |
+
 ## Livrées — lot 1.11.2 (audit de code)
 
 | # | Amélioration | Où | Preuve |

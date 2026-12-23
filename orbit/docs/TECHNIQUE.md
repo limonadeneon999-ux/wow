@@ -206,6 +206,24 @@ bilan notifié.
 - Composants dessinés à la main : anneau orbital, odomètre, cartes verre,
   glyphes, graphiques en aires, donut, constellation, tracé GPS.
 
+### Comment le service de suivi est testé sans appareil
+
+`StepTrackingServiceTest` construit le service avec `Robolectric.buildService`,
+lui fournit de vrais `SensorEvent` via `ShadowSensorManager.createSensorEvent`,
+puis observe des signaux concrets : écouteur enregistré, notification de
+premier plan, texte de notification, lignes en base, notifications d'objectif.
+
+Deux règles rendent ces tests fiables :
+
+- attendre un signal observable plutôt que dormir un temps fixe
+  (`await { ... }` avec plafond de 5 s) ;
+- passer par `runBlocking(Dispatchers.IO)` pour Room et DataStore, car
+  Robolectric exécute les tests sur le fil principal.
+
+`BootReceiverTest` envoie une vraie diffusion `BOOT_COMPLETED` : c'est le
+récepteur déclaré dans le manifeste qui répond, et le service relancé est lu
+dans `ShadowApplication`.
+
 ### Permissions et démarrage du suivi
 
 `ActivityRecognitionPermission` centralise les décisions, testables sans
@@ -575,7 +593,7 @@ des fonctions pures couvertes par `ThemeResolutionTest`.
 |---|---|---|
 | Agrégats sur 10 000 journées | **32 ms** (seuil du test : 400 ms) | `RobustnessTest` |
 | Insertion groupée de 5 000 journées Room | **363 ms** | `SchemaIntegrityTest` |
-| Suite complète | **637 tests / 90 classes, 0 échec, 0 ignoré** | `testDebugUnitTest --rerun` |
+| Suite complète | **654 tests / 92 classes, 0 échec, 0 ignoré** | `testDebugUnitTest --rerun` |
 
 Ces durées viennent d'une JVM de bureau sous Robolectric : elles prouvent l'ordre
 de grandeur des algorithmes, pas la fluidité sur un Pixel 8. Aucune mesure
