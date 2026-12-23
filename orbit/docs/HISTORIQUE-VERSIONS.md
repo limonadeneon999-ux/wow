@@ -3,8 +3,20 @@
 Document généré par `tools/release-notes.sh` depuis l'historique Git du
 dossier `orbit/` ; ne pas éditer à la main.
 
+## ORBIT 1.11.6
+
+- ORBIT 1.11.6 — chasse aux défauts : six corrections réelles, 696 tests (`525d9ec`, 2026-12-23)
+- build(orbit): script d'installation de la chaîne Android (conteneur neuf) (`39449d7`, 2026-12-23)
+- fix(orbit): supprimer les sources de faux pas et la perte de pas à l'arrêt (`b1d3c18`, 2026-12-23)
+- fix(orbit): lignes du journal des versions sous la limite ktlint (`800c021`, 2026-12-23)
+- perf(orbit): diviser par cent le coût de veille du suivi de pas (`a3f4232`, 2026-12-23)
+- feat(orbit): le mode marche devient accessible depuis la barre du bas (`b753b86`, 2026-12-23)
+
 ## ORBIT 1.11.3
 
+- docs(orbit): ORBIT 1.11.3 inclut les tests du service de marche (`758c3c1`, 2026-12-23)
+- fix(orbit): une pause pendant l'enregistrement GPS ne rallume plus le GPS (`f2c8ad4`, 2026-12-23)
+- docs(orbit): historique régénéré avec ORBIT 1.11.3 (`e0137c0`, 2026-12-23)
 - docs(orbit): livraison ORBIT 1.11.3 — tests du service documentés (`afc72e3`, 2026-12-23)
 - chore(orbit): version 1.11.3 (code 26) (`cfe0487`, 2026-12-23)
 - test(orbit): exercer le service de suivi et la reprise après redémarrage (`d3535fc`, 2026-12-23)

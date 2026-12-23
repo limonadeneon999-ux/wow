@@ -29,35 +29,86 @@
   `orbit/README.md`, `orbit/docs/TECHNIQUE.md`, skills dans `.skills/`.
 - Honnêteté : aucun test matériel Pixel 8 réel n'a été effectué.
 
-## État courant (2026-12-22)
+## Reconstruire l'environnement (le conteneur est recyclé entre sessions)
 
-- Version **1.9.10** (versionCode 21) ; registre `orbit/docs/AMELIORATIONS-REGISTRE.md`
-  = **244 / 300** livrées (56 planifiées). Ne jamais cocher une ligne sans test ou
-  mesure citée ; le script de vérif. d'unicité des numéros est décrit dans le log
-  du 2026-12-22 (livrées et planifiées ne doivent jamais partager un numéro).
-- Lint `:app:lintDebug` : 0 erreur, 137 avertissements.
-- Empreintes v1.9.10 : debug `01d15ebc…21f36` (38 800 800 o), release `29848672…36b1`
-  (28 389 873 o), AAB `ced5ef99…8f87`. `tools/verify-apk.sh` : schéma v2 OK
-  (v1 absent = normal, minSdk 26) — ne pas exiger v1.
-- Règle apprise : ne livrer aucun module non branché. Les uns après les autres
-  (`AutoWalk`, `WalkMiniMap`, `GpsSampling`, `SensorJournal`, `PermissionGuard`,
-  `DemoMode`, `VersionBanner`, `WeekWindow`, `DayComparison`) avaient des tests
-  verts mais zéro appel en production → supprimés. Vérifier avec
+`~/orbit-env.sh`, `~/android-sdk` et `~/tools` **disparaissent** d'une session à
+l'autre ; les APK de `dist/` restent. Recette vérifiée :
+
+1. JDK : `curl -sL https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse -o jdk17.tar.gz` → `~/tools/jdk17`.
+2. SDK : `commandlinetools-linux-11076708_latest.zip` → `~/android-sdk/cmdline-tools/latest`
+   (extraire avec `python3 -m zipfile`, puis `chmod -R +x bin/` : l'extraction Python perd le bit exécutable).
+3. `yes | sdkmanager --sdk_root=$HOME/android-sdk --licenses` puis
+   `sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"`.
+4. `echo "sdk.dir=$HOME/android-sdk" > orbit/local.properties`.
+5. Clé release : `keytool -genkeypair -keystore /tmp/orbit-release.jks -alias orbit -keyalg RSA -keysize 2048 -storepass orbitlocal123 -keypass orbitlocal123 -dname "CN=ORBIT, ..."`.
+6. `export JAVA_HOME=~/tools/jdk17; export PATH=$JAVA_HOME/bin:$PATH; export ANDROID_HOME=$HOME/android-sdk`
+   puis `./gradlew ... --console=plain` (le wrapper télécharge Gradle 8.11.1 ; premier build ~3 min).
+- `apt-get` échoue (pas de root) ; `unzip` absent → `python3 -m zipfile`.
+
+## Batterie — ce qui coûtait cher (corrigé en 1.11.5)
+
+- `scheduleDayCheck()` bornait le délai à 15 min → **96 tours/jour**, chacun avec
+  DataStore + Room (`closeDayIfNeeded`) + notification + `requestUpdate(force=true)`
+  du widget. Corrigé : `DayBoundary.millisUntilNextCheck` (minuit ou heure du bilan),
+  et un tour inutile ne touche ni base ni widget.
+- `ingest()` était appelé **par événement capteur** (≈1/s en marche) : 3 requêtes +
+  2 écritures par transaction. Corrigé par `ReadingCoalescer` (5 s ou 50 pas).
+  Le compteur est cumulatif → aucun pas perdu.
+- Notification reconstruite tous les 5 pas (~3 s) → 15 s ou 100 pas.
+- `TYPE_STEP_DETECTOR` écouté en production alors que la réconciliation n'est
+  publiée qu'en debug → enregistré seulement si `BuildConfig.DEBUG`.
+- Piège d'horloge : `Handler.postDelayed` compte en **uptime** ; utiliser
+  `SystemClock.elapsedRealtime()` (et non `System.currentTimeMillis()`) pour les
+  décisions de temporisation, sinon le runnable se replanifie indéfiniment
+  (`System.currentTimeMillis` n'avance pas avec `idleFor` sous Robolectric).
+
+## Contraintes d'outillage qui cassent la CI
+
+- `StaticAuditTest` + `CampaignStaticAuditTest` **interdisent** `AlarmManager`,
+  `setExactAndAllowWhileIdle`, `WAKE_LOCK`, `newWakeLock`. Ne jamais en ajouter.
+- ktlint : **max 160 caractères**. Les longues phrases françaises de
+  `Changelog.kt` dépassent facilement → lancer `:app:ktlintCheck` **après** toute
+  édition de `Changelog.kt`/`Privacy.kt`, sinon la CI échoue sur « Formatage Kotlin ».
+- `PrivacyTest` exige `Privacy.VERSION == BuildConfig.VERSION_NAME == Changelog.latest()`.
+
+## État courant (2026-12-23)
+
+- Version **1.11.5** (versionCode 28), branche `feature/orbit-v1.1-map-reliability`.
+  Suite : **687 tests / 96 classes, 0 échec, 0 ignoré** ; couverture mesurée en
+  1.11.3 : 80,6 % lignes / 73,2 % instructions / 53,2 % branches (non remesurée en 1.11.4).
+  Registre `orbit/docs/AMELIORATIONS-REGISTRE.md` (lots 1.11.4 : 277-280).
+- **Défaut 1.11.4 corrigé** : le mode marche était inatteignable (`onOpenWalk`/`walkActive`
+  acceptés par `HomeScreen` puis ignorés, chaînes `walk_home_cta_*` non référencées).
+  Ajout de `OrbitDestination.WALK` (5 onglets), pastille verte pendant la marche,
+  bannière « Marche en cours » sur l'accueil, `Glyph.WALK` dessiné au Canvas.
+  `WALK_ROUTE` = `OrbitDestination.WALK.route` (source unique). La barre reste visible
+  sur l'écran de marche (masquée seulement sur paramètres et détail de marche).
+- `PrivacyTest` exige `Privacy.VERSION == BuildConfig.VERSION_NAME == Changelog.latest()` :
+  oublier l'un des trois fait échouer la suite après chaque bump.
+- Empreintes 1.11.5 : debug `c0d2e0af…76b5a`, release `c54d5f5a…7ea73`
+  (28 421 761 o), AAB `a6892a9b…29e19f`. CI verte sur `800c021`. `sha256sum -c dist/SHA256SUMS` = 3 OK ; `apksigner` v2 OK
+  (v1 absent = normal, minSdk 26). Journal visible dans `classes11.dex`.
+- Règle apprise : ne livrer aucun module non branché. Vérifier
   `grep -rn "\bSymbole\b" app/src/main/java | grep -v "/Symbole.kt"` avant commit.
-- Release : `:app:assembleRelease` (R8) + `:app:bundleRelease`, signature lue dans
-  `orbit/keystore.properties` (ignoré par Git ; clé dans `/tmp/orbit-release.jks`
-  ici). Baseline profile dans `orbit/app/src/main/baseline-prof.txt`.
+- Release : `:app:assembleRelease` (R8) + `:app:bundleRelease`, clé dans
+  `orbit/keystore.properties` (ignoré par Git ; `/tmp/orbit-release.jks` ici).
 - Script de livraison : `orbit/tools/build-apk.sh [debug|release]` → APK + SHA-256
-  + `dist/MANIFESTE-<variante>.md`. CI : `.github/workflows/orbit-android-ci.yml`
-  (racine du dépôt, `working-directory: orbit`), écrite mais pas exécutée ici.
-- Raccourcis d'application construits **à l'exécution** (`ui/shortcuts/OrbitShortcuts`) :
-  un `shortcuts.xml` statique casse avec le suffixe `.debug`. `reportShortcutUsed` est appelé.
-- Tuile QS `sensor/PauseTileService` (permission vérifiée par test + `aapt2 dump xmltree`).
-- `reduceMotion` : `resolveReduceMotion(system, app)` = OR (le système gagne toujours).
+  + `dist/MANIFESTE-<variante>.md`, puis copier l'AAB et régénérer `SHA256SUMS`
+  et `dist/MANIFESTE-VERSION.json`. CI : `.github/workflows/orbit-android-ci.yml`.
+- Raccourcis construits à l'exécution (`ui/shortcuts/OrbitShortcuts`) : un
+  `shortcuts.xml` statique casse avec le suffixe `.debug`. Tuile QS `PauseTileService`.
+- `reduceMotion` : `resolveReduceMotion(system, app)` = OR (le système gagne).
 - Pièges tests : `DaySteps` = `domain.model`, `date: LocalDate`, `activeMillis: Long` ;
   sémantique Compose via `onAllNodes(..., useUnmergedTree = true)` ; `performScrollTo()`
   avant `performClick()` ; pas de Mockito → extraire une fonction pure ;
-  `OrbitViewModelTest` : délais portés à 15 s (faux échec sous charge de la suite).
+  `OrbitViewModelTest` : délais à 15 s (faux échec sous charge).
+- Robolectric + services : le travail se fait sur `Dispatchers.Default` → `Looper.idle()`
+  ne suffit pas, utiliser `await { }` avec sommeil réel. `ShadowLocationManager`
+  ne livre **qu'une position par fournisseur** (cumul → tester le domaine).
+  Singletons (`WalkSessionManager`) : `reset()` en @Before et @After.
+- Bug réel corrigé en 1.11.3 : `WalkSessionService` mémorisait l'écouteur GPS après
+  `requestLocationUpdates` → une pause concurrente laissait le GPS allumé. Mémoriser
+  avant, sortir si `paused`, revérifier après.
 
 ## ORBIT facts worth keeping
 - `SettingsScreen` parameters are positional-required: adding one means updating every test call site (InsightsUiTest, UiAuditTest, UiScreensTest).
@@ -90,6 +141,18 @@
   debug|release + `dist/MANIFESTE-VERSION.json`/`SHA256SUMS` + captures via
   `ScreenshotTest` puis `tools/screenshots.py`. Version courante : 1.11.1 (24),
   632 tests. Branche de travail `feature/orbit-v1.1-map-reliability`, jamais `main`.
+
+## ORBIT — pièges vérifiés (1.11.6)
+- Le capteur `TYPE_STEP_COUNTER` cumule depuis le démarrage : une valeur élevée
+  est NORMALE. Une remise à zéro ne se détecte que par une valeur qui recule.
+- Ne jamais créditer de pas sur changement de signature de démarrage
+  (`now - elapsedRealtime`) : une correction NTP suffit à en produire des faux.
+- Robolectric : `System.currentTimeMillis()` n'avance pas avec `idleFor()`
+  (utiliser `SystemClock.uptimeMillis()` / `nextScheduledTaskTime`), et les
+  écritures DataStore déclenchées par un service sont asynchrones.
+- La clé de signature release est dans `/tmp` : régénérée à chaque conteneur
+  neuf → la signature de `dist/ORBIT-Pedometer-release.apk` change d'une
+  session à l'autre (l'APK debug, lui, garde la clé de debug).
 
 ## Working notes
 - Voir `.openhands/memory/2026-12-22.md`.
