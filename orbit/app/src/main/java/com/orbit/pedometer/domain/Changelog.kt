@@ -11,6 +11,17 @@ object Changelog {
     val entries: List<ChangelogEntry> =
         listOf(
             ChangelogEntry(
+                version = "1.11.4",
+                date = "2026-12-23",
+                items =
+                    listOf(
+                        "Le mode marche a maintenant son onglet dans la barre du bas : un seul geste pour l'ouvrir.",
+                        "Une pastille verte signale l'onglet Marche pendant une marche en cours.",
+                        "L'accueil affiche une bannière « Marche en cours » qui mène directement au suivi.",
+                        "Nouvelle icône de marche dessinée au trait, dans le style du reste du jeu d'icônes.",
+                    ),
+            ),
+            ChangelogEntry(
                 version = "1.11.3",
                 date = "2026-12-23",
                 items =

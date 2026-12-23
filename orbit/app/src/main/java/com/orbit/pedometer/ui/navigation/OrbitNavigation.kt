@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +37,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,15 +48,20 @@ import com.orbit.pedometer.ui.components.GlyphIcon
 import com.orbit.pedometer.ui.components.pressScale
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 
-enum class OrbitDestination(val route: String, val labelRes: Int, val glyph: Glyph) {
+enum class OrbitDestination(
+    val route: String,
+    val labelRes: Int,
+    val glyph: Glyph,
+) {
     HOME("accueil", R.string.nav_home, Glyph.HOME),
     STATS("statistiques", R.string.nav_stats, Glyph.STATS),
+    WALK("marche", R.string.nav_walk, Glyph.WALK),
     HISTORY("historique", R.string.nav_history, Glyph.HISTORY),
     ACHIEVEMENTS("reussites", R.string.nav_achievements, Glyph.ACHIEVEMENTS),
 }
 
 const val SETTINGS_ROUTE = "parametres"
-const val WALK_ROUTE = "marche"
+val WALK_ROUTE: String = OrbitDestination.WALK.route
 const val WALK_DETAIL_ROUTE = "marche-detail"
 const val PRIVACY_ROUTE = "confidentialite"
 const val CHANGELOG_ROUTE = "nouveautes"
@@ -65,6 +73,7 @@ fun OrbitBottomBar(
     currentRoute: String?,
     onNavigate: (OrbitDestination) -> Unit,
     modifier: Modifier = Modifier,
+    walkActive: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
     val palette = LocalOrbitPalette.current
@@ -151,12 +160,28 @@ fun OrbitBottomBar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    GlyphIcon(
-                        glyph = destination.glyph,
-                        tint = tint,
-                        modifier = Modifier.size(21.dp),
-                        strokeWidth = if (selected) 2.1f else 1.7f,
-                    )
+                    Box {
+                        GlyphIcon(
+                            glyph = destination.glyph,
+                            tint = tint,
+                            modifier = Modifier.size(21.dp),
+                            strokeWidth = if (selected) 2.1f else 1.7f,
+                        )
+                        if (walkActive && destination == OrbitDestination.WALK) {
+                            val liveLabel = stringResource(R.string.walk_banner_title)
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 5.dp, y = (-3).dp)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(palette.turquoise)
+                                        .border(1.5.dp, palette.surfaceHigh, CircleShape)
+                                        .semantics { contentDescription = liveLabel },
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = stringResource(destination.labelRes),

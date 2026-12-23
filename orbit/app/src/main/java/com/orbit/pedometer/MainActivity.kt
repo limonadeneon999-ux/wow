@@ -337,12 +337,10 @@ private fun OrbitApp(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (currentRoute != SETTINGS_ROUTE &&
-                currentRoute != WALK_ROUTE &&
-                currentRoute != WALK_DETAIL_ROUTE
-            ) {
+            if (currentRoute != SETTINGS_ROUTE && currentRoute != WALK_DETAIL_ROUTE) {
                 OrbitBottomBar(
                     currentRoute = currentRoute,
+                    walkActive = walkState.active,
                     onNavigate = { destination ->
                         navController.navigate(destination.route) {
                             popUpTo(navController.graph.findStartDestination().id) {

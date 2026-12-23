@@ -40,6 +40,8 @@
     <string name="walk_notification_text">%1$s · %2$s · %3$s pas</string>
     <string name="walk_history_line">%1$s · %2$s · %3$s pas</string>
     <string name="walk_history_speed">%1$s km/h en moyenne</string>
+    <string name="walk_banner_title">Marche en cours</string>
+    <string name="walk_banner_body">Touchez pour ouvrir le suivi en direct.</string>
     <string name="walk_home_cta_title">Mode marche</string>
     <string name="walk_home_cta_body">Chrono, tracé GPS, vitesse moyenne et actuelle.</string>
     <string name="walk_home_cta_active">Marche en cours · reprendre</string>
@@ -47,6 +49,7 @@
     <string name="nav_home">Accueil</string>
     <string name="nav_stats">Statistiques</string>
     <string name="nav_history">Historique</string>
+    <string name="nav_walk">Marche</string>
     <string name="nav_achievements">Réussites</string>
     <string name="history_week_zoom">Cette semaine</string>
     <string name="history_compare_title">Comparer deux journées</string>

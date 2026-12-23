@@ -315,6 +315,15 @@ Constats de la vérification : `testDebugUnitTest` → **580 tests, 82 classes, 
 | 293 | Guide de dépannage | `docs/DEPANNAGE.md` | document versionné |
 | 296 | Revue finale signée | `docs/CHECKLIST-LIVRAISON.md` §Revue 1.11.0 | section signée avec commandes exécutées |
 
+## Livrées — lot 1.11.4 (mode marche visible)
+
+| # | Amélioration | Preuve | Effet mesuré |
+|---|---|---|---|
+| 277 | Le mode marche devient un onglet de la barre du bas (cinq onglets au total) | `OrbitBottomBarTest` (6 tests) | 1 geste au lieu d'un écran introuvable |
+| 278 | Pastille verte sur l'onglet Marche pendant une marche active | `OrbitBottomBarTest` | état live annoncé à TalkBack |
+| 279 | Bannière « Marche en cours » sur l'accueil, cliquable vers le suivi | `UiScreensTest` (2 tests) | retour au suivi en un geste |
+| 280 | Icône de marche dessinée au trait (silhouette), cohérente avec le jeu d'icônes | `Glyph.WALK` | aucune icône Material par défaut |
+
 ## Livrées — lot 1.11.3 (tests du service et du redémarrage)
 
 | # | Amélioration | Où | Preuve |

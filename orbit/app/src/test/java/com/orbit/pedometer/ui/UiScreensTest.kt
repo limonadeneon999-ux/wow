@@ -93,6 +93,57 @@ class UiScreensTest {
     }
 
     @Test
+    fun `pendant une marche l accueil affiche la banniere et ouvre le suivi`() {
+        val state = sampleState()
+        var opened = 0
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                HomeScreen(
+                    state = state,
+                    onOpenSettings = {},
+                    onRequestPermission = {},
+                    onOpenSystemSettings = {},
+                    onResumeTracking = {},
+                    onOpenStats = {},
+                    onOpenWalk = { opened++ },
+                    walkActive = true,
+                    celebrationTick = 0,
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(1_500)
+
+        composeRule.onNodeWithText("Marche en cours").assertIsDisplayed().performClick()
+
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun `sans marche active l accueil n affiche pas la banniere`() {
+        val state = sampleState()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            OrbitTheme(darkTheme = true) {
+                HomeScreen(
+                    state = state,
+                    onOpenSettings = {},
+                    onRequestPermission = {},
+                    onOpenSystemSettings = {},
+                    onResumeTracking = {},
+                    onOpenStats = {},
+                    onOpenWalk = {},
+                    walkActive = false,
+                    celebrationTick = 0,
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(1_500)
+
+        composeRule.onNodeWithText("Marche en cours").assertDoesNotExist()
+    }
+
+    @Test
     fun `accueil affiche le nombre de pas reel`() {
         renderHome(sampleState())
         composeRule.onNodeWithText(Fr.number(8_400)).assertIsDisplayed()

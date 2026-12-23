@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -197,6 +198,39 @@ fun HomeScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textMuted,
             )
+        }
+
+        if (walkActive) {
+            Spacer(Modifier.height(12.dp))
+            OrbitCard(onClick = onOpenWalk, highlighted = true) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(palette.cyan.copy(alpha = 0.16f))
+                                .border(1.dp, palette.cyan.copy(alpha = 0.45f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        GlyphIcon(Glyph.WALK, palette.cyan, Modifier.size(21.dp), strokeWidth = 2f)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.walk_banner_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary,
+                        )
+                        Text(
+                            text = stringResource(R.string.walk_banner_body),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                        )
+                    }
+                    GlyphIcon(Glyph.PLAY, palette.turquoise, Modifier.size(18.dp), strokeWidth = 2f)
+                }
+            }
         }
 
         Spacer(Modifier.height(16.dp))

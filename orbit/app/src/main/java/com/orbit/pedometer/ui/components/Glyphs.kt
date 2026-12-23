@@ -24,6 +24,7 @@ enum class Glyph {
     STATS,
     HISTORY,
     ACHIEVEMENTS,
+    WALK,
     ROUTE,
     CLOCK,
     TARGET,
@@ -121,6 +122,24 @@ fun GlyphIcon(
                 }
             }
             Glyph.ACHIEVEMENTS -> drawStar(tint, filled = strokeWidth > 2f, stroke = stroke, unit = unit)
+            Glyph.WALK -> {
+                // Silhouette en marche : tête, buste, bras, jambes. Tracé au trait
+                // pour rester lisible à 21 dp comme les autres icônes.
+                drawCircle(
+                    color = tint,
+                    radius = 2.1f * unit,
+                    center = Offset(13.6f * unit, 4.6f * unit),
+                    style = Stroke(width = strokeWidth * unit),
+                )
+                drawLine(tint, Offset(12.8f * unit, 7.4f * unit), Offset(11.6f * unit, 13.2f * unit), strokeWidth * unit, StrokeCap.Round)
+                drawLine(tint, Offset(12.5f * unit, 9.0f * unit), Offset(15.8f * unit, 11.2f * unit), strokeWidth * unit, StrokeCap.Round)
+                drawLine(tint, Offset(12.0f * unit, 9.4f * unit), Offset(8.6f * unit, 10.8f * unit), strokeWidth * unit, StrokeCap.Round)
+                drawLine(tint, Offset(11.6f * unit, 13.2f * unit), Offset(14.2f * unit, 16.2f * unit), strokeWidth * unit, StrokeCap.Round)
+                drawLine(tint, Offset(14.2f * unit, 16.2f * unit), Offset(13.4f * unit, 20.0f * unit), strokeWidth * unit, StrokeCap.Round)
+                drawLine(tint, Offset(11.6f * unit, 13.2f * unit), Offset(9.0f * unit, 16.4f * unit), strokeWidth * unit, StrokeCap.Round)
+                drawLine(tint, Offset(9.0f * unit, 16.4f * unit), Offset(7.2f * unit, 19.2f * unit), strokeWidth * unit, StrokeCap.Round)
+            }
+
             Glyph.ROUTE -> {
                 val path =
                     Path().apply {

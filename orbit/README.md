@@ -1,8 +1,8 @@
 # ORBIT — podomètre premium pour Google Pixel 8
 
 [![ORBIT Android CI](https://github.com/limonadeneon999-ux/wow/actions/workflows/orbit-android-ci.yml/badge.svg?branch=feature%2Forbit-v1.1-map-reliability)](https://github.com/limonadeneon999-ux/wow/actions/workflows/orbit-android-ci.yml)
-[![Version](https://img.shields.io/badge/version-1.11.3-22d3ee)](docs/HISTORIQUE-VERSIONS.md)
-[![Tests](https://img.shields.io/badge/tests-661%20verts-10b981)](docs/RAPPORT-1.11.3.md)
+[![Version](https://img.shields.io/badge/version-1.11.4-22d3ee)](docs/HISTORIQUE-VERSIONS.md)
+[![Tests](https://img.shields.io/badge/tests-669%20verts-10b981)](docs/RAPPORT-1.11.4.md)
 [![Android](https://img.shields.io/badge/Android-8.0%20%E2%86%92%2015-7c3aed)](docs/TECHNIQUE.md)
 [![Licence](https://img.shields.io/badge/licence-MIT-9aa7bd)](LICENSE)
 [![Hors ligne](https://img.shields.io/badge/hors%20ligne-aucun%20compte-0f172a)](docs/PRIVACY.md)
@@ -38,14 +38,14 @@ Application native Kotlin + Jetpack Compose + Material 3, **hors ligne**,
 
 - **Marche automatique** : démarrage après 45 s de cadence réelle (≥ 90 pas/min), pause seule après 40 s d'arrêt, reprise sur cadence soutenue. Désactivée par défaut.
 - **Mode économie** pendant une marche longue : GPS moins fréquent, alerte optionnelle « marche très longue » une seule fois.
-- **Marches** : nom personnalisé, cadence moyenne (pas/min), fractions kilométriques et mini-carte statique du tracé dans l'historique.
+- **Mode marche** : onglet dédié dans la barre du bas, pastille verte pendant une marche, bannière « Marche en cours » sur l'accueil ; nom personnalisé, cadence moyenne (pas/min), fractions kilométriques et mini-carte statique du tracé dans l'historique.
 - **Sauvegarde chiffrée** (AES-GCM 256, clé dérivée PBKDF2, 120 000 itérations) exportable et réimportable ; le mot de passe n'est jamais conservé.
 - **Étiquettes de journée** : travail, vacances, maladie, repos, déplacement — stockées localement.
 - **Historique** : zoom sur la semaine, comparaison honnête de deux journées (aucun écart affiché sans base de comparaison).
 - **Réussites** : palier des 10 000 pas avec animation dédiée, répartition des réussites débloquées par mois.
 - **Fiabilité du capteur** : contrôle croisé compteur / détecteur (`SensorReconciliation`), journal de capteur exportable **en debug uniquement**.
 - **Interface** : bannière de mise à jour fermable, escalade vers les réglages Android quand la permission est refusée en boucle, TalkBack sur l'anneau, la semaine et le calendrier.
-- **Tests** : 661 tests unitaires et d'interface, 93 classes, 0 échec.
+- **Tests** : 669 tests unitaires et d'interface, 94 classes, 0 échec.
 
 Limites assumées : l'interface reste uniquement en français canadien (aucune traduction
 en ou es n'est livrée) ; aucun test n'a été exécuté sur un Pixel 8 physique dans cet
@@ -181,7 +181,7 @@ echo "sdk.dir=$HOME/android-sdk" > local.properties
 Tests :
 
 ```bash
-./gradlew :app:testDebugUnitTest --rerun   # 661 tests JVM / Robolectric
+./gradlew :app:testDebugUnitTest --rerun   # 669 tests JVM / Robolectric
 ```
 
 L'APK livré se trouve dans `../dist/ORBIT-Pedometer-debug.apk`
@@ -195,7 +195,7 @@ sha256sum -c ../dist/SHA256SUMS     # depuis orbit/ si l'APK est à côté
 
 ## 5. Tests
 
-661 tests automatisés (93 classes), tous verts. Le tableau ci-dessous détaille les principales suites :
+669 tests automatisés (94 classes), tous verts. Le tableau ci-dessous détaille les principales suites :
 
 | Suite | Tests | Ce qui est vérifié |
 |---|---|---|
@@ -299,6 +299,6 @@ L'audit complet, avec les commandes et les sorties, est dans
 
 ## 8. Version
 
-- Version : 1.11.3 (code 26) — services de suivi et de marche testés, 661 tests
+- Version : 1.11.4 (code 27) — mode marche accessible depuis la barre du bas, 669 tests
 - `minSdk` 26 · `targetSdk` 35 · `compileSdk` 35
 - Cible principale : Google Pixel 8 standard (1080 × 2400, 420 dpi)
