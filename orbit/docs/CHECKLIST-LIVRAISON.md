@@ -13,7 +13,7 @@ Cocher uniquement avec la sortie de commande correspondante.
 
 ## Tests
 
-- [x] `./gradlew :app:testDebugUnitTest` → 626 tests, 88 classes, 0 échec, 0 ignoré
+- [x] `./gradlew :app:testDebugUnitTest` → 632 tests, 0 échec, 0 ignoré
 - [x] Audits statiques (`StaticAuditTest`) : aucune alarme, aucun verrou, journal muet
 - [x] Audit d'interface 411 × 914 dp, polices 1,3× et 2,0×, deux thèmes
 
@@ -63,3 +63,17 @@ Restent ouverts, car ils exigent un appareil : tests matériels A–F de
 
 Signé : revue effectuée sur les artefacts de `dist/` le 22 décembre 2026
 (version 1.11.0, versionCode 23).
+
+## Revue 1.11.1 — 22 décembre 2026
+
+Commandes exécutées et sorties citées dans `docs/RAPPORT-1.11.1.md` :
+
+- `tools/build-apk.sh debug` : 632 tests / 0 échec, APK 38 792 298 octets.
+- `tools/build-apk.sh release` + `:app:bundleRelease` : BUILD SUCCESSFUL, R8 actif.
+- `:app:ktlintMainSourceSetCheck :app:ktlintTestSourceSetCheck` : 0 violation.
+- `:app:jacocoDebugCoverage` : lignes 77,7 %, instructions 71,6 %, seuils respectés.
+- `tools/verify-apk.sh` sur les deux APK : signature v2 vérifiée.
+- `tools/screenshots.py` : 7 captures régénérées.
+
+Périmètre : rendu et formulation seulement (anneau, boutons, cartes, badges).
+Aucune modification du moteur de pas, de Room ou des préférences.

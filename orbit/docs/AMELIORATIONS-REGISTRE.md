@@ -315,6 +315,20 @@ Constats de la vérification : `testDebugUnitTest` → **580 tests, 82 classes, 
 | 293 | Guide de dépannage | `docs/DEPANNAGE.md` | document versionné |
 | 296 | Revue finale signée | `docs/CHECKLIST-LIVRAISON.md` §Revue 1.11.0 | section signée avec commandes exécutées |
 
+## Livrées — lot 1.11.1 (finition visuelle)
+
+Ce lot ne crée pas de nouvelles lignes : il renforce la preuve des lignes
+existantes et corrige des défauts de rendu constatés sur les captures 1.11.0.
+
+| # | Amélioration | Où | Preuve |
+|---|---|---|---|
+| 11 | Glyphes maison : « − » et « + » dessinés à graisse identique | `SettingsScreen.StepButton` (`Canvas`) | `PolishUiTest` (bornes min/max), capture `07-parametres.webp` |
+| 16 | Anneau : piste fine, halo resserré, reflet retiré | `OrbitRing` | captures `01`, `02`, `03` régénérées |
+| 22 | Six tests de non-régression de finition | `PolishUiTest` | 632 tests, 0 échec |
+| 23 | Copie neutre : « 72 % de l'objectif » remplace un verdict négatif | `StatsScreen` + `percent_of_goal` | `PolishUiTest` (2 tests) |
+| 250 | Captures de référence régénérées après chaque lot visuel | `ScreenshotTest` + `tools/screenshots.py` | 7 captures, `docs/captures/` |
+| 293 | Journal des versions embarqué mis à jour (1.11.1) | `domain/Changelog.kt` | affiché dans Paramètres → À propos |
+
 ## Livrées — lot 1.9.10 (vérifiées)
 
 | # | Amélioration | Où | Preuve |
