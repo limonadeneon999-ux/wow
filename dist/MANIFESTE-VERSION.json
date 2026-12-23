@@ -1,33 +1,33 @@
 {
   "nom": "ORBIT — Podomètre",
-  "versionName": "1.11.1",
-  "versionCode": 24,
-  "compile_le": "2026-12-23T03:46:28Z",
+  "versionName": "1.11.2",
+  "versionCode": 25,
+  "compile_le": "2026-12-23T04:22:07Z",
   "artefacts": [
     {
       "fichier": "ORBIT-Pedometer-debug.apk",
       "paquet": "com.orbit.pedometer.debug",
       "octets": 38792298,
-      "sha256": "10e4d7342fa9fe4867ff524e4d0995f3d6acf899e7a113d64f7baa3863bc1099",
+      "sha256": "9b833542647b51eb2ef504cefa0f5d02ec6fc001f4d563b500439243e086ea0f",
       "signature": "clé de debug Android, schéma v2, aligné 4 octets"
     },
     {
       "fichier": "ORBIT-Pedometer-release.apk",
       "paquet": "com.orbit.pedometer",
       "octets": 28425653,
-      "sha256": "cc8e3988ecafb0ee5b61c5532cec9b06b29c28b0c039b45bfc3dfd9b7156d358",
+      "sha256": "ba01ce3157650c8244e8fd838945d4f44ae73eaa964cde47c87b70a9efa71334",
       "signature": "CN=ORBIT, clé locale hors dépôt, R8 activé, schéma v2"
     },
     {
       "fichier": "ORBIT-Pedometer-release.aab",
       "paquet": "com.orbit.pedometer",
-      "octets": 13613762,
-      "sha256": "93d898595d8fe19cd4902406d7bd0045117750d5471aae2a4a41a6c193a42471",
+      "octets": 13612969,
+      "sha256": "80a1129c821df20fc4a155c17926b901db1f5aaa4ab0f8f25a4ed89212261a31",
       "signature": "CN=ORBIT, clé locale hors dépôt"
     }
   ],
-  "tests": "632 tests unitaires, 0 échec, 0 ignoré",
-  "couverture": "77,7 % de lignes, 71,6 % d'instructions (JaCoCo, seuils bloquants 72 % / 67 %)",
+  "tests": "637 tests unitaires, 0 échec, 0 ignoré",
+  "couverture": "77,7 % de lignes, 71,5 % d'instructions (JaCoCo, seuils bloquants 72 % / 67 %)",
   "limites": "Aucun test sur appareil Pixel 8 physique ; capteur matériel non exercé dans cet environnement. Voir docs/RAPPORT-1.11.1.md §4.",
   "signature_regeneree_le": "2026-12-23 : les clés de signature précédentes ont été perdues avec le conteneur ; ces artefacts sont signés avec une nouvelle clé locale. Si une version antérieure est installée, la désinstaller avant d'installer celle-ci."
 }
