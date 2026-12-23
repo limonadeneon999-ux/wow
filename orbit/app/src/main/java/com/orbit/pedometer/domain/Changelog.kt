@@ -11,6 +11,26 @@ object Changelog {
     val entries: List<ChangelogEntry> =
         listOf(
             ChangelogEntry(
+                version = "1.11.6",
+                date = "2026-12-23",
+                items =
+                    listOf(
+                        "Un ajustement de l'heure par le réseau ne peut plus gonfler le compteur : " +
+                            "seule une valeur qui recule indique une remise à zéro du capteur.",
+                        "Un téléphone allumé depuis des semaines garde un comptage exact : " +
+                            "un compteur cumulé élevé n'est plus pris pour un redémarrage.",
+                        "Une journée ne peut plus dépasser le plafond humain de 200 000 pas, même si le capteur s'emballe.",
+                        "Le dernier lot de pas est écrit à l'arrêt du service : plus de pas perdus quand Android l'arrête.",
+                        "La tuile « Réglages rapides » et les paramètres suspendent réellement " +
+                            "le capteur, sans passer par l'application.",
+                        "Les accès réseau (tuiles de carte, état de la connexion) sont " +
+                            "déclarés dans le manifeste de l'application.",
+                        "Une pause temporaire reprend à l'heure prévue : la vérification " +
+                            "quotidienne est replanifiée au moment de la reprise.",
+                        "696 tests automatisés, dont six scénarios de capteur hostiles.",
+                    ),
+            ),
+            ChangelogEntry(
                 version = "1.11.5",
                 date = "2026-12-23",
                 items =
