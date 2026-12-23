@@ -3,6 +3,7 @@ package com.orbit.pedometer.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -40,7 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,7 +52,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.BuildConfig
 import com.orbit.pedometer.R
@@ -75,6 +78,7 @@ import com.orbit.pedometer.ui.components.SegmentedControl
 import com.orbit.pedometer.ui.theme.LocalOrbitPalette
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     state: OrbitUiState,
@@ -146,7 +150,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StepButton(
-                    symbol = "−",
+                    increase = false,
                     contentDescription = stringResource(R.string.settings_goal_decrease),
                     enabled = settings.dailyGoal > UserSettings.MIN_GOAL,
                     onClick = { onSetGoal(settings.dailyGoal - UserSettings.GOAL_STEP) },
@@ -167,7 +171,7 @@ fun SettingsScreen(
                     )
                 }
                 StepButton(
-                    symbol = "+",
+                    increase = true,
                     contentDescription = stringResource(R.string.settings_goal_increase),
                     enabled = settings.dailyGoal < UserSettings.MAX_GOAL,
                     onClick = { onSetGoal(settings.dailyGoal + UserSettings.GOAL_STEP) },
@@ -181,6 +185,14 @@ fun SettingsScreen(
                     onSetGoal(rounded)
                 },
                 valueRange = 500f..30_000f,
+                thumb = {
+                    Box(
+                        Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(palette.cyan),
+                    )
+                },
                 colors =
                     SliderDefaults.colors(
                         thumbColor = palette.cyan,
@@ -212,7 +224,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StepButton(
-                    symbol = "−",
+                    increase = false,
                     contentDescription = stringResource(R.string.settings_weekly_decrease),
                     enabled = settings.weeklyGoal > UserSettings.MIN_WEEKLY_GOAL,
                     onClick = { onSetWeeklyGoal(settings.weeklyGoal - UserSettings.WEEKLY_GOAL_STEP) },
@@ -233,7 +245,7 @@ fun SettingsScreen(
                     )
                 }
                 StepButton(
-                    symbol = "+",
+                    increase = true,
                     contentDescription = stringResource(R.string.settings_weekly_increase),
                     enabled = settings.weeklyGoal < UserSettings.MAX_WEEKLY_GOAL,
                     onClick = { onSetWeeklyGoal(settings.weeklyGoal + UserSettings.WEEKLY_GOAL_STEP) },
@@ -776,7 +788,7 @@ fun SettingsScreen(
 
 @Composable
 private fun StepButton(
-    symbol: String,
+    increase: Boolean,
     contentDescription: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -792,12 +804,14 @@ private fun StepButton(
                 .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = symbol,
-            style = MaterialTheme.typography.headlineSmall,
-            color = if (enabled) palette.textPrimary else palette.textMuted.copy(alpha = 0.4f),
-            textAlign = TextAlign.Center,
-        )
+        val tint = if (enabled) palette.textPrimary else palette.textMuted.copy(alpha = 0.4f)
+        Canvas(Modifier.size(18.dp)) {
+            val bar = 2.dp.toPx()
+            drawLine(tint, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), bar, StrokeCap.Round)
+            if (increase) {
+                drawLine(tint, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), bar, StrokeCap.Round)
+            }
+        }
     }
 }
 
@@ -811,11 +825,12 @@ private fun PresetChip(
     Box(
         modifier =
             Modifier
-                .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
+                .height(40.dp)
+                .defaultMinSize(minWidth = 64.dp)
                 .clip(RoundedCornerShape(50))
                 .background(if (selected) palette.cyan.copy(alpha = 0.16f) else Color.Transparent)
                 .clickable(role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = 11.dp, vertical = 7.dp),
+                .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -848,7 +863,7 @@ private fun HourRow(
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
         }
         StepButton(
-            symbol = "−",
+            increase = false,
             contentDescription = stringResource(R.string.settings_summary_hour_less),
             enabled = hour > 0,
             onClick = { onChange(hour - 1) },
@@ -863,7 +878,7 @@ private fun HourRow(
                     .semantics { stateDescription = "%02d h".format(hour) },
         )
         StepButton(
-            symbol = "+",
+            increase = true,
             contentDescription = stringResource(R.string.settings_summary_hour_more),
             enabled = hour < 23,
             onClick = { onChange(hour + 1) },

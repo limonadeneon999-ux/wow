@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.orbit.pedometer.R
 import com.orbit.pedometer.domain.Fr
@@ -153,19 +154,23 @@ fun HomeScreen(
         Column(modifier = Modifier.semantics { traversalIndex = 0f }) {
             if (stackedHeader) {
                 Text(
-                    text = "${Insights.greeting(state.hour)} · ${Fr.longDate(state.today)}",
+                    text = "${Insights.greeting(state.hour)} · ${Fr.weekdayDate(state.today)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.cyan.copy(alpha = 0.9f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(6.dp))
                 StreakPill(days = state.stats.currentStreak())
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "${Insights.greeting(state.hour)} · ${Fr.longDate(state.today)}",
+                        text = "${Insights.greeting(state.hour)} · ${Fr.weekdayDate(state.today)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.cyan.copy(alpha = 0.9f),
                         modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.width(10.dp))
                     StreakPill(days = state.stats.currentStreak())

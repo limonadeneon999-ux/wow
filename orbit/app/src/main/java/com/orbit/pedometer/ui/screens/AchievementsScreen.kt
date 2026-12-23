@@ -195,7 +195,7 @@ private fun AchievementCard(
         buildString {
             append(achievement.title).append(". ").append(achievement.description)
             if (achievement.unlocked) {
-                append(". ").append(stringResource(R.string.goal_reached))
+                append(". ").append(stringResource(R.string.achievement_unlocked))
             } else {
                 append(". ")
                 append(
@@ -250,7 +250,7 @@ private fun AchievementCard(
                     text =
                         unlockedAt?.let {
                             stringResource(R.string.achievement_unlocked_on, Fr.shortDate(it))
-                        } ?: stringResource(R.string.goal_reached),
+                        } ?: stringResource(R.string.achievement_unlocked),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.turquoise,
                 )

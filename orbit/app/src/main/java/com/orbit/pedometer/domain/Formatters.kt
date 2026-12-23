@@ -18,6 +18,7 @@ object Fr {
     private val locale = Locale.CANADA_FRENCH
 
     private val longDate = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", locale)
+    private val weekdayDate = DateTimeFormatter.ofPattern("EEEE d MMMM", locale)
     private val dayMonth = DateTimeFormatter.ofPattern("d MMMM", locale)
     private val shortDate = DateTimeFormatter.ofPattern("d MMM", locale)
     private val monthYear = DateTimeFormatter.ofPattern("MMMM yyyy", locale)
@@ -82,6 +83,9 @@ object Fr {
     }
 
     fun longDate(date: LocalDate): String = capitalize(longDate.format(date))
+
+    /** « Mardi 22 décembre » : l'année est superflue dans l'en-tête du jour. */
+    fun weekdayDate(date: LocalDate): String = capitalize(weekdayDate.format(date))
 
     fun dayMonth(date: LocalDate): String = capitalize(dayMonth.format(date))
 

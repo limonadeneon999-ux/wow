@@ -133,6 +133,7 @@
     <!-- Accueil -->
     <string name="today">Aujourd\'hui</string>
     <string name="yesterday">Hier</string>
+    <string name="percent_of_goal">%1$s de l\'objectif</string>
     <string name="goal_of">sur %1$s pas</string>
     <string name="ring_description">%1$s pas sur un objectif de %2$s, %3$d pour cent</string>
     <string name="distance_label">Distance</string>
@@ -224,6 +225,7 @@
     <string name="achievements_subtitle">Calculées à partir de vos journées réelles</string>
     <string name="achievements_count">%1$d sur %2$d</string>
     <string name="achievement_locked">À débloquer</string>
+    <string name="achievement_unlocked">Débloquée</string>
     <string name="achievement_unlocked_on">Débloqué le %1$s</string>
     <string name="achievement_progress">%1$s / %2$s %3$s</string>
     <string name="achievements_empty">Vos premières réussites apparaîtront après votre première journée mesurée.</string>
@@ -447,6 +449,7 @@
     <string name="day_summary_copied">Résumé copié</string>
     <string name="achievements_sort_near">Proches d\'abord</string>
     <string name="achievements_near_count">%1$d presque débloquées</string>
+    <string name="history_shortcuts">Raccourcis</string>
     <string name="history_quick_week">Semaine</string>
     <string name="history_quick_month">Mois</string>
     <string name="history_today_shortcut">Aujourd\'hui</string>

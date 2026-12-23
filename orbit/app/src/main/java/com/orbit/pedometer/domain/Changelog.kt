@@ -11,6 +11,19 @@ object Changelog {
     val entries: List<ChangelogEntry> =
         listOf(
             ChangelogEntry(
+                version = "1.11.1",
+                date = "2026-12-22",
+                items =
+                    listOf(
+                        "Anneau d'accueil nettoyé : piste fine, halo resserré, plus de pastille grise.",
+                        "Boutons − et + dessinés à graisse identique, pastilles d'objectif en pilules.",
+                        "Carte « Hier » : pourcentage factuel au lieu d'un verdict négatif.",
+                        "Raccourcis d'historique en pastilles de largeur naturelle, sous un libellé.",
+                        "Badge « Débloquée » sur les succès, sans confusion avec l'objectif du jour.",
+                        "Six tests de non-régression sur ces finitions.",
+                    ),
+            ),
+            ChangelogEntry(
                 version = "1.11.0",
                 date = "2026-12-22",
                 items =

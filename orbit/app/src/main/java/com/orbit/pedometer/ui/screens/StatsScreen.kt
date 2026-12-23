@@ -144,11 +144,15 @@ fun StatsScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text =
-                        stats.yesterdayRecord?.let {
-                            if (it.goalReached) {
+                        stats.yesterdayRecord?.let { record ->
+                            if (record.goalReached) {
                                 stringResource(R.string.goal_reached)
                             } else {
-                                stringResource(R.string.goal_not_reached)
+                                // Pourcentage factuel plutôt qu'un verdict négatif.
+                                stringResource(
+                                    R.string.percent_of_goal,
+                                    Fr.percent((record.steps.toFloat() / state.goal).coerceIn(0f, 0.99f)),
+                                )
                             }
                         } ?: stringResource(R.string.no_data_yet),
                     style = MaterialTheme.typography.bodySmall,

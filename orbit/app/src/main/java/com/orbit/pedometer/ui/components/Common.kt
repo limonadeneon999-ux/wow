@@ -67,7 +67,7 @@ fun OrbitCard(
             Brush.linearGradient(listOf(palette.cyan.copy(alpha = 0.55f), palette.violet.copy(alpha = 0.45f)))
         } else {
             Brush.linearGradient(
-                listOf(palette.outline.copy(alpha = 0.9f), palette.outline.copy(alpha = 0.25f)),
+                listOf(palette.outline.copy(alpha = 0.9f), palette.outline.copy(alpha = 0.45f)),
             )
         }
     val base =

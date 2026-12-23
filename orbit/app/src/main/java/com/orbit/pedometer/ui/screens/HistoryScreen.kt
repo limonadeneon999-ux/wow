@@ -168,7 +168,13 @@ fun HistoryScreen(
                     tint = palette.textSecondary,
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.history_shortcuts),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted,
+            )
+            Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OrbitButton(
                     text = stringResource(R.string.history_quick_week),
@@ -177,7 +183,6 @@ fun HistoryScreen(
                         selected = state.today.minusDays((state.today.dayOfWeek.value - 1).toLong())
                     },
                     filled = false,
-                    modifier = Modifier.weight(1f),
                 )
                 OrbitButton(
                     text = stringResource(R.string.history_quick_month),
@@ -186,7 +191,6 @@ fun HistoryScreen(
                         selected = state.today
                     },
                     filled = false,
-                    modifier = Modifier.weight(1f),
                 )
                 OrbitButton(
                     text = stringResource(R.string.history_quick_year),
@@ -195,7 +199,6 @@ fun HistoryScreen(
                         selected = null
                     },
                     filled = false,
-                    modifier = Modifier.weight(1f),
                 )
             }
             Spacer(Modifier.height(8.dp))

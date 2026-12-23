@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,7 +43,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -51,6 +51,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orbit.pedometer.R
@@ -188,14 +190,16 @@ fun OrbitRing(
                 )
             }
 
+            // Piste fine : une piste aussi épaisse que la progression se lisait
+            // comme une pilule grise flottante sur la portion non parcourue.
             drawArc(
-                color = palette.ringTrack.copy(alpha = 0.7f),
+                color = palette.ringTrack.copy(alpha = 0.55f),
                 startAngle = START_ANGLE,
                 sweepAngle = SWEEP_ANGLE,
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
+                style = Stroke(width = stroke * 0.42f, cap = StrokeCap.Butt),
             )
 
             if (animatedProgress > 0.003f) {
@@ -210,12 +214,14 @@ fun OrbitRing(
                 drawArc(
                     brush = brush,
                     startAngle = START_ANGLE,
-                    sweepAngle = SWEEP_ANGLE * animatedProgress,
+                    sweepAngle = (SWEEP_ANGLE * animatedProgress - 6f).coerceAtLeast(0f),
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    alpha = 0.22f,
-                    style = Stroke(width = stroke * 2.3f, cap = StrokeCap.Round),
+                    alpha = 0.18f,
+                    // Capuchon droit : un capuchon rond dépassait de l'arc et se
+                    // lisait comme une bande sombre collée à la tête.
+                    style = Stroke(width = stroke * 1.95f, cap = StrokeCap.Butt),
                 )
                 drawArc(
                     brush = brush,
@@ -236,13 +242,17 @@ fun OrbitRing(
                 drawCircle(
                     brush =
                         Brush.radialGradient(
-                            colors = listOf(Color.White, palette.cyan.copy(alpha = 0f)),
+                            colors =
+                                listOf(
+                                    Color.White.copy(alpha = 0.5f),
+                                    palette.cyan.copy(alpha = 0.14f),
+                                    Color.Transparent,
+                                ),
                             center = head,
-                            radius = stroke * 1.7f,
+                            radius = stroke * 2.0f,
                         ),
-                    radius = stroke * 1.6f,
+                    radius = stroke * 2.0f,
                     center = head,
-                    alpha = 0.85f,
                 )
                 drawCircle(color = Color.White, radius = stroke * 0.33f, center = head)
             }
@@ -288,22 +298,12 @@ fun OrbitRing(
                 center = sat2,
             )
             drawCircle(color = palette.violet, radius = stroke * 0.12f, center = sat2)
-
-            // Reflet qui tourne lentement
-            rotate(rotation, pivot = center) {
-                drawArc(
-                    color = Color.White.copy(alpha = 0.09f),
-                    startAngle = 0f,
-                    sweepAngle = 22f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
-            }
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.fillMaxWidth(0.62f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             OdometerText(
                 value = Fr.number(steps),
                 style = stepsStyle,
@@ -314,6 +314,9 @@ fun OrbitRing(
                 text = stringResource(R.string.goal_of, Fr.number(goal)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(12.dp))
             Row(
