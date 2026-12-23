@@ -3,6 +3,19 @@
 Document généré par `tools/release-notes.sh` depuis l'historique Git du
 dossier `orbit/` ; ne pas éditer à la main.
 
+## ORBIT 1.11.1
+
+- docs(orbit): livraison ORBIT 1.11.1 — géométrie de l'anneau documentée (`066bfbb`, 2026-12-23)
+- docs(orbit): historique des versions régénéré (21 versions) (`a6be169`, 2026-12-23)
+- docs(orbit): rapport 1.11.1, captures régénérées et registre (`e45e578`, 2026-12-23)
+- fix(orbit): finition visuelle de l'anneau, des réglages et des cartes (`22f03b4`, 2026-12-23)
+- test(orbit): éliminer deux tests instables du ViewModel (`e42e333`, 2026-12-23)
+- build(orbit): artefacts reconstruits depuis 29ce6fb, empreintes vérifiées (`86a321a`, 2026-12-23)
+- fix(ci): tests Robolectric hors ligne, plus de téléchargement pendant la suite (`29ce6fb`, 2026-12-23)
+- build(orbit): artefacts reconstruits depuis HEAD, empreintes à jour (`3a8c4f6`, 2026-12-23)
+- fix(orbit): sortir deux textes français du code et couvrir les notifications (`a7f95bc`, 2026-12-23)
+- test(orbit): couvrir gestionnaire de marche, notifications et rétention (`90ed769`, 2026-12-23)
+
 ## ORBIT 1.11.0
 
 - ORBIT 1.11.0 : accueil lisible à 200 %, historique aligné, code assaini (`9526cbc`, 2026-12-22)
@@ -104,14 +117,3 @@ dossier `orbit/` ; ne pas éditer à la main.
 - ORBIT — accessibilité 48 dp, réduction des animations et skills design (`e1d887f`, 2026-12-22)
 - ORBIT — audit d'interface en mode clair sur tous les écrans (`d44a834`, 2026-12-22)
 - ORBIT — podomètre Pixel 8 : capteur réel, mode marche GPS et design premium (`a3f7a3c`, 2026-12-22)
-
-## Commits antérieurs au premier numéro de version
-
-- docs(orbit): rapport 1.11.1, captures régénérées et registre (`e45e578`, 2026-12-23)
-- fix(orbit): finition visuelle de l'anneau, des réglages et des cartes (`22f03b4`, 2026-12-23)
-- test(orbit): éliminer deux tests instables du ViewModel (`e42e333`, 2026-12-23)
-- build(orbit): artefacts reconstruits depuis 29ce6fb, empreintes vérifiées (`86a321a`, 2026-12-23)
-- fix(ci): tests Robolectric hors ligne, plus de téléchargement pendant la suite (`29ce6fb`, 2026-12-23)
-- build(orbit): artefacts reconstruits depuis HEAD, empreintes à jour (`3a8c4f6`, 2026-12-23)
-- fix(orbit): sortir deux textes français du code et couvrir les notifications (`a7f95bc`, 2026-12-23)
-- test(orbit): couvrir gestionnaire de marche, notifications et rétention (`90ed769`, 2026-12-23)
