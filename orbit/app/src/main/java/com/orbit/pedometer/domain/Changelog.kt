@@ -11,6 +11,19 @@ object Changelog {
     val entries: List<ChangelogEntry> =
         listOf(
             ChangelogEntry(
+                version = "1.11.7",
+                date = "2026-12-23",
+                items =
+                    listOf(
+                        "Aucun changement de comportement : cette version renforce les preuves.",
+                        "Présence réelle des capteurs et état réel des permissions couverts par des tests " +
+                            "(capteur absent, détecteur seul, localisation refusée, notifications refusées).",
+                        "Couverture mesurée : 81,6 % des lignes, 77,1 % des classes.",
+                        "Protocole de validation matérielle Pixel 8 documenté pas à pas (docs/VALIDATION-PIXEL8.md).",
+                        "702 tests automatisés.",
+                    ),
+            ),
+            ChangelogEntry(
                 version = "1.11.6",
                 date = "2026-12-23",
                 items =
