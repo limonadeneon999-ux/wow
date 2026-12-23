@@ -76,6 +76,18 @@ object ActivityRecognitionPermission {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    /**
+     * Permission à demander pour démarrer le suivi. Android 10 rend la
+     * reconnaissance d'activité obligatoire ; Android 13 ajoute la permission
+     * de notification, sans laquelle la notification du service reste invisible.
+     */
+    fun firstRequest(sdkInt: Int = Build.VERSION.SDK_INT): String? = if (sdkInt >= Build.VERSION_CODES.Q) Manifest.permission.ACTIVITY_RECOGNITION else null
+
+    fun followUp(
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        activityGranted: Boolean,
+    ): String? = if (sdkInt >= Build.VERSION_CODES.TIRAMISU && activityGranted) Manifest.permission.POST_NOTIFICATIONS else null
+
     fun canPostNotifications(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return ContextCompat.checkSelfPermission(

@@ -11,6 +11,16 @@ object Changelog {
     val entries: List<ChangelogEntry> =
         listOf(
             ChangelogEntry(
+                version = "1.11.2",
+                date = "2026-12-23",
+                items =
+                    listOf(
+                        "Demande de permission clarifiée : reconnaissance d'activité puis notifications, selon la version d'Android.",
+                        "Une branche de code inatteignable supprimée du démarrage du suivi.",
+                        "Cinq tests sur l'ordre des demandes de permission.",
+                    ),
+            ),
+            ChangelogEntry(
                 version = "1.11.1",
                 date = "2026-12-22",
                 items =

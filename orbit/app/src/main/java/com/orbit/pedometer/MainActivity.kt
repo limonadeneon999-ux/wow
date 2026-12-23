@@ -3,7 +3,6 @@ package com.orbit.pedometer
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -58,6 +57,7 @@ import com.orbit.pedometer.data.export.EncryptedBackup
 import com.orbit.pedometer.domain.Changelog
 import com.orbit.pedometer.domain.Privacy
 import com.orbit.pedometer.location.LocationPermission
+import com.orbit.pedometer.sensor.ActivityRecognitionPermission
 import com.orbit.pedometer.sensor.TrackingStatus
 import com.orbit.pedometer.ui.OrbitEvent
 import com.orbit.pedometer.ui.OrbitViewModel
@@ -198,9 +198,7 @@ private fun OrbitApp(
         ) { granted ->
             if (granted) viewModel.clearPermissionDenials() else viewModel.notePermissionDenial()
             viewModel.refreshPermissions()
-            if (granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+            ActivityRecognitionPermission.followUp(activityGranted = granted)?.let(notificationLauncher::launch)
         }
 
     val walkGpsMessage = stringResource(R.string.walk_gps_denied)
@@ -273,13 +271,8 @@ private fun OrbitApp(
         ) { uri -> uri?.let { viewModel.exportSensorJournal(context.contentResolver, it) } }
 
     val requestTracking: () -> Unit = {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            trackingLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            viewModel.refreshPermissions()
-        }
+        val permission = ActivityRecognitionPermission.firstRequest()
+        if (permission != null) trackingLauncher.launch(permission) else viewModel.refreshPermissions()
     }
 
     val startWalk: () -> Unit = {
