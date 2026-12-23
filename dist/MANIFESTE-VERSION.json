@@ -1,33 +1,32 @@
 {
   "nom": "ORBIT — Podomètre",
-  "versionName": "1.11.5",
-  "versionCode": 28,
-  "compile_le": "2026-12-23T07:52:50Z",
+  "versionName": "1.11.6",
+  "versionCode": 29,
+  "compile_le": "2026-12-23T12:46:06Z",
+  "branche": "feature/orbit-v1.1-map-reliability",
+  "tests": "696 tests unitaires, 0 échec",
   "artefacts": [
     {
       "fichier": "ORBIT-Pedometer-debug.apk",
       "paquet": "com.orbit.pedometer.debug",
-      "octets": 38792502,
-      "sha256": "c0d2e0af850ead8f2f9b8ea4d7f36f9f2f7f4f839e26563163a3ba9c52576b5a",
-      "signature": "clé de debug Android, schéma v2, aligné 4 octets"
+      "octets": 38792506,
+      "sha256": "0b72ed4cadc83febaab22b271a17fa56517aba15f0657e8ecfb46dba65741170",
+      "signature": "clé de debug Android (CN=Android Debug), schéma v2"
     },
     {
       "fichier": "ORBIT-Pedometer-release.apk",
       "paquet": "com.orbit.pedometer",
       "octets": 28421761,
-      "sha256": "c54d5f5ad9b975b170719fe041ea600bc20c3804dea91bbc27b37be6ddb7ea73",
-      "signature": "CN=ORBIT, clé locale hors dépôt, R8 activé, schéma v2"
+      "sha256": "f9a98089c02a19d8900e9f5ef47795ef04d17704dce994d642904c5a5c2aac62",
+      "signature": "CN=ORBIT, clé locale hors dépôt (régénérée le 2026-12-23), R8 activé, schéma v2"
     },
     {
       "fichier": "ORBIT-Pedometer-release.aab",
       "paquet": "com.orbit.pedometer",
-      "octets": 13623746,
-      "sha256": "a6892a9b70619ba355dcfc06802b47854bae5abebffb1ad95384dd495329e19f",
-      "signature": "CN=ORBIT, clé locale hors dépôt"
+      "octets": 13629061,
+      "sha256": "bae06dd7df97898bc09362b2b7743fdd06aa1d3fefbb7a5dc8ff5266e810b34f",
+      "signature": "bundle de publication signé par la même clé locale"
     }
   ],
-  "tests": "687 tests unitaires, 0 échec, 0 ignoré (96 classes)",
-  "couverture": "non remesurée (dernière mesure 1.11.3 : 80,6 % lignes, 73,2 % instructions, 53,2 % branches)",
-  "limites": "Aucun test sur appareil Pixel 8 physique ; capteur matériel non exercé dans cet environnement. Voir docs/RAPPORT-1.11.1.md §4.",
-  "signature_regeneree_le": "2026-12-23 : clé release régénérée dans un conteneur neuf. Désinstaller toute version antérieure avant d'installer celle-ci."
+  "note": "La clé de signature de release a été régénérée dans le conteneur du 23 décembre : l'APK 1.11.6 n'a pas la même signature que 1.11.5. Désinstaller l'ancienne version de release avant d'installer celle-ci."
 }
