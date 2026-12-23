@@ -1,33 +1,33 @@
 {
   "nom": "ORBIT — Podomètre",
-  "versionName": "1.11.4",
-  "versionCode": 27,
-  "compile_le": "2026-12-23T06:28:25Z",
+  "versionName": "1.11.5",
+  "versionCode": 28,
+  "compile_le": "2026-12-23T07:43:17Z",
   "artefacts": [
     {
       "fichier": "ORBIT-Pedometer-debug.apk",
       "paquet": "com.orbit.pedometer.debug",
       "octets": 38792502,
-      "sha256": "5e6ff457f5cb03cc9f69d8ddc1c4230f65e1489eec2bf39ffb54b2da48c6801a",
+      "sha256": "e53988d22a35ecfc2562efebf8f66ad08a46f32779ca8825962417b45290bd02",
       "signature": "clé de debug Android, schéma v2, aligné 4 octets"
     },
     {
       "fichier": "ORBIT-Pedometer-release.apk",
       "paquet": "com.orbit.pedometer",
       "octets": 28421761,
-      "sha256": "687e6b0761088a4a4371c55699e4a1092e304069b4b6fe44d027511ad34a4378",
+      "sha256": "b96241e89d5f969094e7ec4d5e6c08800a493d1c4e073e5e6fdbef2f51e521b8",
       "signature": "CN=ORBIT, clé locale hors dépôt, R8 activé, schéma v2"
     },
     {
       "fichier": "ORBIT-Pedometer-release.aab",
       "paquet": "com.orbit.pedometer",
-      "octets": 13621300,
-      "sha256": "a1596fa59ff23ce16b59fa345b6560dd824ccd953523f4bc5280f14749917553",
+      "octets": 13623760,
+      "sha256": "95bcd1fffd9fbd1d2d863bf5c2cbecc23f5f49996a3d3a4b55dbaf700473d345",
       "signature": "CN=ORBIT, clé locale hors dépôt"
     }
   ],
-  "tests": "669 tests unitaires, 0 échec, 0 ignoré (94 classes)",
-  "couverture": "non remesurée pour 1.11.4 (dernière mesure 1.11.3 : 80,6 % lignes, 73,2 % instructions, 53,2 % branches)",
+  "tests": "687 tests unitaires, 0 échec, 0 ignoré (96 classes)",
+  "couverture": "non remesurée (dernière mesure 1.11.3 : 80,6 % lignes, 73,2 % instructions, 53,2 % branches)",
   "limites": "Aucun test sur appareil Pixel 8 physique ; capteur matériel non exercé dans cet environnement. Voir docs/RAPPORT-1.11.1.md §4.",
   "signature_regeneree_le": "2026-12-23 : clé release régénérée dans un conteneur neuf. Désinstaller toute version antérieure avant d'installer celle-ci."
 }
