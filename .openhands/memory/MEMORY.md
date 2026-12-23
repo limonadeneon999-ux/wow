@@ -154,6 +154,17 @@ l'autre ; les APK de `dist/` restent. Recette vérifiée :
   neuf → la signature de `dist/ORBIT-Pedometer-release.apk` change d'une
   session à l'autre (l'APK debug, lui, garde la clé de debug).
 
+## ORBIT — recettes de livraison
+- Couverture : `./gradlew :app:jacocoDebugCoverage` (seuils : lignes 0,72 /
+  instructions 0,67 / méthodes 0,65 / classes 0,68). Référence 1.11.7 :
+  81,6 % lignes, 77,1 % classes.
+- `tools/build-apk.sh release` ne produit pas l'AAB : ajouter
+  `:app:bundleRelease`, sinon `dist/*.aab` reste périmé.
+- Le conteneur peut effacer `$HOME` et `/tmp` en pleine session : rejouer
+  `tooling/installer-env.sh`, et committer au fur et à mesure.
+- Robolectric hors ligne : pas d'archive `android-all` pour Android 9 →
+  tester les niveaux d'API par paramètres (`sdkInt`), pas par `@Config`.
+
 ## Working notes
 - Voir `.openhands/memory/2026-12-22.md`.
 
