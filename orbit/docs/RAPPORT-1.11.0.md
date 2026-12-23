@@ -77,15 +77,30 @@ du dépôt ont survécu.
   `docs/EXPLOITATION.md`.
 - **Vérification rejouée** avec cette toolchain : 619 tests, 0 échec, lint sans
   erreur, seuils de couverture relevés et respectés.
-- **Artefacts `dist/`** : ils ont été produits à partir des sources de
-  production inchangées depuis le commit `9526cbc` (aucun fichier de
-  `app/src/main` modifié depuis). Ils ont été revérifiés ici : `sha256sum -c`
-  OK, `zipalign -c 4` OK, signature `apksigner` valide, `aapt2` annonce
-  bien `versionCode 23` / `1.11.0`.
-- **Clés de signature** : la clé release et la clé debug vivaient hors du
-  dépôt (`/tmp/orbit-release.jks`, `~/.android/debug.keystore`) et ne sont pas
-  récupérables. Les APK livrés restent installables et à jour vis-à-vis des
-  sources, mais une reconstruction générerait de nouvelles clés : une mise à
-  jour par-dessus une installation existante exigerait alors une
-  désinstallation préalable. C'est une limite de l'environnement, pas de
-  l'application.
+- **Artefacts `dist/`** : reconstruits le 2026-12-23 à partir du commit `a7f95bc`
+  (HEAD de la branche), puis revérifiés : `sha256sum -c` OK, `zipalign -c 4`
+  OK sur les deux APK, `apksigner` valide, `aapt2` annonce `versionCode 23` /
+  `1.11.0`, `minSdkVersion 26`.
+  - debug — 39 076 879 octets — `cb44613230b102250e28fd4368a6bb84f9507f236cbdfe4ab0ee5daaab460962`
+  - release — 28 425 425 octets — `98669379927ece7bf829b7ce363f29cee060b1d2f4f119e103e55cab8d8ec358`
+  - aab — 13 611 826 octets — `7c6716078c2524956ee952e4e987c23fb41d6223b16fa3cc184d1262ff8225be`
+- **Clés de signature** : les clés d'origine (release et debug) vivaient hors
+  du dépôt et ont été perdues avec le conteneur. Les artefacts du 2026-12-23
+  sont donc signés avec de nouvelles clés locales :
+  - release `CN=ORBIT`, empreinte SHA-256 `9F:7A:3A:D7:31:B9:87:D4:0F:F7:EF:FE:A9:C7:07:01:E7:A5:50:33:9B:78:20:B8:55:B7:60:DD:AB:B2:BD:4A` ;
+  - debug, empreinte SHA-256 `869bbe8f44fbc0ffb2e51bd7f152de1a92db859fa1ab95595cbee0ebd9cc8cee`.
+  Conséquence concrète : si une version antérieure est déjà installée, il faut
+  la désinstaller avant d'installer ces APK (signatures différentes). C'est une
+  limite de l'environnement, pas de l'application.
+
+## 7. Correctif du 23 décembre
+
+Deux textes français visibles étaient écrits en dur dans Kotlin au lieu
+d'être lus depuis `res/values/strings.xml` : le corps de la notification
+« Objectif atteint » et le libellé « pas par jour » de l'écran de réglages.
+Ils sont désormais des ressources (`goal_reached_text`, `settings_steps_per_day`).
+
+Couverture ajoutée : 7 tests Robolectric sur les notifications utilisateur
+(bilan du soir avec pourcentage plafonné à 999 %, objectif nul, rappel de
+données manquantes, annonce d'objectif atteint, refus de notification
+respecté, importance des trois canaux). Suite : **626 tests / 88 classes**.
