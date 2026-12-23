@@ -66,7 +66,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val MIN_UPDATE_INTERVAL_MS = 60_000L
+        private const val MIN_UPDATE_INTERVAL_MS = WidgetRefreshPolicy.MIN_INTERVAL_MS
         private var lastUpdateAt = 0L
 
         /**
@@ -79,7 +79,14 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             force: Boolean = false,
         ) {
             val now = android.os.SystemClock.elapsedRealtime()
-            if (!force && now - lastUpdateAt < MIN_UPDATE_INTERVAL_MS) return
+            val allowed =
+                WidgetRefreshPolicy.shouldBroadcast(
+                    force = force,
+                    screenOn = com.orbit.pedometer.core.ScreenState.isInteractive(context),
+                    elapsedSinceLastMillis = now - lastUpdateAt,
+                    minIntervalMillis = MIN_UPDATE_INTERVAL_MS,
+                )
+            if (!allowed) return
             lastUpdateAt = now
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, OrbitWidgetProvider::class.java))
