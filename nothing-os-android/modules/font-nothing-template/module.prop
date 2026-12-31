@@ -1,0 +1,6 @@
+id=font_nothingos
+name=Font Nothing OS
+version=v1.0
+versionCode=1
+author=toi
+description=Remplacement systemless des polices de /system/fonts. Aucun fichier de police n'est fourni : place tes TTF dans system/fonts/ avant de zipper.

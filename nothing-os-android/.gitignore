@@ -1,0 +1,6 @@
+# Rapports et sauvegardes générés localement par les scripts (contiennent des données de l'appareil)
+scripts/reports/
+scripts/backups/
+
+# Zips de modules construits localement
+modules/font-nothing-template/*.zip

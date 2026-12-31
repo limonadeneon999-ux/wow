@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "name": "Nothing OS — palette Pixel 8 Pro",
+  "version": "1.0",
+  "device": {
+    "model": "Google Pixel 8 Pro",
+    "codename": "husky",
+    "resolution": [1344, 2992],
+    "density_dpi": 480,
+    "logical_dp": [448, 997],
+    "android": "17",
+    "sdk": 37
+  },
+  "colors": {
+    "background_amoled": "#000000",
+    "background_anthracite": "#141517",
+    "surface_card": "#1E2022",
+    "text_primary": "#FFFFFF",
+    "accent_red": "#D71921"
+  },
+  "derived": {
+    "text_secondary": "#FFFFFF8C",
+    "text_tertiary": "#FFFFFF66",
+    "divider": "#1E2022",
+    "tile_inactive": "#141517",
+    "tile_active": "#1E2022"
+  },
+  "usage_rules": {
+    "accent_red": "uniquement alertes, états actifs et un seul point d'accent par écran",
+    "forbidden": ["dégradés colorés", "bleu Material par défaut", "vert", "icônes multicolores"],
+    "contrast": "texte blanc sur #000000 ou #1E2022 uniquement"
+  },
+  "geometry": {
+    "corner_radius_dp": {"widget_card": 24, "qs_tile": 22, "folder": 26, "notification": 20},
+    "grid": {"columns": 5, "rows": 6, "cell_dp": [76, 130], "gap_dp": 8},
+    "margins_dp": {"horizontal": 16, "top": 24}
+  },
+  "typography": {
+    "display_dotmatrix": {
+      "role": "chiffres, horloges, valeurs",
+      "recommended_free": "Doto",
+      "license": "SIL OFL",
+      "source": "https://fonts.google.com/specimen/Doto",
+      "proprietary_equivalent": "NDot 57 (Nothing Technology — non redistribuable)"
+    },
+    "text_geometric": {
+      "role": "libellés, titres, texte courant",
+      "recommended_free": "Inter",
+      "license": "SIL OFL",
+      "source": "https://fonts.googleapis.com/css2?family=Inter",
+      "proprietary_equivalent": "Nothing Sans (Nothing Technology — non redistribuable)"
+    }
+  },
+  "widgets": [
+    {"id": "clock", "cells": [4, 2], "font": "Doto", "size_sp": 92},
+    {"id": "battery", "cells": [1, 1], "font": "Doto", "size_sp": 24, "style": "progress-circle"},
+    {"id": "compass", "cells": [1, 1], "font": "Doto", "size_sp": 20, "requires": "Tasker + capteur d'orientation"},
+    {"id": "weather", "cells": [2, 1], "font": "Doto", "size_sp": 40},
+    {"id": "steps", "cells": [3, 1], "font": "Doto", "size_sp": 40, "requires": "source de pas externe"},
+    {"id": "media", "cells": [2, 2], "font": "Inter", "size_sp": 13, "style": "square-card-monochrome"}
+  ]
+}
