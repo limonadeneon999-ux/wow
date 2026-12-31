@@ -21,7 +21,7 @@ Ce que je fais à la place :
 | Rôle | Concrètement |
 | :-- | :-- |
 | Vérification de compatibilité | versions réelles des modules et statut Android 17, sources datées dans [`00-COMPATIBILITE.md`](00-COMPATIBILITE.md) |
-| Scripts prêts à l'emploi | `scripts/00-preflight.sh`, `scripts/01-backup.sh`, `scripts/02-restore-init-boot.sh` |
+| Scripts prêts à l'emploi | `scripts/00-preflight.sh`, `scripts/01-backup.sh`, `scripts/02-restore-init-boot.sh` (PC + adb) et `scripts/*-termux.sh` (sur le téléphone, sans PC) |
 | Fichiers d'assets | 5 fonds d'écran 1344×2992 générés (palette imposée), `assets/palette.json` |
 | Template de module | module Magisk de police système, à remplir avec tes fichiers |
 | Relecture | tu colles la sortie d'une étape, je valide ou je corrige avant l'étape suivante |
@@ -41,6 +41,7 @@ Le mode de travail qui évite le bootloop : **une étape = une commande = une so
 | 4 | Widgets : KWGT, 6 widgets, disposition chiffrée | [`04-widgets.md`](04-widgets.md) | non |
 | 5 | Finitions système : QS, barre d'état, lock screen, wallpaper | [`05-finitions-systeme.md`](05-finitions-systeme.md) | non |
 | — | Filet de sécurité permanent | [`06-rollback-bootloop.md`](06-rollback-bootloop.md) | à lire avant l'étape 2 |
+| — | Relevé de ton appareil | [`docs/ETAT-APPAREIL.md`](docs/ETAT-APPAREIL.md) | mis à jour à chaque relevé |
 
 ---
 
@@ -125,9 +126,11 @@ nothing-os-android/
 ├── 05-finitions-systeme.md        ← étape 5
 ├── 06-rollback-bootloop.md        ← procédures d'urgence
 ├── scripts/
-│   ├── 00-preflight.sh            ← lit le device, n'écrit rien
-│   ├── 01-backup.sh               ← dumps + empreintes SHA-256
-│   └── 02-restore-init-boot.sh    ← rollback, confirmation obligatoire
+│   ├── 00-preflight.sh            ← PC + adb : lit le device, n'écrit rien
+│   ├── 01-backup.sh               ← PC + adb : dumps + empreintes SHA-256
+│   ├── 02-restore-init-boot.sh    ← PC + fastboot : rollback, confirmation obligatoire
+│   ├── 00-preflight-termux.sh     ← sur le téléphone, sans PC
+│   └── 01-backup-termux.sh        ← sur le téléphone, sans PC
 ├── modules/font-nothing-template/ ← module Magisk de police système
 └── assets/
     ├── palette.json
