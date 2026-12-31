@@ -36,7 +36,7 @@ Le mode de travail qui évite le bootloop : **une étape = une commande = une so
 | :-: | :-- | :-- | :-- |
 | 0 | Vérifier la compatibilité de ton build exact | [`00-COMPATIBILITE.md`](00-COMPATIBILITE.md) | oui |
 | 1 | Sécurité : preflight, `init_boot.img` d'origine, sauvegardes, test de rollback | [`01-securite-backup.md`](01-securite-backup.md) | **oui** |
-| 2 | Modules Root : Vector, PixelXpert-Next, Iconify, police système | [`02-modules-root-police.md`](02-modules-root-police.md) | oui |
+| 2 | Modules Root : PixelXpert-Next, Iconify, police système | [`02-modules-root-police.md`](02-modules-root-police.md) | oui |
 | 3 | Lanceur & icônes : Lawnchair 16, pack monochrome, grille, dossiers | [`03-lanceur-icones.md`](03-lanceur-icones.md) | non |
 | 4 | Widgets : KWGT, 6 widgets, disposition chiffrée | [`04-widgets.md`](04-widgets.md) | non |
 | 5 | Finitions système : QS, barre d'état, lock screen, wallpaper | [`05-finitions-systeme.md`](05-finitions-systeme.md) | non |
@@ -44,6 +44,10 @@ Le mode de travail qui évite le bootloop : **une étape = une commande = une so
 | — | Relevé de ton appareil | [`docs/ETAT-APPAREIL.md`](docs/ETAT-APPAREIL.md) | mis à jour à chaque relevé |
 
 ---
+
+> **Séquençage recommandé** (voir [`docs/ETAT-APPAREIL.md`](docs/ETAT-APPAREIL.md)) : les étapes 3, 4 et 5
+> ne demandent aucun root et aucun PC. Tu peux les faire tout de suite pour obtenir l'essentiel du
+> rendu, et ne passer à l'étape 2 (modules système) qu'une fois la sauvegarde de l'étape 1 terminée.
 
 ## 3. Matrice de compatibilité Android 17 — résumé
 

@@ -83,3 +83,49 @@ d'UI ne la casse pas en soi, mais :
    https://developers.google.com/android/images#husky
 
 Tant que le point 4 n'est pas fait, on n'installe aucun module d'interface.
+
+---
+
+## Relevé du 2026-12-31 (2) — modules identifiés et correction d'hypothèse
+
+### Modules Magisk, identifiés
+
+| Module | Nom réel | Nature | Verdict |
+| :-- | :-- | :-- | :-- |
+| `cellguard` | CELLGUARD Engine 1.0.17 | non-UI | laisser |
+| `hosts` | Systemless Hosts 1.0 | blocage pub | laisser |
+| `pixel_cat_watch` | Pixel cat icon watcher 1.0 | non-UI | laisser |
+| `playintegrityfix` | Play Integrity Fork v19 | attestation | **ne pas toucher** |
+| `tricky_store` | Tricky Store OSS v3.1.0 | attestation / keybox | **ne pas toucher** |
+| `zygisk_shamiko` | (module.prop sans champ `name`) | masquage root | laisser |
+| `zygisk_vector` | **Vector v2.2 (3080)** | framework Xposed | à jour recommandé → 3120 |
+
+### Modules Xposed réellement actifs : **un seul**
+
+Capture de l'app Vector → onglet Modules : « 1 actifs sur 1 » → **crDroid Control 1.0.0**
+(« Indicateur de vitesse réseau dans la barre d'état, à côté des données cellulaires »).
+
+**Correction de l'hypothèse précédente** : il n'existe **aucun** module d'horloge ni de batterie.
+L'horloge colorée et le « 35 + » de la capture sont le rendu **stock** de Pixel UI avec la couleur
+dynamique Material You (accent rose tiré du fond d'écran), pas une modification.
+
+Conséquences :
+
+1. **Pas de conflit d'horloge** à craindre : la voie est libre pour PixelXpert-Next.
+2. **crDroid Control reste propriétaire de l'indicateur de débit réseau.** Ne pas activer un second
+   indicateur de débit dans PixelXpert-Next ou Iconify (doublon visuel + deux hooks sur la même zone).
+3. crDroid Control est un module conçu pour la ROM crDroid ; il hooke la barre d'état de Pixel UI.
+   C'est le **premier suspect** si la barre d'état se comporte mal après l'étape 2 → le désactiver
+   avant de chercher ailleurs.
+4. Vector installé en **3080**, la dernière canary publiée est **3120** (30/11/2026). Mise à jour
+   recommandée **avant** d'ajouter des modules, pas après.
+
+### Ordre d'exécution révisé : deux phases
+
+| Phase | Contenu | Risque de bootloop | Résultat visuel |
+| :-- | :-- | :-- | :-- |
+| **A — sans root** | wallpaper, Lawnchair, Arcticons Black, dossiers, KWGT (6 widgets), réglages d'animation | **nul** | ≈ 70 % du rendu Nothing |
+| **B — root** | PixelXpert-Next (QS, barre d'état, lock screen), Iconify (icônes/thème) | réel | les 30 % restants |
+
+La phase A ne dépend ni de l'`init_boot` usine ni d'un PC : elle peut démarrer immédiatement. La
+phase B attend la sauvegarde complète (étape 1).
